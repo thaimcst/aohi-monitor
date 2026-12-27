@@ -1,15 +1,15 @@
 import SwiftUI
-import UniformTypeIdentifiers
+import UIKit
 
-// MARK: - CSV Transferable Document for Native iOS Share Sheet
-struct CSVExportDocument: Transferable {
-    let content: String
+// MARK: - Native UIActivityViewController Wrapper (iOS 15+)
+struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
 
-    static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .commaSeparatedText) { doc in
-            Data(doc.content.utf8)
-        }
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
+
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
 }
 
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
@@ -175,13 +175,13 @@ struct DiagnosticsCardView: View {
     }
 }
 
-// MARK: - BLE Scanner Sheet
+// MARK: - BLE Scanner Sheet (iOS 15+)
 struct ScannerSheetView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             ZStack {
                 UITheme.bg.ignoresSafeArea()
                 VStack(spacing: 14) {
@@ -212,35 +212,40 @@ struct ScannerSheetView: View {
                         }
                         Spacer()
                     } else {
-                        List {
-                            ForEach(ble.discovered) { item in
-                                Button {
-                                    ble.connect(to: item)
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 3) {
-                                            Text(item.name)
-                                                .font(.system(size: 15, weight: .semibold))
-                                                .foregroundColor(UITheme.text)
-                                            Text("\(item.id.uuidString.prefix(18))…")
-                                                .font(.system(size: 11.5, design: .monospaced))
-                                                .foregroundColor(UITheme.muted)
+                        ScrollView {
+                            VStack(spacing: 8) {
+                                ForEach(ble.discovered) { item in
+                                    Button {
+                                        ble.connect(to: item)
+                                    } label: {
+                                        HStack {
+                                            VStack(alignment: .leading, spacing: 3) {
+                                                Text(item.name)
+                                                    .font(.system(size: 15, weight: .semibold))
+                                                    .foregroundColor(UITheme.text)
+                                                Text("\(item.id.uuidString.prefix(18))…")
+                                                    .font(.system(size: 11.5, design: .monospaced))
+                                                    .foregroundColor(UITheme.muted)
+                                            }
+                                            Spacer()
+                                            Text("\(item.rssi) dBm")
+                                                .font(.system(size: 12, design: .monospaced))
+                                                .foregroundColor(ble.accentColor)
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 12))
+                                                .foregroundColor(UITheme.dim)
                                         }
-                                        Spacer()
-                                        Text("\(item.rssi) dBm")
-                                            .font(.system(size: 12, design: .monospaced))
-                                            .foregroundColor(ble.accentColor)
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 12))
-                                            .foregroundColor(UITheme.dim)
+                                        .padding(14)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                                .fill(UITheme.surface)
+                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.line, lineWidth: 1))
+                                        )
                                     }
-                                    .padding(.vertical, 4)
+                                    .buttonStyle(.plain)
                                 }
-                                .listRowBackground(UITheme.surface)
                             }
                         }
-                        .listStyle(.insetGrouped)
-                        .scrollContentBackground(.hidden)
                     }
                 }
                 .padding(16)
@@ -256,14 +261,17 @@ struct ScannerSheetView: View {
                 }
             }
         }
+        .navigationViewStyle(.stack)
         .onDisappear { ble.stopScan() }
     }
 }
 
-// MARK: - Settings & Export Sheet
+// MARK: - Settings & Export Sheet (iOS 15+)
 struct SettingsSheetView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
+    @State private var csvShareURL: URL? = nil
+    @State private var showShareSheet = false
 
     private let accents: [(String, Color, String)] = [
         ("#2DD4BF", Color(red: 0.176, green: 0.831, blue: 0.749), "Ngọc"),
@@ -273,7 +281,7 @@ struct SettingsSheetView: View {
     ]
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             Form {
                 Section("Cảnh báo & Pin") {
                     Picker("Cảnh báo nhiệt độ cao", selection: $ble.hotThresholdC) {
@@ -331,10 +339,9 @@ struct SettingsSheetView: View {
                         Text("Chưa có dữ liệu lịch sử để xuất CSV.")
                             .foregroundColor(.secondary)
                     } else {
-                        ShareLink(
-                            item: CSVExportDocument(content: ble.generateCSV()),
-                            preview: SharePreview("aohi-charging-log.csv")
-                        ) {
+                        Button {
+                            exportCSVFile()
+                        } label: {
                             Label("Chia sẻ / Lưu tệp CSV", systemImage: "square.and.arrow.up")
                         }
                     }
@@ -353,6 +360,24 @@ struct SettingsSheetView: View {
                     Button("Xong") { dismiss() }
                 }
             }
+            .sheet(isPresented: $showShareSheet) {
+                if let url = csvShareURL {
+                    ActivityShareSheet(items: [url])
+                }
+            }
+        }
+        .navigationViewStyle(.stack)
+    }
+
+    private func exportCSVFile() {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("aohi-charging-log.csv")
+        do {
+            try ble.generateCSV().write(to: tmp, atomically: true, encoding: .utf8)
+            csvShareURL = tmp
+            showShareSheet = true
+        } catch {
+            ble.showToast("Không tạo được tệp CSV: \(error.localizedDescription)")
         }
     }
 }

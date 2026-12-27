@@ -70,5 +70,5 @@ jobs:
           else
             gh release create "$TAG" ios/AOHI-Monitor-iOS.ipa ios/AOHI-Monitor-iOS.tipa \
               --title "AOHI Monitor iOS (.ipa / .tipa cài tay)" \
-              --notes "Hỗ trợ TrollStore (.tipa) và AltStore / SideStore / Sideloadly / ESign (.ipa) cho iOS 16+. Không cần Bluefy — kết nối trực tiếp bằng CoreBluetooth gốc của iOS."
+              --notes "Hỗ trợ TrollStore (.tipa) và AltStore / SideStore / Sideloadly / ESign (.ipa) cho iOS 15.0+. Không cần Bluefy — kết nối trực tiếp bằng CoreBluetooth gốc của iOS."
           fi

@@ -2,7 +2,7 @@ name: AOHIMonitor
 options:
   bundleIdPrefix: com.thaimcst
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "15.0"
   xcodeVersion: "16.0"
 settings:
   base:
