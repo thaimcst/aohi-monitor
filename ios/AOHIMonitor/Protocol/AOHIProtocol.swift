@@ -1,0 +1,274 @@
+import Foundation
+import CoreBluetooth
+import SwiftUI
+
+enum AOHIConstants {
+    static let serviceUUID = CBUUID(string: "FFFF")
+    static let rxCharUUID  = CBUUID(string: "1234")
+    static let txCharUUID  = CBUUID(string: "07AF27A5-9C22-11EA-9AFE-02FCDC4E7412")
+    static let maxWatts: Double = 170.0
+}
+
+enum ChargerMode: Int, CaseIterable, Identifiable {
+    case turbo = 1
+    case smart = 2
+    case custom = 3
+
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .turbo:  return "Turbo"
+        case .smart:  return "Thông minh"
+        case .custom: return "Tùy chỉnh"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .turbo:  return "Ưu tiên tối đa"
+        case .smart:  return "Cân bằng tự động"
+        case .custom: return "Theo cấu hình"
+        }
+    }
+}
+
+enum PortID: String, CaseIterable, Identifiable {
+    case c1 = "C1"
+    case c2 = "C2"
+    case a  = "A"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .c1: return "USB-C1"
+        case .c2: return "USB-C2"
+        case .a:  return "USB-A"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .c1: return Color(red: 0.176, green: 0.831, blue: 0.749) // #2DD4BF
+        case .c2: return Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B
+        case .a:  return Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8
+        }
+    }
+
+    var vTag: UInt8  { switch self { case .c1: return 3;  case .c2: return 8;  case .a: return 13 } }
+    var iTag: UInt8  { switch self { case .c1: return 4;  case .c2: return 9;  case .a: return 14 } }
+    var pTag: UInt8  { switch self { case .c1: return 5;  case .c2: return 10; case .a: return 15 } }
+    var stTag: UInt8 { switch self { case .c1: return 7;  case .c2: return 12; case .a: return 17 } }
+}
+
+enum PortStatus: Equatable {
+    case empty
+    case attached
+    case charging
+
+    var label: String {
+        switch self {
+        case .empty:    return "Trống"
+        case .attached: return "Đã cắm · Chờ"
+        case .charging: return "Đang sạc"
+        }
+    }
+}
+
+struct PortReading: Identifiable {
+    let id: PortID
+    var voltageV: Double = 0
+    var currentA: Double = 0
+    var powerW: Double = 0
+    var status: PortStatus = .empty
+    var protocolBadge: String = "–"
+    var peakW: Double = 0
+    var energyWh: Double = 0
+    var chargeMah: Double = 0
+    var activeSec: Double = 0
+    var sparkline: [Double] = []
+    var wasCharging: Bool = false
+    var lowPowerSince: Date? = nil
+}
+
+struct DeviceHardwareInfo {
+    var chip: String = ""
+    var model: String = ""
+    var firmware: String = ""
+    var serial: String = ""
+    var mac: String = ""
+    var platform: String = ""
+    var hwRev: String = ""
+    var protoVer: String = ""
+    var portFwC1: String = ""
+    var portFwC2: String = ""
+    var portFwA: String = ""
+
+    var isLoaded: Bool {
+        !model.isEmpty || !firmware.isEmpty || !platform.isEmpty
+    }
+}
+
+struct TelemetrySample: Identifiable {
+    let id = UUID()
+    let timestamp: Date
+    let totalW: Double
+    let c1W: Double
+    let c2W: Double
+    let aW: Double
+    let v1: Double
+    let i1: Double
+    let v2: Double
+    let i2: Double
+    let va: Double
+    let ia: Double
+    let tempC: Int?
+    let mode: ChargerMode?
+}
+
+struct FrameLogEntry: Identifiable {
+    let id = UUID()
+    let timeText: String
+    let isTX: Bool
+    let cmd: UInt8
+    let length: Int
+    let hexPreview: String
+    let note: String
+}
+
+struct DiscoveredCharger: Identifiable {
+    let id: UUID
+    let peripheral: CBPeripheral
+    var name: String
+    var rssi: Int
+}
+
+enum AOHIProtocol {
+    static func buildFrame(seq: UInt8, cmd: UInt8, data: [UInt8] = []) -> Data {
+        var bytes: [UInt8] = [
+            0x55, 0xAA, 0x00, seq, cmd, 0x00,
+            UInt8((data.count >> 8) & 0xFF),
+            UInt8(data.count & 0xFF)
+        ]
+        bytes.append(contentsOf: data)
+        let checksum: UInt8 = bytes.reduce(0) { ($0 &+ $1) }
+        bytes.append(checksum)
+        return Data(bytes)
+    }
+
+    static func parseTlvRaw(_ data: Data) -> [UInt8: Data] {
+        let bytes = [UInt8](data)
+        var result: [UInt8: Data] = [:]
+        var idx = 0
+        while idx + 2 <= bytes.count {
+            let tag = bytes[idx]
+            let len = Int(bytes[idx + 1])
+            if idx + 2 + len > bytes.count { break }
+            result[tag] = Data(bytes[(idx + 2)..<(idx + 2 + len)])
+            idx += 2 + len
+        }
+        return result
+    }
+
+    static func parseTlvUint(_ data: Data) -> [UInt8: UInt64] {
+        let raw = parseTlvRaw(data)
+        var out: [UInt8: UInt64] = [:]
+        for (tag, val) in raw {
+            var n: UInt64 = 0
+            for b in val {
+                n = (n << 8) | UInt64(b)
+            }
+            out[tag] = n
+        }
+        return out
+    }
+
+    static func toAscii(_ data: Data?) -> String {
+        guard let data = data else { return "" }
+        let filtered = data.filter { $0 >= 0x20 && $0 < 0x7F }
+        return String(bytes: filtered, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    static func toMac(_ data: Data?) -> String {
+        guard let data = data, !data.isEmpty else { return "" }
+        return data.map { String(format: "%02X", $0) }.joined(separator: ":")
+    }
+
+    static func toHex(_ data: Data, maxBytes: Int = 20) -> String {
+        guard !data.isEmpty else { return "(trống)" }
+        let slice = data.prefix(maxBytes)
+        let hex = slice.map { String(format: "%02x", $0) }.joined(separator: " ")
+        return data.count > maxBytes ? hex + " …" : hex
+    }
+
+    static func detectProtocol(port: PortID, mV: UInt64, mA: UInt64, watts: Double) -> String {
+        if watts <= 0.5 && mV < 1000 { return "Trống" }
+        let v = Double(mV) / 1000.0
+        if watts <= 0.5 { return String(format: "%.1fV Chờ", v) }
+        if port == .a {
+            if v > 10.5 { return "QC / 12V" }
+            if v > 7.5  { return "QC / 9V" }
+            return "USB 5V"
+        }
+        let standardVolts: [Double] = [5, 9, 12, 15, 20, 28]
+        let nearest = standardVolts.first(where: { abs(v - $0) <= 0.45 })
+        if nearest == nil && v >= 3.3 && v <= 21.5 {
+            return mA >= 3500 ? "PPS 5A" : "PPS"
+        }
+        switch nearest {
+        case 28: return "PD EPR 28V"
+        case 20: return mA >= 3500 ? "PD 20V 5A" : "PD 20V"
+        case 15: return "PD 15V"
+        case 12: return "PD 12V"
+        case 9:  return "PD 9V"
+        default: return "USB-C 5V"
+        }
+    }
+}
+
+final class AOHIFrameParser {
+    private var buffer: [UInt8] = []
+    var onFrame: ((UInt8, Data, UInt8) -> Void)?
+    var onChecksumError: (() -> Void)?
+
+    func reset() {
+        buffer.removeAll(keepingCapacity: true)
+    }
+
+    func push(_ chunk: Data) {
+        buffer.append(contentsOf: chunk)
+        var head = 0
+        while buffer.count - head >= 9 {
+            if buffer[head] != 0x55 || buffer[head + 1] != 0xAA {
+                head += 1
+                continue
+            }
+            let plen = (Int(buffer[head + 6]) << 8) | Int(buffer[head + 7])
+            let total = 9 + plen
+            if total > 512 {
+                head += 1
+                continue
+            }
+            if buffer.count - head < total {
+                break
+            }
+            var sum: UInt8 = 0
+            for i in head..<(head + total - 1) {
+                sum = sum &+ buffer[i]
+            }
+            if sum == buffer[head + total - 1] {
+                let seq = buffer[head + 3]
+                let cmd = buffer[head + 4]
+                let payload = Data(buffer[(head + 8)..<(head + total - 1)])
+                onFrame?(cmd, payload, seq)
+            } else {
+                onChecksumError?()
+            }
+            head += total
+        }
+        if head > 0 {
+            buffer.removeFirst(head)
+        }
+    }
+}

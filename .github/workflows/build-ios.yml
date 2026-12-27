@@ -1,0 +1,71 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned iOS app
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project AOHIMonitor.xcodeproj \
+            -scheme AOHIMonitor \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR="$PWD/build" \
+            clean build
+
+      - name: Package .ipa for sideloading (AltStore / SideStore / Sideloadly / TrollStore / ESign)
+        working-directory: ios
+        run: |
+          rm -rf Payload AOHI-Monitor-iOS.ipa
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/AOHIMonitor.app Payload/
+          codesign --force --deep --sign - Payload/AOHIMonitor.app
+          zip -r -y AOHI-Monitor-iOS.ipa Payload
+          ls -lh AOHI-Monitor-iOS.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AOHI-Monitor-iOS-IPA
+          path: ios/AOHI-Monitor-iOS.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release with direct .ipa download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ios/AOHI-Monitor-iOS.ipa --clobber
+          else
+            gh release create "$TAG" ios/AOHI-Monitor-iOS.ipa \
+              --title "AOHI Monitor iOS (.ipa cài tay)" \
+              --notes "Bản cài tay (sideload) cho iOS 16+ (AltStore, SideStore, Sideloadly, TrollStore, ESign). Không cần Bluefy — kết nối trực tiếp bằng CoreBluetooth gốc của iOS."
+          fi
