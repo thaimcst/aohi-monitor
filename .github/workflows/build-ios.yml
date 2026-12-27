@@ -40,32 +40,35 @@ jobs:
             BUILD_DIR="$PWD/build" \
             clean build
 
-      - name: Package .ipa for sideloading (AltStore / SideStore / Sideloadly / TrollStore / ESign)
+      - name: Package .ipa and .tipa for sideloading (TrollStore / AltStore / SideStore / Sideloadly / ESign)
         working-directory: ios
         run: |
-          rm -rf Payload AOHI-Monitor-iOS.ipa
+          rm -rf Payload AOHI-Monitor-iOS.ipa AOHI-Monitor-iOS.tipa
           mkdir -p Payload
           cp -R build/Release-iphoneos/AOHIMonitor.app Payload/
           codesign --force --deep --sign - Payload/AOHIMonitor.app
           zip -r -y AOHI-Monitor-iOS.ipa Payload
-          ls -lh AOHI-Monitor-iOS.ipa
+          cp AOHI-Monitor-iOS.ipa AOHI-Monitor-iOS.tipa
+          ls -lh AOHI-Monitor-iOS.ipa AOHI-Monitor-iOS.tipa
 
-      - name: Upload IPA artifact
+      - name: Upload IPA & TIPA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: AOHI-Monitor-iOS-IPA
-          path: ios/AOHI-Monitor-iOS.ipa
+          name: AOHI-Monitor-iOS-Packages
+          path: |
+            ios/AOHI-Monitor-iOS.ipa
+            ios/AOHI-Monitor-iOS.tipa
           retention-days: 90
 
-      - name: Publish GitHub Release with direct .ipa download
+      - name: Publish GitHub Release with direct .ipa and .tipa downloads
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="ios-latest"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" ios/AOHI-Monitor-iOS.ipa --clobber
+            gh release upload "$TAG" ios/AOHI-Monitor-iOS.ipa ios/AOHI-Monitor-iOS.tipa --clobber
           else
-            gh release create "$TAG" ios/AOHI-Monitor-iOS.ipa \
-              --title "AOHI Monitor iOS (.ipa cài tay)" \
-              --notes "Bản cài tay (sideload) cho iOS 16+ (AltStore, SideStore, Sideloadly, TrollStore, ESign). Không cần Bluefy — kết nối trực tiếp bằng CoreBluetooth gốc của iOS."
+            gh release create "$TAG" ios/AOHI-Monitor-iOS.ipa ios/AOHI-Monitor-iOS.tipa \
+              --title "AOHI Monitor iOS (.ipa / .tipa cài tay)" \
+              --notes "Hỗ trợ TrollStore (.tipa) và AltStore / SideStore / Sideloadly / ESign (.ipa) cho iOS 16+. Không cần Bluefy — kết nối trực tiếp bằng CoreBluetooth gốc của iOS."
           fi
