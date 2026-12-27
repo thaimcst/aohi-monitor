@@ -18,17 +18,25 @@ enum ChargerMode: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .turbo:  return "Turbo"
-        case .smart:  return "Thông minh"
-        case .custom: return "Tùy chỉnh"
+        case .turbo:  return "Turbo Mode"
+        case .smart:  return "Smart Mode"
+        case .custom: return "Custom Mode"
         }
     }
 
     var subtitle: String {
         switch self {
         case .turbo:  return "Ưu tiên tối đa"
-        case .smart:  return "Cân bằng tự động"
-        case .custom: return "Theo cấu hình"
+        case .smart:  return "Tự cân bằng"
+        case .custom: return "Tùy chỉnh"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .turbo:  return "bolt.fill"
+        case .smart:  return "cpu"
+        case .custom: return "slider.horizontal.3"
         }
     }
 }
@@ -48,11 +56,19 @@ enum PortID: String, CaseIterable, Identifiable {
         }
     }
 
+    var shortLabel: String {
+        switch self {
+        case .c1: return "C1"
+        case .c2: return "C2"
+        case .a:  return "A"
+        }
+    }
+
     var color: Color {
         switch self {
-        case .c1: return Color(red: 0.176, green: 0.831, blue: 0.749) // #2DD4BF
-        case .c2: return Color(red: 0.961, green: 0.620, blue: 0.043) // #F59E0B
-        case .a:  return Color(red: 0.220, green: 0.741, blue: 0.973) // #38BDF8
+        case .c1: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 AOHI Gold
+        case .c2: return Color(red: 0.133, green: 0.827, blue: 0.933) // #22D3EE Cyan
+        case .a:  return Color(red: 0.204, green: 0.827, blue: 0.600) // #34D399 Emerald
         }
     }
 

@@ -55,6 +55,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     @Published var deviceInfo = DeviceHardwareInfo()
     @Published var history: [TelemetrySample] = []
+    @Published var totalSparkline: [Double] = []
+    @Published var tempSparkline: [Double] = []
     @Published var registers: [UInt8: UInt64] = [:]
     @Published var frameLogs: [FrameLogEntry] = []
 
@@ -91,10 +93,10 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     var accentColor: Color {
         switch accentHex {
-        case "#38BDF8": return Color(red: 0.220, green: 0.741, blue: 0.973)
-        case "#F59E0B": return Color(red: 0.961, green: 0.620, blue: 0.043)
-        case "#FB7185": return Color(red: 0.984, green: 0.443, blue: 0.522)
-        default:        return Color(red: 0.176, green: 0.831, blue: 0.749)
+        case "#22D3EE", "#38BDF8": return Color(red: 0.133, green: 0.827, blue: 0.933)
+        case "#34D399", "#2DD4BF": return Color(red: 0.204, green: 0.827, blue: 0.600)
+        case "#FB7185":            return Color(red: 0.984, green: 0.443, blue: 0.522)
+        default:                   return UITheme.gold
         }
     }
 
@@ -144,7 +146,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.notifyNearFull = defaults.object(forKey: "aohi_notify_full") == nil ? true : defaults.bool(forKey: "aohi_notify_full")
         self.ecoMode = defaults.bool(forKey: "aohi_eco")
         self.keepScreenAwake = defaults.object(forKey: "aohi_awake") == nil ? true : defaults.bool(forKey: "aohi_awake")
-        self.accentHex = defaults.string(forKey: "aohi_accent") ?? "#2DD4BF"
+        self.accentHex = defaults.string(forKey: "aohi_accent") ?? "#FFB800"
 
         super.init()
 
@@ -278,6 +280,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         activeSeconds = 0
         lastTelemetryTick = nil
         history.removeAll()
+        totalSparkline.removeAll()
+        tempSparkline.removeAll()
         for p in PortID.allCases {
             var r = ports[p] ?? PortReading(id: p)
             r.peakW = 0
@@ -585,10 +589,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         if let rawTemp = registers[2] {
             let t = Int(rawTemp)
             temperatureC = t
+            tempSparkline.append(Double(t))
+            if tempSparkline.count > 40 { tempSparkline.removeFirst() }
             if t >= hotThresholdC && now.timeIntervalSince(lastHeatAlertDate) > 120 {
                 lastHeatAlertDate = now
                 sendLocalNotification(title: "Cảnh báo nhiệt độ củ sạc", body: "Củ sạc AOHI đang ở \(t) °C (vượt ngưỡng \(hotThresholdC) °C).")
             }
+        }
+
+        if registers[3] != nil || registers[8] != nil || registers[13] != nil {
+            totalSparkline.append(sumW)
+            if totalSparkline.count > 40 { totalSparkline.removeFirst() }
         }
 
         if let rawMode = registers[1], let m = ChargerMode(rawValue: Int(rawMode)) {

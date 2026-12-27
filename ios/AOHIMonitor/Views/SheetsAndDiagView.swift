@@ -274,9 +274,9 @@ struct SettingsSheetView: View {
     @State private var showShareSheet = false
 
     private let accents: [(String, Color, String)] = [
-        ("#2DD4BF", Color(red: 0.176, green: 0.831, blue: 0.749), "Ngọc"),
-        ("#38BDF8", Color(red: 0.220, green: 0.741, blue: 0.973), "Xanh dương"),
-        ("#F59E0B", Color(red: 0.961, green: 0.620, blue: 0.043), "Hổ phách"),
+        ("#FFB800", UITheme.gold, "Vàng AOHI"),
+        ("#22D3EE", Color(red: 0.133, green: 0.827, blue: 0.933), "Xanh lam"),
+        ("#34D399", Color(red: 0.204, green: 0.827, blue: 0.600), "Ngọc"),
         ("#FB7185", Color(red: 0.984, green: 0.443, blue: 0.522), "San hô")
     ]
 
