@@ -1,0 +1,1784 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d14">
+<meta name="description" content="Bảng điều khiển và giám sát công suất thời gian thực qua Web Bluetooth cho củ sạc AOHI 170W (AOC-C024).">
+<title>AOHI Monitor · Bảng Sạc 170W</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#090d14;
+  --surface:#101723;
+  --surface-2:#162030;
+  --surface-3:#1c283b;
+  --line:rgba(255,255,255,.08);
+  --line-strong:rgba(255,255,255,.15);
+  --text:#eef3fb;
+  --muted:#8a9bb3;
+  --dim:#5e708a;
+  --ac:#2dd4bf;
+  --ac-ink:#041512;
+  --c1:#2dd4bf;
+  --c2:#f59e0b;
+  --ca:#38bdf8;
+  --ok:#34d399;
+  --warn:#f59e0b;
+  --bad:#f87171;
+  --radius:20px;
+  --radius-sm:13px;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{
+  background-image:
+    radial-gradient(640px 380px at 12% -6%,color-mix(in srgb,var(--ac) 14%,transparent),transparent 70%),
+    radial-gradient(520px 320px at 92% 4%,rgba(56,189,248,.07),transparent 70%);
+  background-attachment:fixed;
+}
+button,input,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;transition:transform .12s ease,background-color .18s ease,border-color .18s ease,opacity .18s ease}
+button:active:not(:disabled){transform:scale(.96)}
+button:disabled{opacity:.48;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+
+.app{max-width:960px;margin:0 auto;padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+
+/* Topbar */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}
+.logo{
+  width:38px;height:38px;border-radius:12px;flex:none;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--ac) 24%,var(--surface-2)),var(--surface));
+  border:1px solid var(--line-strong);
+  display:grid;place-items:center;color:var(--ac);
+}
+.brand-txt{min-width:0}
+.brand h1{margin:0;font-size:19px;font-weight:750;letter-spacing:-.03em;line-height:1.15}
+.brand-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.top-actions{display:flex;align-items:center;gap:8px;flex:none}
+.btn-primary{
+  min-height:40px;padding:0 18px;border-radius:999px;
+  background:var(--ac);color:var(--ac-ink);font-weight:700;font-size:13.5px;
+  display:inline-flex;align-items:center;gap:7px;
+  box-shadow:0 4px 18px color-mix(in srgb,var(--ac) 28%,transparent);
+}
+.btn-primary.connected{background:#241519;color:#fca5a5;border:1px solid rgba(248,113,113,.32);box-shadow:none}
+.btn-ghost{
+  min-height:40px;padding:0 13px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;
+  display:inline-flex;align-items:center;gap:6px;
+}
+.btn-ghost:hover{background:var(--surface-3);border-color:var(--line-strong)}
+
+/* Status strip */
+.status-bar{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;
+  padding:9px 13px;border-radius:14px;background:var(--surface);border:1px solid var(--line);
+  margin-bottom:14px;font-size:12.5px;color:var(--muted);
+}
+.status-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--dim)}
+.dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(52,211,153,.16)}
+.dot.busy{background:var(--warn);animation:pulse 1.2s ease-in-out infinite}
+.dot.demo{background:var(--ca);box-shadow:0 0 0 3px rgba(56,189,248,.16)}
+.dot.err{background:var(--bad)}
+#statusText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.sync-meta{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;color:var(--muted);flex:none}
+.chip{padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);font-size:11px;color:var(--muted);white-space:nowrap}
+
+/* Thermal / alert banner */
+.banner{
+  display:none;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 14px;border-radius:14px;margin-bottom:14px;
+  background:rgba(127,29,29,.55);border:1px solid rgba(248,113,113,.38);color:#fecaca;font-weight:600;font-size:13px;
+}
+.banner.show{display:flex}
+
+/* Main grid */
+.layout{display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:800px){
+  .layout{grid-template-columns:1.15fr .85fr;align-items:start}
+  .span-2{grid-column:1/-1}
+}
+
+/* Cards */
+.card{
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.008)),var(--surface);
+  border:1px solid var(--line);border-radius:var(--radius);padding:16px;
+  box-shadow:0 10px 28px rgba(0,0,0,.22);
+}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.card-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+
+/* Hero total output card */
+.hero-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hero-val{display:flex;align-items:baseline;gap:6px}
+.hero-val strong{font:700 44px/1 var(--mono);letter-spacing:-.04em;color:var(--text)}
+.hero-val span{font:600 18px/1 var(--mono);color:var(--muted)}
+.hero-right{text-align:right}
+.temp-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:10px;
+  background:var(--surface-2);border:1px solid var(--line);font:600 13px var(--mono);
+}
+.temp-badge.warm{color:var(--warn);border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08)}
+.temp-badge.hot{color:var(--bad);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.12)}
+
+/* Segmented load meter */
+.meter-wrap{margin-top:14px}
+.meter-bar{height:8px;border-radius:999px;background:var(--surface-3);overflow:hidden;display:flex;gap:2px}
+.meter-seg{height:100%;transition:width .35s ease;border-radius:999px}
+.meter-seg.s-c1{background:var(--c1)}
+.meter-seg.s-c2{background:var(--c2)}
+.meter-seg.s-ca{background:var(--ca)}
+.meter-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:var(--muted)}
+
+.kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.kpi{min-width:0}
+.kpi small{display:block;font-size:11.5px;color:var(--muted)}
+.kpi b{display:block;margin-top:2px;font:700 17px/1.25 var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Mode selector */
+.mode-wrap{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.mode-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--muted)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:4px;border-radius:15px;background:var(--bg);border:1px solid var(--line)}
+.seg button{
+  min-height:42px;border-radius:11px;font-weight:650;font-size:13px;color:var(--muted);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:4px 6px;
+}
+.seg button small{font-size:10.5px;font-weight:500;opacity:.78}
+.seg button.on{background:var(--ac);color:var(--ac-ink)}
+.seg button.pending{background:var(--surface-3);color:var(--text);border:1px dashed var(--ac)}
+
+/* Ports grid */
+.ports-grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:540px){.ports-grid{grid-template-columns:repeat(3,1fr)}}
+
+.port{
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,.006)),var(--surface);
+  border:1px solid var(--line);border-radius:var(--radius);padding:14px;
+  display:flex;flex-direction:column;gap:8px;position:relative;overflow:hidden;
+  transition:border-color .25s ease,background-color .25s ease;
+}
+.port::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:var(--pcol);opacity:.18;transition:opacity .25s ease;
+}
+.port.live::before{opacity:1}
+.port.attached::before{opacity:.48}
+
+.port-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.port-id{display:flex;align-items:center;gap:7px;font-weight:750;font-size:14px}
+.port-dot{width:9px;height:9px;border-radius:3px;background:var(--pcol);opacity:.4}
+.port.live .port-dot{opacity:1}
+.port-state{
+  font-size:11px;font-weight:650;padding:3px 8px;border-radius:999px;
+  background:var(--surface-2);color:var(--muted);white-space:nowrap;
+}
+.port.live .port-state{background:color-mix(in srgb,var(--pcol) 16%,transparent);color:var(--pcol)}
+.port.attached .port-state{background:rgba(255,255,255,.07);color:var(--text)}
+
+.port-power{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.port-w{font:700 30px/1 var(--mono);letter-spacing:-.03em;color:var(--text)}
+.port.live .port-w{color:var(--pcol)}
+.port-w small{font-size:14px;color:var(--muted);margin-left:2px;font-weight:600}
+.proto-tag{
+  font:600 11px var(--mono);padding:3px 7px;border-radius:7px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap;
+}
+.port.live .proto-tag{color:var(--text);border-color:var(--line-strong)}
+
+.port-vi{display:flex;justify-content:space-between;font:500 12.5px var(--mono);color:var(--muted)}
+.port-spark{width:100%;height:42px;display:block;border-radius:10px;background:rgba(0,0,0,.28)}
+.port-flow{height:3px;border-radius:99px;background:var(--surface-3);overflow:hidden}
+.port-flow i{display:block;height:100%;width:0;background:var(--pcol);transition:width .35s ease}
+.port.live .port-flow i{background:linear-gradient(90deg,color-mix(in srgb,var(--pcol) 40%,transparent),var(--pcol),color-mix(in srgb,var(--pcol) 40%,transparent));background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+
+.port-input{
+  width:100%;padding:7px 10px;border-radius:10px;
+  border:1px solid var(--line);background:rgba(0,0,0,.22);color:var(--text);font-size:13px;
+}
+.port-input::placeholder{color:var(--dim)}
+.port-input:focus{border-color:var(--line-strong);background:rgba(0,0,0,.35)}
+
+.port-foot{display:flex;justify-content:space-between;gap:6px;font:500 11.5px var(--mono);color:var(--muted)}
+
+/* Interactive Chart */
+.chart-controls{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill-btn{
+  padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--muted);
+}
+.pill-btn.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.chart-box{position:relative;width:100%;height:190px;border-radius:14px;background:rgba(0,0,0,.25);border:1px solid var(--line);overflow:hidden;touch-action:none}
+.chart-box canvas{width:100%;height:100%;display:block}
+.chart-tip{
+  position:absolute;top:8px;left:10px;pointer-events:none;
+  padding:5px 9px;border-radius:9px;background:rgba(9,13,20,.88);border:1px solid var(--line-strong);
+  font:500 11.5px var(--mono);color:var(--text);display:none;
+}
+.chart-legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--muted)}
+.leg-item{display:inline-flex;align-items:center;gap:6px}
+.leg-swatch{width:10px;height:3px;border-radius:99px}
+
+/* Settings & Info stack */
+.stack{display:flex;flex-direction:column;gap:12px}
+.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.info-cell{padding:9px 11px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);min-width:0}
+.info-cell small{display:block;font-size:11px;color:var(--muted)}
+.info-cell b{display:block;margin-top:2px;font:600 12.5px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.opt-list{display:flex;flex-direction:column;gap:10px}
+.opt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line)}
+.opt-row label{display:flex;flex-direction:column;gap:2px;font-size:13px;font-weight:600;cursor:pointer}
+.opt-row label small{font-size:11.5px;font-weight:400;color:var(--muted)}
+.opt-row select{background:var(--bg);color:var(--text);border:1px solid var(--line-strong);border-radius:9px;padding:6px 10px;font-size:13px}
+.switch{
+  appearance:none;width:44px;height:26px;border-radius:999px;background:var(--surface-3);
+  border:1px solid var(--line-strong);position:relative;flex:none;cursor:pointer;transition:background .2s;
+}
+.switch::after{
+  content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+  background:var(--text);transition:transform .2s;
+}
+.switch:checked{background:var(--ac);border-color:var(--ac)}
+.switch:checked::after{transform:translateX(18px);background:var(--ac-ink)}
+
+.actions-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.btn-tool{
+  min-height:42px;padding:8px 10px;border-radius:13px;
+  background:var(--surface-2);border:1px solid var(--line);font-size:12.5px;font-weight:600;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+.btn-tool:hover{background:var(--surface-3);border-color:var(--line-strong)}
+
+/* Diagnostics & Replay details */
+details.card{padding:0;overflow:hidden}
+details.card>summary{
+  list-style:none;padding:14px 16px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
+  font-size:13px;font-weight:700;color:var(--text);
+}
+details.card>summary::-webkit-details-marker{display:none}
+.details-body{padding:0 16px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.replay-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:12px}
+.file-btn{
+  display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:11px;
+  background:var(--surface-2);border:1px solid var(--line-strong);font-size:12.5px;font-weight:600;cursor:pointer;
+}
+.file-btn input{display:none}
+.reg-grid{display:flex;flex-wrap:wrap;gap:6px;font:500 11.5px var(--mono)}
+.reg-chip{padding:4px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.reg-chip b{color:var(--text)}
+.log-box{
+  max-height:170px;overflow-y:auto;padding:10px;border-radius:12px;background:var(--bg);
+  border:1px solid var(--line);font:500 11.5px/1.55 var(--mono);color:var(--muted);
+}
+.log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-line .tx{color:var(--warn)}
+.log-line .rx{color:var(--ac)}
+
+/* Accent swatches */
+.swatches{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line)}
+.swatch-list{display:flex;gap:10px}
+.swatch{width:24px;height:24px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.swatch.active{box-shadow:0 0 0 2px var(--text)}
+
+/* Toast */
+#toast{
+  position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));
+  max-width:440px;margin:0 auto;padding:12px 16px;border-radius:14px;
+  background:#112922;border:1px solid rgba(52,211,153,.4);color:#d1fae5;
+  font-weight:650;font-size:13px;text-align:center;
+  transform:translateY(-160%);opacity:0;transition:transform .3s ease,opacity .3s ease;z-index:50;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+}
+#toast.show{transform:none;opacity:1}
+
+@keyframes pulse{50%{opacity:.35}}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transition:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/>
+        </svg>
+      </div>
+      <div class="brand-txt">
+        <h1>AOHI Monitor</h1>
+        <div class="brand-sub" id="devSubtitle">Củ sạc thông minh · 170W Max</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="btn-ghost" id="btnDemo" title="Chạy dữ liệu mẫu AOC-C024">Xem thử</button>
+      <button class="btn-primary" id="btnConnect">Kết nối</button>
+    </div>
+  </header>
+
+  <div class="status-bar" role="status" aria-live="polite">
+    <div class="status-left">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Tắt hẳn app AOHI trước khi kết nối Bluetooth.</span>
+    </div>
+    <div class="sync-meta">
+      <span class="chip" id="syncBadge">Chưa nối</span>
+      <span id="rateTxt">–</span>
+    </div>
+  </div>
+
+  <div class="banner" id="heatBanner" role="alert">
+    <span id="heatMsg">Cảnh báo: Nhiệt độ củ sạc vượt ngưỡng an toàn.</span>
+    <span id="heatVal" style="font-family:var(--mono)"></span>
+  </div>
+
+  <main class="layout">
+    <!-- Hero Power & Mode Control -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Tổng công suất đầu ra</span>
+        <span class="temp-badge" id="tempBadge" title="Nhiệt độ cảm biến bên trong củ sạc">
+          <span id="tempVal">– °C</span>
+          <span id="tempState" style="font-family:var(--sans);font-size:11px;opacity:.8"></span>
+        </span>
+      </div>
+
+      <div class="hero-top">
+        <div class="hero-val">
+          <strong id="totW">0.0</strong>
+          <span>W</span>
+        </div>
+        <div class="hero-right">
+          <div style="font:600 13px var(--mono);color:var(--text)" id="pctTxt">0% / 170 W</div>
+          <div style="font-size:11.5px;color:var(--muted)" id="activeCount">0 cổng đang cấp điện</div>
+        </div>
+      </div>
+
+      <div class="meter-wrap">
+        <div class="meter-bar" aria-label="Phân bổ công suất theo cổng">
+          <div class="meter-seg s-c1" id="barC1" style="width:0%"></div>
+          <div class="meter-seg s-c2" id="barC2" style="width:0%"></div>
+          <div class="meter-seg s-ca" id="barA" style="width:0%"></div>
+        </div>
+        <div class="meter-foot">
+          <span>Tỷ trọng: C1 · C2 · A</span>
+          <span id="totalCurrent" style="font-family:var(--mono)">0.00 A tổng</span>
+        </div>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi">
+          <small>Đỉnh tải phiên</small>
+          <b id="peakW">0.0 W</b>
+        </div>
+        <div class="kpi">
+          <small>Năng lượng đã sạc</small>
+          <b id="totalWh">0.00 Wh</b>
+        </div>
+        <div class="kpi">
+          <small>Thời gian cấp tải</small>
+          <b id="sessionDur">00:00</b>
+        </div>
+      </div>
+
+      <div class="mode-wrap">
+        <div class="mode-head">
+          <span>Chế độ phân bổ công suất</span>
+          <span id="modeStatus" style="font-family:var(--mono)">Chưa rõ</span>
+        </div>
+        <div class="seg" role="group" aria-label="Chế độ sạc">
+          <button data-m="1"><span>Turbo</span><small>Ưu tiên tối đa</small></button>
+          <button data-m="2"><span>Thông minh</span><small>Cân bằng tự động</small></button>
+          <button data-m="3"><span>Tùy chỉnh</span><small>Giới hạn theo cấu hình</small></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Chart Card -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Biểu đồ công suất</span>
+        <div class="chart-controls">
+          <button class="pill-btn on" data-win="60">1p</button>
+          <button class="pill-btn" data-win="300">5p</button>
+          <button class="pill-btn" data-win="0">Tất cả</button>
+        </div>
+      </div>
+      <div class="chart-box" id="chartBox">
+        <canvas id="mainChart"></canvas>
+        <div class="chart-tip" id="chartTip"></div>
+      </div>
+      <div class="chart-legend">
+        <span class="leg-item"><i class="leg-swatch" style="background:var(--text)"></i>Tổng</span>
+        <span class="leg-item"><i class="leg-swatch" style="background:var(--c1)"></i>USB-C1</span>
+        <span class="leg-item"><i class="leg-swatch" style="background:var(--c2)"></i>USB-C2</span>
+        <span class="leg-item"><i class="leg-swatch" style="background:var(--ca)"></i>USB-A</span>
+        <span style="margin-left:auto;font-family:var(--mono);font-size:11.5px" id="chartMax">Đỉnh khung: 0 W</span>
+      </div>
+    </section>
+
+    <!-- 3 Ports Section -->
+    <section class="ports-grid span-2" id="portsGrid" aria-label="Chi tiết các cổng sạc"></section>
+
+    <!-- Device Info (decoded from CMD 1, 2, 3) -->
+    <section class="card">
+      <div class="card-head">
+        <span class="card-title">Thông tin phần cứng (CMD 1–3)</span>
+        <span class="chip" id="infoChip">Chờ kết nối</span>
+      </div>
+      <div class="info-grid">
+        <div class="info-cell"><small>Model / Hãng chip</small><b id="infModel">–</b></div>
+        <div class="info-cell"><small>Firmware chính</small><b id="infFw">–</b></div>
+        <div class="info-cell"><small>Nền tảng / Giao thức</small><b id="infProto">–</b></div>
+        <div class="info-cell"><small>Địa chỉ MAC</small><b id="infMac">–</b></div>
+        <div class="info-cell"><small>Số sê-ri</small><b id="infSerial">–</b></div>
+        <div class="info-cell"><small>FW cổng C1 · C2 · A</small><b id="infPorts">–</b></div>
+      </div>
+    </section>
+
+    <!-- Settings & Tools -->
+    <section class="card stack">
+      <div class="card-head" style="margin-bottom:0">
+        <span class="card-title">Tùy chọn &amp; Dữ liệu</span>
+      </div>
+      <div class="opt-list">
+        <div class="opt-row">
+          <label for="hotThreshold">Cảnh báo nhiệt độ cao<small>Hiện thanh cảnh báo khi vượt ngưỡng</small></label>
+          <select id="hotThreshold">
+            <option value="50">50 °C</option>
+            <option value="55">55 °C</option>
+            <option value="60" selected>60 °C</option>
+            <option value="65">65 °C</option>
+            <option value="70">70 °C</option>
+          </select>
+        </div>
+        <div class="opt-row">
+          <label for="optBell">Báo khi thiết bị gần đầy<small>Khi công suất giảm dưới 2 W liên tục 5 phút</small></label>
+          <input class="switch" type="checkbox" id="optBell" checked>
+        </div>
+        <div class="opt-row">
+          <label for="optEco">Tiết kiệm pin<small>Giảm tần suất đồng bộ (2.5 giây), tắt hoạt ảnh</small></label>
+          <input class="switch" type="checkbox" id="optEco">
+        </div>
+        <div class="swatches">
+          <span style="font-size:13px;font-weight:600">Màu chủ đạo</span>
+          <div class="swatch-list" id="swatchList">
+            <button class="swatch" data-c="#2dd4bf" style="background:#2dd4bf" aria-label="Màu ngọc"></button>
+            <button class="swatch" data-c="#38bdf8" style="background:#38bdf8" aria-label="Màu xanh dương"></button>
+            <button class="swatch" data-c="#f59e0b" style="background:#f59e0b" aria-label="Màu hổ phách"></button>
+            <button class="swatch" data-c="#fb7185" style="background:#fb7185" aria-label="Màu san hô"></button>
+          </div>
+        </div>
+      </div>
+      <div class="actions-row">
+        <button class="btn-tool" id="btnCsvDl">Tải CSV</button>
+        <button class="btn-tool" id="btnCsvCopy">Chép CSV</button>
+        <button class="btn-tool" id="btnReset">Đặt lại</button>
+      </div>
+    </section>
+
+    <!-- Diagnostics + .pklg Capture Replay -->
+    <details class="card span-2" id="diagDetails">
+      <summary>
+        <span>Chẩn đoán giao thức &amp; Phát lại tệp .pklg</span>
+        <span class="chip" id="pktStats">RX 0 · TX 0 · Lỗi 0</span>
+      </summary>
+      <div class="details-body">
+        <div class="replay-bar">
+          <label class="file-btn">
+            <span>Nạp tệp .pklg</span>
+            <input type="file" id="pklgInput" accept=".pklg,application/octet-stream">
+          </label>
+          <button class="pill-btn" id="btnReplayToggle" disabled>Tạm dừng</button>
+          <button class="pill-btn on" data-spd="1">1×</button>
+          <button class="pill-btn" data-spd="5">5×</button>
+          <button class="pill-btn" data-spd="15">15×</button>
+          <span id="replayInfo" style="font-size:12px;color:var(--muted)">Có thể nạp bản ghi Apple PacketLogger (.pklg) để phát lại trực tiếp qua bộ giải mã 55 AA.</span>
+        </div>
+        <div>
+          <div style="font-size:11.5px;color:var(--muted);margin-bottom:6px">Thanh ghi TLV hiện tại (CMD 4)</div>
+          <div class="reg-grid" id="regGrid"><span class="reg-chip">Chưa có dữ liệu</span></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <span style="font-size:11.5px;color:var(--muted)">Nhật ký khung gần nhất (30 khung)</span>
+            <button class="pill-btn" id="btnClearLog">Xóa nhật ký</button>
+          </div>
+          <div class="log-box" id="frameLog">Chưa có khung nào.</div>
+        </div>
+      </div>
+    </details>
+  </main>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ==================== CONSTANTS & PROTOCOL ==================== */
+const SVC_UUID = 0xffff;
+const RX_UUID = 0x1234;
+const TX_UUID = '07af27a5-9c22-11ea-9afe-02fcdc4e7412';
+const MAX_WATTS = 170;
+
+const PORTS = [
+  { id: 'C1', label: 'USB-C1', col: 'var(--c1)', hex: '#2dd4bf', vTag: 3,  iTag: 4,  pTag: 5,  stTag: 7  },
+  { id: 'C2', label: 'USB-C2', col: 'var(--c2)', hex: '#f59e0b', vTag: 8,  iTag: 9,  pTag: 10, stTag: 12 },
+  { id: 'A',  label: 'USB-A',  col: 'var(--ca)', hex: '#38bdf8', vTag: 13, iTag: 14, pTag: 15, stTag: 17 }
+];
+
+const MODE_NAME = { 1: 'Turbo', 2: 'Thông minh', 3: 'Tùy chỉnh' };
+
+const $ = id => document.getElementById(id);
+
+function buildFrame(seq, cmd, data = []) {
+  const f = [0x55, 0xAA, 0x00, seq & 0xFF, cmd & 0xFF, 0x00, (data.length >> 8) & 0xFF, data.length & 0xFF, ...data];
+  let sum = 0;
+  for (let i = 0; i < f.length; i++) sum = (sum + f[i]) & 0xFF;
+  f.push(sum);
+  return new Uint8Array(f);
+}
+
+class FrameParser {
+  constructor(onFrame, onError) {
+    this.buf = [];
+    this.onFrame = onFrame;
+    this.onError = onError;
+  }
+  reset() { this.buf.length = 0; }
+  push(chunk) {
+    for (let i = 0; i < chunk.length; i++) this.buf.push(chunk[i]);
+    let head = 0;
+    const b = this.buf;
+    while (b.length - head >= 9) {
+      if (b[head] !== 0x55 || b[head + 1] !== 0xAA) { head++; continue; }
+      const plen = (b[head + 6] << 8) | b[head + 7];
+      const total = 9 + plen;
+      if (total > 512) { head++; continue; }
+      if (b.length - head < total) break;
+      let sum = 0;
+      for (let i = head; i < head + total - 1; i++) sum = (sum + b[i]) & 0xFF;
+      const expected = b[head + total - 1];
+      if (sum === expected) {
+        const cmd = b[head + 4];
+        const seq = b[head + 3];
+        const payload = new Uint8Array(b.slice(head + 8, head + total - 1));
+        this.onFrame(cmd, payload, seq);
+      } else if (this.onError) {
+        this.onError('checksum');
+      }
+      head += total;
+    }
+    if (head > 0) this.buf = b.slice(head);
+  }
+}
+
+function parseTlvRaw(bytes) {
+  const out = {};
+  let i = 0;
+  while (i + 2 <= bytes.length) {
+    const tag = bytes[i];
+    const len = bytes[i + 1];
+    if (i + 2 + len > bytes.length) break;
+    out[tag] = bytes.slice(i + 2, i + 2 + len);
+    i += 2 + len;
+  }
+  return out;
+}
+
+function parseTlvUint(bytes) {
+  const raw = parseTlvRaw(bytes);
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    let n = 0;
+    for (let j = 0; j < v.length; j++) n = n * 256 + v[j];
+    out[k] = n;
+  }
+  return out;
+}
+
+const td = new TextDecoder('utf-8', { fatal: false });
+const toAscii = u8 => u8 ? td.decode(u8).replace(/[^\x20-\x7E]/g, '').trim() : '';
+const toHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
+const toMac = u8 => u8 ? Array.from(u8, b => b.toString(16).padStart(2, '0').toUpperCase()).join(':') : '';
+
+function detectProtocol(portId, mV, mA, watts) {
+  if (watts <= 0.5 && mV < 1000) return 'Trống';
+  if (watts <= 0.5) return `${(mV / 1000).toFixed(1)}V Chờ`;
+  const v = mV / 1000;
+  if (portId === 'A') {
+    if (v > 10.5) return 'QC / 12V';
+    if (v > 7.5) return 'QC / 9V';
+    return 'USB 5V';
+  }
+  // USB-C PD / PPS detection
+  const std = [5, 9, 12, 15, 20, 28];
+  const near = std.find(s => Math.abs(v - s) <= 0.45);
+  if (!near && v >= 3.3 && v <= 21.5) return mA >= 3500 ? 'PPS 5A' : 'PPS';
+  if (near === 28) return 'PD EPR 28V';
+  if (near === 20) return mA >= 3500 ? 'PD 20V 5A' : 'PD 20V';
+  if (near === 15) return 'PD 15V';
+  if (near === 12) return 'PD 12V';
+  if (near === 9) return 'PD 9V';
+  return 'USB-C 5V';
+}
+
+/* ==================== STATE ==================== */
+const storage = {
+  get(k, fallback) { try { const v = localStorage.getItem(k); return v == null ? fallback : JSON.parse(v); } catch { return fallback; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+const S = {}; // Live TLV registers from CMD 4
+const DEV_INFO = { chip: '', model: '', fw: '', serial: '', mac: '', platform: '', hw: '', proto: '', pC1: '', pC2: '', pA: '' };
+const PORT_STATS = {};
+const SPARK = { C1: [], C2: [], A: [] };
+const HISTORY = []; // { t, tot, c1, c2, a, v1, i1, v2, i2, va, ia, temp, mode }
+const FRAME_LOGS = [];
+
+let peakW = 0;
+let totalWh = 0;
+let activeSec = 0;
+let lastTickMs = 0;
+let chartWindowSec = 60;
+let hoverIdx = -1;
+
+// BLE & Sync State
+const canBT = !!navigator.bluetooth;
+let bleDevice = null;
+let rxChar = null;
+let txChar = null;
+let wantConnect = false;
+let isOnline = false;
+let connGen = 0;
+let seq = 0;
+let txQueue = Promise.resolve();
+let wakeLock = null;
+
+// Event-driven cmd=6 -> cmd=4 coordination
+let pollInFlight = false;
+let lastCmd4TxMs = 0;
+let lastCmd6RxMs = 0;
+let lastRxMs = 0;
+let watchdogTimer = null;
+let pendingMode = null;
+let pendingModeTimer = null;
+
+// Stats
+let rxFrames = 0, txFrames = 0, errFrames = 0;
+let rxRateTimestamps = [];
+
+// Demo & Replay state
+let demoTimer = null;
+let demoStep = 0;
+let replayFrames = [];
+let replayIdx = 0;
+let replayTimer = null;
+let replayPaused = false;
+let replaySpeed = 1;
+
+// Audio / Notification
+let audioCtx = null;
+let toastTimer = null;
+
+/* ==================== BUILD PORT CARDS ==================== */
+function initPortsUI() {
+  const grid = $('portsGrid');
+  grid.innerHTML = PORTS.map(p => `
+    <article class="port" id="card_${p.id}" style="--pcol:${p.col}">
+      <div class="port-head">
+        <span class="port-id"><i class="port-dot"></i>${p.label}</span>
+        <span class="port-state" id="st_${p.id}">Trống</span>
+      </div>
+      <div class="port-power">
+        <div class="port-w"><span id="w_${p.id}">0.0</span><small>W</small></div>
+        <span class="proto-tag" id="proto_${p.id}">–</span>
+      </div>
+      <div class="port-vi">
+        <span id="v_${p.id}">0.00 V</span>
+        <span id="i_${p.id}">0.00 A</span>
+        <span id="pk_${p.id}">Đỉnh 0W</span>
+      </div>
+      <svg class="port-spark" id="sp_${p.id}" viewBox="0 0 120 34" preserveAspectRatio="none"></svg>
+      <div class="port-flow"><i id="fl_${p.id}"></i></div>
+      <input class="port-input" id="who_${p.id}" placeholder="Tên thiết bị đang sạc…" maxlength="28" aria-label="Tên thiết bị ở cổng ${p.label}">
+      <div class="port-foot">
+        <span id="wh_${p.id}">0.00 Wh · 0 mAh</span>
+        <span id="dur_${p.id}">0 phút</span>
+      </div>
+    </article>
+  `).join('');
+
+  PORTS.forEach(p => {
+    PORT_STATS[p.id] = { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 };
+    const input = $('who_' + p.id);
+    input.value = storage.get('aohi_name_' + p.id, '');
+    input.addEventListener('input', () => storage.set('aohi_name_' + p.id, input.value));
+  });
+}
+
+/* ==================== UI HELPERS ==================== */
+function setStatus(mode, text) {
+  const dot = $('statusDot');
+  dot.className = 'dot' + (mode ? ' ' + mode : '');
+  $('statusText').textContent = text;
+}
+
+function showToast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 4500);
+}
+
+function playChime() {
+  if (!audioCtx) return;
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [0, 0.16, 0.32].forEach((offset, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const t = audioCtx.currentTime + offset;
+      osc.type = 'sine';
+      osc.frequency.value = [659.25, 880, 1174.66][i];
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.3);
+    });
+  } catch {}
+}
+
+document.addEventListener('pointerdown', () => {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch {}
+  }
+}, { once: true });
+
+function formatDuration(sec) {
+  const s = Math.max(0, Math.floor(sec));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function addFrameLog(dir, cmd, payload, note = '') {
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8) + '.' + String(now.getMilliseconds()).padStart(3, '0');
+  const hex = payload.length ? toHex(payload.slice(0, 24)) + (payload.length > 24 ? ' …' : '') : '(trống)';
+  FRAME_LOGS.unshift({ ts, dir, cmd, len: payload.length, hex, note });
+  if (FRAME_LOGS.length > 30) FRAME_LOGS.pop();
+  if ($('diagDetails').open) renderFrameLogs();
+}
+
+function renderFrameLogs() {
+  $('pktStats').textContent = `RX ${rxFrames} · TX ${txFrames} · Lỗi ${errFrames}`;
+  const keys = Object.keys(S).map(Number).sort((a, b) => a - b);
+  $('regGrid').innerHTML = keys.length
+    ? keys.map(k => `<span class="reg-chip">tag ${k}: <b>${S[k]}</b></span>`).join('')
+    : '<span class="reg-chip">Chưa có dữ liệu</span>';
+  $('frameLog').innerHTML = FRAME_LOGS.length
+    ? FRAME_LOGS.map(l => `<div class="log-line">${l.ts} <b class="${l.dir === 'TX' ? 'tx' : 'rx'}">${l.dir}</b> cmd=${l.cmd} (${l.len}B) ${l.hex}${l.note ? ' · ' + l.note : ''}</div>`).join('')
+    : 'Chưa có khung nào.';
+}
+
+$('diagDetails').addEventListener('toggle', () => { if ($('diagDetails').open) renderFrameLogs(); });
+
+function renderDeviceInfo() {
+  const hasInfo = !!(DEV_INFO.model || DEV_INFO.fw || DEV_INFO.platform);
+  $('infoChip').textContent = hasInfo ? 'Đã đọc' : 'Chờ kết nối';
+  $('infModel').textContent = DEV_INFO.model ? `${DEV_INFO.model}${DEV_INFO.chip ? ' · ' + DEV_INFO.chip : ''}` : '–';
+  $('infFw').textContent = DEV_INFO.fw || '–';
+  $('infProto').textContent = DEV_INFO.platform ? `${DEV_INFO.platform} · HW ${DEV_INFO.hw || '?'} · v${DEV_INFO.proto || '?'}` : '–';
+  $('infMac').textContent = DEV_INFO.mac || '–';
+  $('infSerial').textContent = DEV_INFO.serial || '–';
+  $('infPorts').textContent = (DEV_INFO.pC1 || DEV_INFO.pC2 || DEV_INFO.pA)
+    ? `${DEV_INFO.pC1 || '–'} · ${DEV_INFO.pC2 || '–'} · ${DEV_INFO.pA || '–'}`
+    : '–';
+  if (DEV_INFO.model) {
+    $('devSubtitle').textContent = `${DEV_INFO.model} · FW ${DEV_INFO.fw || '–'} · 170W Max`;
+  }
+}
+
+function drawSpark(id, arr, color) {
+  const svg = $('sp_' + id);
+  if (!arr.length) { svg.innerHTML = ''; return; }
+  const max = Math.max(10, ...arr);
+  const pts = arr.map((v, i) => {
+    const x = arr.length > 1 ? (i * 120 / (arr.length - 1)) : 120;
+    const y = 31 - (v / max) * 26;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  svg.innerHTML = arr.length < 2 ? '' :
+    `<polygon points="0,34 ${pts} 120,34" fill="${color}" fill-opacity="0.16"/>` +
+    `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+}
+
+/* ==================== MAIN CANVAS CHART ==================== */
+function getVisibleHistory() {
+  if (!HISTORY.length) return [];
+  if (chartWindowSec === 0) return HISTORY;
+  const cutoff = HISTORY[HISTORY.length - 1].t - chartWindowSec * 1000;
+  let lo = 0, hi = HISTORY.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (HISTORY[mid].t < cutoff) lo = mid + 1; else hi = mid;
+  }
+  return HISTORY.slice(Math.max(0, lo - 1));
+}
+
+function drawMainChart() {
+  const canvas = $('mainChart');
+  const box = $('chartBox');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = box.clientWidth;
+  const h = box.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const data = getVisibleHistory();
+  const padL = 36, padR = 10, padT = 14, padB = 22;
+  const pw = w - padL - padR;
+  const ph = h - padT - padB;
+
+  let maxVal = 20;
+  for (let i = 0; i < data.length; i++) if (data[i].tot > maxVal) maxVal = data[i].tot;
+  const yTop = Math.ceil(maxVal / 10) * 10;
+  $('chartMax').textContent = `Đỉnh khung: ${data.length ? Math.max(...data.map(d => d.tot)).toFixed(1) : '0.0'} W`;
+
+  // Horizontal grid lines
+  ctx.font = '500 10.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let k = 0; k <= 3; k++) {
+    const y = padT + (ph * k / 3);
+    const val = Math.round(yTop * (1 - k / 3));
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+    ctx.fillStyle = '#6f829d';
+    ctx.fillText(val + 'W', padL - 6, y);
+  }
+
+  if (data.length < 2) {
+    ctx.fillStyle = '#6f829d';
+    ctx.textAlign = 'center';
+    ctx.font = '500 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
+    ctx.fillText('Đang chờ dữ liệu công suất…', w / 2, h / 2);
+    return;
+  }
+
+  const tMin = data[0].t;
+  const tSpan = Math.max(1000, data[data.length - 1].t - tMin);
+  const xAt = t => padL + ((t - tMin) / tSpan) * pw;
+  const yAt = v => padT + ph - (Math.min(yTop, Math.max(0, v)) / yTop) * ph;
+
+  // Time labels
+  ctx.fillStyle = '#6f829d';
+  ctx.textAlign = 'left';
+  ctx.fillText(new Date(tMin).toLocaleTimeString('vi-VN', { minute: '2-digit', second: '2-digit' }), padL, h - 7);
+  ctx.textAlign = 'right';
+  ctx.fillText(new Date(data[data.length - 1].t).toLocaleTimeString('vi-VN', { minute: '2-digit', second: '2-digit' }), w - padR, h - 7);
+
+  // Draw series helper
+  const drawSeries = (key, color, width, fillAlpha) => {
+    ctx.beginPath();
+    for (let i = 0; i < data.length; i++) {
+      const x = xAt(data[i].t);
+      const y = yAt(data[i][key]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    if (fillAlpha > 0) {
+      ctx.lineTo(xAt(data[data.length - 1].t), padT + ph);
+      ctx.lineTo(xAt(data[0].t), padT + ph);
+      ctx.closePath();
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      grad.addColorStop(0, `rgba(238,243,251,${fillAlpha})`);
+      grad.addColorStop(1, 'rgba(238,243,251,0)');
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+  };
+
+  drawSeries('c1', '#2dd4bf', 1.6, 0);
+  drawSeries('c2', '#f59e0b', 1.6, 0);
+  drawSeries('a',  '#38bdf8', 1.6, 0);
+  drawSeries('tot', '#eef3fb', 2.2, 0.11);
+
+  // Hover crosshair
+  if (hoverIdx >= 0 && hoverIdx < data.length) {
+    const pt = data[hoverIdx];
+    const cx = xAt(pt.t);
+    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(cx, padT);
+    ctx.lineTo(cx, padT + ph);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.fillStyle = '#eef3fb';
+    ctx.beginPath();
+    ctx.arc(cx, yAt(pt.tot), 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tip = $('chartTip');
+    tip.style.display = 'block';
+    const timeStr = new Date(pt.t).toLocaleTimeString('vi-VN');
+    tip.textContent = `${timeStr} · Tổng ${pt.tot.toFixed(1)}W (C1 ${pt.c1.toFixed(1)} · C2 ${pt.c2.toFixed(1)} · A ${pt.a.toFixed(1)}) · ${pt.temp ?? '–'}°C`;
+  } else {
+    $('chartTip').style.display = 'none';
+  }
+}
+
+function setupChartInteraction() {
+  const box = $('chartBox');
+  const handlePos = clientX => {
+    const data = getVisibleHistory();
+    if (data.length < 2) { hoverIdx = -1; return; }
+    const rect = box.getBoundingClientRect();
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 36) / Math.max(1, rect.width - 46)));
+    const tMin = data[0].t;
+    const targetT = tMin + frac * (data[data.length - 1].t - tMin);
+    let best = 0, bestDiff = Infinity;
+    for (let i = 0; i < data.length; i++) {
+      const diff = Math.abs(data[i].t - targetT);
+      if (diff < bestDiff) { bestDiff = diff; best = i; }
+    }
+    hoverIdx = best;
+    drawMainChart();
+  };
+  box.addEventListener('pointermove', e => handlePos(e.clientX));
+  box.addEventListener('pointerdown', e => handlePos(e.clientX));
+  box.addEventListener('pointerleave', () => { hoverIdx = -1; drawMainChart(); });
+  window.addEventListener('resize', drawMainChart);
+}
+
+/* ==================== TELEMETRY RENDER ==================== */
+function renderTelemetry(recordSample = true) {
+  const now = Date.now();
+  const dtMs = (recordSample && lastTickMs) ? Math.min(5000, Math.max(0, now - lastTickMs)) : 0;
+  if (recordSample) lastTickMs = now;
+
+  let totW = 0;
+  let totA = 0;
+  let activePorts = 0;
+  const portW = {};
+
+  PORTS.forEach(p => {
+    const mV = S[p.vTag] ?? 0;
+    const mA = S[p.iTag] ?? 0;
+    const wRaw = S[p.pTag];
+    const stFlag = S[p.stTag];
+    const w = (wRaw ?? 0) / 10;
+    const v = mV / 1000;
+    const a = mA / 1000;
+
+    totW += w;
+    totA += a;
+    portW[p.id] = w;
+
+    const isCharging = w > 0.5;
+    const isAttached = !isCharging && (stFlag === 1 || mV > 1000);
+    if (isCharging) activePorts++;
+
+    const ps = PORT_STATS[p.id];
+    if (recordSample && dtMs > 0 && isCharging) {
+      ps.wh += (w * dtMs) / 3600000;
+      ps.mah += (mA * dtMs) / 3600000;
+      ps.sec += dtMs / 1000;
+    }
+    if (w > ps.peak) ps.peak = w;
+
+    // Near-full detection
+    if (recordSample) {
+      if (w > 5) {
+        ps.wasCharging = true;
+        ps.lowSince = 0;
+      } else if (ps.wasCharging && w < 2) {
+        ps.lowSince = ps.lowSince || now;
+        if (now - ps.lowSince > 300000) {
+          ps.wasCharging = false;
+          ps.lowSince = 0;
+          if ($('optBell').checked) {
+            const name = $('who_' + p.id).value.trim() || ('Thiết bị ở ' + p.label);
+            showToast(`${name} có vẻ đã sạc gần đầy (${w.toFixed(1)} W)`);
+            playChime();
+          }
+        }
+      } else {
+        ps.lowSince = 0;
+      }
+    }
+
+    if (recordSample) {
+      SPARK[p.id].push(w);
+      if (SPARK[p.id].length > 60) SPARK[p.id].shift();
+    }
+
+    const card = $('card_' + p.id);
+    card.className = 'port' + (isCharging ? ' live' : isAttached ? ' attached' : '');
+    $('st_' + p.id).textContent = isCharging ? 'Đang sạc' : isAttached ? 'Đã cắm · Chờ' : 'Trống';
+    $('w_' + p.id).textContent = wRaw == null ? '0.0' : w.toFixed(1);
+    $('proto_' + p.id).textContent = wRaw == null ? '–' : detectProtocol(p.id, mV, mA, w);
+    $('v_' + p.id).textContent = `${v.toFixed(2)} V`;
+    $('i_' + p.id).textContent = `${a.toFixed(2)} A`;
+    $('pk_' + p.id).textContent = `Đỉnh ${ps.peak.toFixed(0)}W`;
+    $('fl_' + p.id).style.width = isCharging ? `${Math.min(100, Math.max(8, (w / 140) * 100))}%` : '0%';
+    $('wh_' + p.id).textContent = `${ps.wh.toFixed(2)} Wh · ${Math.round(ps.mah)} mAh`;
+    $('dur_' + p.id).textContent = ps.sec >= 60 ? `${Math.floor(ps.sec / 60)} phút` : `${Math.floor(ps.sec)} giây`;
+    drawSpark(p.id, SPARK[p.id], p.hex);
+  });
+
+  if (recordSample && dtMs > 0) {
+    totalWh += (totW * dtMs) / 3600000;
+    if (totW > 0.5) activeSec += dtMs / 1000;
+  }
+  if (totW > peakW) peakW = totW;
+
+  // Hero stats
+  $('totW').textContent = totW.toFixed(1);
+  const pct = Math.min(100, (totW / MAX_WATTS) * 100);
+  $('pctTxt').textContent = `${Math.round(pct)}% / ${MAX_WATTS} W`;
+  $('activeCount').textContent = `${activePorts} cổng đang cấp điện`;
+  $('totalCurrent').textContent = `${totA.toFixed(2)} A tổng`;
+  $('barC1').style.width = `${Math.min(100, (portW.C1 / MAX_WATTS) * 100)}%`;
+  $('barC2').style.width = `${Math.min(100, (portW.C2 / MAX_WATTS) * 100)}%`;
+  $('barA').style.width  = `${Math.min(100, (portW.A  / MAX_WATTS) * 100)}%`;
+  $('peakW').textContent = `${peakW.toFixed(1)} W`;
+  $('totalWh').textContent = `${totalWh.toFixed(2)} Wh`;
+  $('sessionDur').textContent = formatDuration(activeSec);
+
+  // Temperature & thermal banner
+  const temp = S[2];
+  const hotLimit = Number($('hotThreshold').value);
+  const tb = $('tempBadge');
+  if (temp == null) {
+    $('tempVal').textContent = '– °C';
+    $('tempState').textContent = '';
+    tb.className = 'temp-badge';
+    $('heatBanner').classList.remove('show');
+  } else {
+    $('tempVal').textContent = `${temp} °C`;
+    if (temp >= hotLimit) {
+      tb.className = 'temp-badge hot';
+      $('tempState').textContent = 'Nóng';
+      $('heatMsg').textContent = `Cảnh báo: Củ sạc đạt ${temp} °C (ngưỡng ${hotLimit} °C).`;
+      $('heatVal').textContent = `${temp} °C`;
+      $('heatBanner').classList.add('show');
+    } else if (temp >= hotLimit - 10) {
+      tb.className = 'temp-badge warm';
+      $('tempState').textContent = 'Ấm';
+      $('heatBanner').classList.remove('show');
+    } else {
+      tb.className = 'temp-badge';
+      $('tempState').textContent = 'Mát';
+      $('heatBanner').classList.remove('show');
+    }
+  }
+
+  // Charging mode buttons
+  const curMode = S[1];
+  if (pendingMode && curMode === pendingMode) {
+    pendingMode = null;
+    clearTimeout(pendingModeTimer);
+  }
+  $('modeStatus').textContent = pendingMode
+    ? `Đang chuyển → ${MODE_NAME[pendingMode]}…`
+    : (MODE_NAME[curMode] || 'Chưa rõ');
+  document.querySelectorAll('[data-m]').forEach(btn => {
+    const m = Number(btn.dataset.m);
+    btn.className = (m === pendingMode) ? 'pending' : (m === curMode ? 'on' : '');
+  });
+
+  // Record history point (at most 1 point per 450ms to keep charts crisp)
+  if (recordSample && (S[3] != null || S[8] != null || S[13] != null)) {
+    const last = HISTORY[HISTORY.length - 1];
+    if (!last || now - last.t >= 450) {
+      HISTORY.push({
+        t: now, tot: totW, c1: portW.C1, c2: portW.C2, a: portW.A,
+        v1: (S[3] || 0) / 1000, i1: (S[4] || 0) / 1000,
+        v2: (S[8] || 0) / 1000, i2: (S[9] || 0) / 1000,
+        va: (S[13] || 0) / 1000, ia: (S[14] || 0) / 1000,
+        temp: temp ?? null, mode: curMode ?? null
+      });
+      if (HISTORY.length > 7200) HISTORY.shift();
+    }
+  }
+
+  drawMainChart();
+  if ($('diagDetails').open) renderFrameLogs();
+}
+
+/* ==================== FRAME HANDLER (SHARED BY BLE, DEMO, REPLAY) ==================== */
+const parser = new FrameParser((cmd, payload) => {
+  rxFrames++;
+  const now = Date.now();
+  lastRxMs = now;
+  rxRateTimestamps.push(now);
+  while (rxRateTimestamps.length && now - rxRateTimestamps[0] > 5000) rxRateTimestamps.shift();
+  const hz = rxRateTimestamps.length / 5;
+  $('rateTxt').textContent = `${hz.toFixed(1)} Hz`;
+
+  if (cmd === 1) {
+    const t = parseTlvRaw(payload);
+    DEV_INFO.chip = toAscii(t[1]);
+    DEV_INFO.model = toAscii(t[2]);
+    DEV_INFO.fw = toAscii(t[3]);
+    DEV_INFO.serial = toAscii(t[4]);
+    DEV_INFO.mac = toMac(t[5]);
+    renderDeviceInfo();
+    addFrameLog('RX', cmd, payload, `${DEV_INFO.model} FW ${DEV_INFO.fw}`);
+  } else if (cmd === 2) {
+    const t = parseTlvRaw(payload);
+    DEV_INFO.platform = toAscii(t[1]);
+    DEV_INFO.hw = toAscii(t[2]);
+    DEV_INFO.proto = toAscii(t[3]);
+    renderDeviceInfo();
+    addFrameLog('RX', cmd, payload, `${DEV_INFO.platform} v${DEV_INFO.proto}`);
+  } else if (cmd === 3) {
+    const t = parseTlvRaw(payload);
+    DEV_INFO.pC1 = toAscii(t[1]);
+    DEV_INFO.pC2 = toAscii(t[2]);
+    DEV_INFO.pA  = toAscii(t[3]);
+    renderDeviceInfo();
+    addFrameLog('RX', cmd, payload, `MCU ${DEV_INFO.pC1}/${DEV_INFO.pC2}/${DEV_INFO.pA}`);
+  } else if (cmd === 4) {
+    pollInFlight = false;
+    const delta = parseTlvUint(payload);
+    const changedKeys = Object.keys(delta);
+    if (changedKeys.length) Object.assign(S, delta);
+    renderTelemetry(true);
+    addFrameLog('RX', cmd, payload, changedKeys.length ? `${changedKeys.length} trường` : 'không đổi');
+  } else if (cmd === 5) {
+    addFrameLog('RX', cmd, payload, 'ACK đổi chế độ');
+    if (isOnline) requestTelemetry(true);
+  } else if (cmd === 6) {
+    // Event-driven sync discovered in bluetoothd-hci-latest.pklg!
+    lastCmd6RxMs = now;
+    if (isOnline) {
+      $('syncBadge').textContent = isEco() ? 'Eco · cmd=6' : 'Tức thì · cmd=6';
+      requestTelemetry(false);
+    }
+  } else {
+    addFrameLog('RX', cmd, payload, 'khung khác');
+  }
+}, () => {
+  errFrames++;
+  if ($('diagDetails').open) renderFrameLogs();
+});
+
+/* ==================== BLE TRANSPORT ==================== */
+const isEco = () => $('optEco').checked;
+
+async function syncWakeLock() {
+  try {
+    if (wantConnect && !isEco() && !document.hidden) {
+      if (!wakeLock && navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+    } else if (wakeLock) {
+      await wakeLock.release();
+      wakeLock = null;
+    }
+  } catch {}
+}
+
+function sendFrame(cmd, data = []) {
+  const pkt = buildFrame(seq++, cmd, data);
+  txQueue = txQueue.then(async () => {
+    if (!txChar || !isOnline) return;
+    if (typeof txChar.writeValueWithoutResponse === 'function') {
+      await txChar.writeValueWithoutResponse(pkt);
+    } else {
+      await txChar.writeValue(pkt);
+    }
+    txFrames++;
+    if (cmd !== 4) addFrameLog('TX', cmd, new Uint8Array(data));
+  }).catch(err => {
+    if (cmd === 4) pollInFlight = false;
+    setStatus('err', 'Lỗi gửi BLE: ' + err.message);
+  });
+  return txQueue;
+}
+
+function requestTelemetry(force = false) {
+  if (!isOnline || !txChar) return;
+  const now = Date.now();
+  const minInterval = isEco() ? 2400 : 420;
+  if (!force) {
+    if (pollInFlight && now - lastCmd4TxMs < 1500) return;
+    if (now - lastCmd4TxMs < minInterval) return;
+  }
+  pollInFlight = true;
+  lastCmd4TxMs = now;
+  sendFrame(4);
+}
+
+function startWatchdog() {
+  clearInterval(watchdogTimer);
+  watchdogTimer = setInterval(() => {
+    if (!isOnline) return;
+    const now = Date.now();
+    const fallbackMs = isEco() ? 3000 : 1800;
+    if (now - lastCmd6RxMs > fallbackMs && now - lastCmd4TxMs >= fallbackMs) {
+      $('syncBadge').textContent = isEco() ? 'Eco · Poll' : 'Dự phòng · Poll';
+      requestTelemetry(true);
+    }
+  }, 600);
+}
+
+function onCharacteristicValueChanged(ev) {
+  const dv = ev.target.value;
+  parser.push(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength));
+}
+
+function detachRxListener() {
+  if (rxChar) {
+    try { rxChar.removeEventListener('characteristicvaluechanged', onCharacteristicValueChanged); } catch {}
+    rxChar = null;
+  }
+}
+
+async function establishLink(gen) {
+  detachRxListener();
+  parser.reset();
+  const server = await bleDevice.gatt.connect();
+  if (gen !== connGen) throw new Error('Đã hủy');
+  const service = await server.getPrimaryService(SVC_UUID);
+  const rx = await service.getCharacteristic(RX_UUID);
+  const tx = await service.getCharacteristic(TX_UUID);
+  rx.addEventListener('characteristicvaluechanged', onCharacteristicValueChanged);
+  await rx.startNotifications();
+  if (gen !== connGen) {
+    rx.removeEventListener('characteristicvaluechanged', onCharacteristicValueChanged);
+    throw new Error('Đã hủy');
+  }
+
+  rxChar = rx;
+  txChar = tx;
+  isOnline = true;
+  txQueue = Promise.resolve();
+  seq = 0;
+  pollInFlight = false;
+  lastTickMs = 0;
+  lastCmd6RxMs = 0;
+
+  setStatus('live', 'Đã kết nối: ' + (bleDevice.name || 'AOHI Charger'));
+  $('syncBadge').textContent = 'Đang đồng bộ';
+  syncWakeLock();
+
+  // Official handshake sequence verified in bluetoothd-hci-latest.pklg
+  await sendFrame(1);
+  await sendFrame(4);
+  await sendFrame(2);
+  await sendFrame(3);
+  startWatchdog();
+}
+
+function disconnectBLE(msg = 'Đã ngắt kết nối. Có thể mở lại app AOHI.') {
+  wantConnect = false;
+  connGen++;
+  isOnline = false;
+  clearInterval(watchdogTimer);
+  detachRxListener();
+  txChar = null;
+  parser.reset();
+  try { bleDevice?.gatt?.disconnect(); } catch {}
+  syncWakeLock();
+  $('btnConnect').textContent = canBT ? 'Kết nối' : 'Cần Bluefy';
+  $('btnConnect').classList.remove('connected');
+  $('syncBadge').textContent = 'Đã ngắt';
+  $('rateTxt').textContent = '–';
+  setStatus('', msg);
+}
+
+async function onGattDisconnected() {
+  if (!wantConnect || !isOnline) return;
+  isOnline = false;
+  clearInterval(watchdogTimer);
+  detachRxListener();
+  txChar = null;
+  const g = connGen;
+  const delays = [1, 2, 4, 8, 15, 30, 30];
+  for (const d of delays) {
+    setStatus('busy', `Mất kết nối, thử nối lại sau ${d} giây…`);
+    $('syncBadge').textContent = 'Đang nối lại';
+    await new Promise(r => setTimeout(r, d * 1000));
+    if (g !== connGen) return;
+    let timeoutId;
+    try {
+      await Promise.race([
+        establishLink(g),
+        new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error('Quá hạn kết nối')), 10000); })
+      ]);
+      clearTimeout(timeoutId);
+      showToast('Đã kết nối lại với củ sạc');
+      return;
+    } catch {
+      clearTimeout(timeoutId);
+      if (g !== connGen) return;
+      isOnline = false;
+      detachRxListener();
+      txChar = null;
+      try { bleDevice?.gatt?.disconnect(); } catch {}
+    }
+  }
+  disconnectBLE('Không nối lại được. Hãy kiểm tra củ sạc rồi bấm Kết nối.');
+}
+
+$('btnConnect').addEventListener('click', async () => {
+  if (!canBT) {
+    showToast('Trình duyệt này chưa hỗ trợ Web Bluetooth. Hãy mở bằng Chrome hoặc Bluefy (iOS).');
+    startDemo();
+    return;
+  }
+  if (wantConnect) {
+    disconnectBLE();
+    return;
+  }
+  stopDemo();
+  stopReplay();
+  try {
+    setStatus('busy', 'Đang tìm củ sạc AOHI…');
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'AOC-' }, { services: [SVC_UUID] }],
+      optionalServices: [SVC_UUID]
+    });
+    if (bleDevice && bleDevice !== dev) {
+      try { bleDevice.removeEventListener('gattserverdisconnected', onGattDisconnected); } catch {}
+    }
+    bleDevice = dev;
+    dev.addEventListener('gattserverdisconnected', onGattDisconnected);
+    wantConnect = true;
+    $('btnConnect').textContent = 'Ngắt kết nối';
+    $('btnConnect').classList.add('connected');
+    setStatus('busy', 'Đang bắt tay với ' + (dev.name || 'củ sạc') + '…');
+    await establishLink(++connGen);
+  } catch (err) {
+    if (err && err.name === 'NotFoundError') {
+      disconnectBLE('Đã hủy chọn thiết bị.');
+    } else {
+      disconnectBLE('Lỗi kết nối: ' + (err?.message || err));
+    }
+  }
+});
+
+/* ==================== MODE SWITCHING ==================== */
+document.querySelectorAll('[data-m]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const m = Number(btn.dataset.m);
+    if (demoTimer) {
+      S[1] = m;
+      renderTelemetry(false);
+      showToast(`Xem thử: Đã chuyển sang chế độ ${MODE_NAME[m]}`);
+      return;
+    }
+    if (!isOnline || !txChar) {
+      showToast('Hãy kết nối với củ sạc trước khi đổi chế độ.');
+      return;
+    }
+    pendingMode = m;
+    renderTelemetry(false);
+    clearTimeout(pendingModeTimer);
+    pendingModeTimer = setTimeout(() => {
+      if (pendingMode === m) {
+        pendingMode = null;
+        renderTelemetry(false);
+      }
+    }, 4000);
+    sendFrame(5, [0x01, 0x01, m]);
+  });
+});
+
+/* ==================== DEMO MODE (BASED ON REAL AOC-C024 CAPTURE) ==================== */
+function stopDemo() {
+  if (demoTimer) {
+    clearInterval(demoTimer);
+    demoTimer = null;
+    $('btnDemo').textContent = 'Xem thử';
+  }
+}
+
+function startDemo() {
+  if (demoTimer) {
+    stopDemo();
+    setStatus('', 'Đã dừng chế độ xem thử.');
+    $('syncBadge').textContent = 'Chưa nối';
+    $('rateTxt').textContent = '–';
+    return;
+  }
+  if (wantConnect) disconnectBLE('Chuyển sang chế độ xem thử.');
+  stopReplay();
+
+  // Inject real AOC-C024 handshake responses through the exact protocol parser!
+  const encTlv = list => {
+    const out = [];
+    for (const [tag, bytes] of list) { out.push(tag, bytes.length, ...bytes); }
+    return out;
+  };
+  const strB = s => Array.from(new TextEncoder().encode(s));
+  const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+
+  parser.reset();
+  parser.push(buildFrame(0, 1, encTlv([
+    [1, strB('INJOINIC')], [2, strB('AOC-C024')], [3, strB('1.0.12')],
+    [4, strB('C7090502F833')], [5, [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33]]
+  ])));
+  parser.push(buildFrame(0, 2, encTlv([[1, strB('MISSION')], [2, strB('00')], [3, strB('0.2.1')]])));
+  parser.push(buildFrame(0, 3, encTlv([[1, strB('0.7.7')], [2, strB('0.7.9')], [3, strB('0.5.3')]])));
+
+  demoStep = 0;
+  S[1] = S[1] || 2;
+  lastTickMs = 0;
+  $('btnDemo').textContent = 'Dừng thử';
+  $('syncBadge').textContent = 'Mô phỏng AOC-C024';
+  setStatus('demo', 'Chế độ xem thử dữ liệu thực tế AOC-C024 (không kết nối sạc thật).');
+
+  const tick = () => {
+    const m = S[1] || 2;
+    const x = demoStep++;
+    // Match real observed profiles from bluetoothd-hci-latest.pklg:
+    // Mode 1 (Turbo): 20V 4.8A (~96W) or PPS 11.2V 5A (56W); Mode 2 (Smart): PPS 11.2V 5.0A (56W) + C2 27W; Mode 3 (Custom): PD 15.15V 3.01A (45.6W)
+    const c1V = m === 3 ? 15150 : (m === 1 ? 20020 : 11190);
+    const c1I = m === 3
+      ? 3005 + Math.round(Math.sin(x / 3) * 28)
+      : (m === 1 ? 4780 + Math.round(Math.sin(x / 2.5) * 140) : 4990 + Math.round(Math.sin(x / 3) * 45));
+    const c1P = Math.round((c1V * c1I) / 1e5);
+
+    const c2V = m === 3 ? 9020 : 15040;
+    const c2I = m === 3 ? 1850 + Math.round(Math.cos(x / 3) * 60) : 1820 + Math.round(Math.cos(x / 2.5) * 90);
+    const c2P = Math.round((c2V * c2I) / 1e5);
+
+    const aV = 5007 + Math.round(Math.sin(x / 4) * 15);
+    const aI = m === 1 ? 1500 : 0;
+    const aP = Math.round((aV * aI) / 1e5);
+    const temp = Math.min(54, 30 + Math.floor((c1P + c2P) / 65) + Math.round(Math.sin(x / 10)));
+
+    const payload = encTlv([
+      [1, [m]], [2, [temp]],
+      [3, u32(c1V)], [4, u32(c1I)], [5, u32(c1P)], [7, [1]],
+      [8, u32(c2V)], [9, u32(c2I)], [10, u32(c2P)], [12, [1]],
+      [13, u32(aV)], [14, u32(aI)], [15, u32(aP)], [17, [1]]
+    ]);
+    parser.push(buildFrame(0, 4, payload));
+  };
+  tick();
+  demoTimer = setInterval(tick, 600);
+}
+
+$('btnDemo').addEventListener('click', startDemo);
+
+/* ==================== APPLE .PKLG CAPTURE REPLAY ==================== */
+function parsePklgFile(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  const bytes = new Uint8Array(arrayBuffer);
+  const l2cap = new Map();
+  const extracted = []; // { dtMs, dir, payloadBytes }
+  let pos = 0;
+  let t0 = null;
+
+  while (pos + 13 <= bytes.length) {
+    const recLen = view.getUint32(pos, false);
+    if (recLen < 9 || pos + 4 + recLen > bytes.length) break;
+    const sec = view.getUint32(pos + 4, false);
+    const usec = view.getUint32(pos + 8, false);
+    const tsMs = sec * 1000 + usec / 1000;
+    const ptype = bytes[pos + 12];
+    const plStart = pos + 13;
+    const plLen = recLen - 9;
+    pos += 4 + recLen;
+
+    if ((ptype !== 2 && ptype !== 3) || plLen < 4) continue;
+    const hdr = view.getUint16(plStart, true);
+    const aclLen = view.getUint16(plStart + 2, true);
+    const ch = hdr & 0x0FFF;
+    const pb = (hdr >> 12) & 0x03;
+    const aclEnd = Math.min(bytes.length, plStart + 4 + aclLen);
+    const acl = bytes.subarray(plStart + 4, aclEnd);
+    const key = (ptype << 16) | ch;
+
+    const handleL2 = (cid, buf) => {
+      if (cid !== 4 || buf.length < 4) return;
+      const op = buf[0];
+      if (op === 0x1B || op === 0x52) {
+        if (t0 === null) t0 = tsMs;
+        extracted.push({ dtMs: tsMs - t0, dir: op === 0x1B ? 'RX' : 'TX', raw: buf.slice(3) });
+      }
+    };
+
+    if (pb === 0 || pb === 2) {
+      if (acl.length < 4) continue;
+      const l2Len = acl[0] | (acl[1] << 8);
+      const cid = acl[2] | (acl[3] << 8);
+      const chunk = acl.slice(4);
+      if (chunk.length >= l2Len) {
+        handleL2(cid, chunk.slice(0, l2Len));
+        l2cap.delete(key);
+      } else {
+        l2cap.set(key, { l2Len, cid, chunks: [chunk], total: chunk.length });
+      }
+    } else if (pb === 1 && l2cap.has(key)) {
+      const entry = l2cap.get(key);
+      entry.chunks.push(acl.slice());
+      entry.total += acl.length;
+      if (entry.total >= entry.l2Len) {
+        const merged = new Uint8Array(entry.total);
+        let off = 0;
+        for (const c of entry.chunks) { merged.set(c, off); off += c.length; }
+        handleL2(entry.cid, merged.slice(0, entry.l2Len));
+        l2cap.delete(key);
+      }
+    }
+  }
+  return extracted;
+}
+
+function stopReplay() {
+  clearTimeout(replayTimer);
+  replayTimer = null;
+  replayFrames = [];
+  replayIdx = 0;
+  replayPaused = false;
+  $('btnReplayToggle').disabled = true;
+}
+
+function stepReplay() {
+  if (replayPaused || replayIdx >= replayFrames.length) {
+    if (replayIdx >= replayFrames.length && replayFrames.length) {
+      setStatus('demo', 'Đã phát lại xong tệp .pklg.');
+      $('replayInfo').textContent = `Hoàn tất ${replayFrames.length} gói ATT.`;
+      $('btnReplayToggle').textContent = 'Phát lại';
+    }
+    return;
+  }
+  const cur = replayFrames[replayIdx++];
+  if (cur.dir === 'RX') {
+    parser.push(cur.raw);
+  }
+  $('replayInfo').textContent = `Gói ${replayIdx}/${replayFrames.length} · ${(cur.dtMs / 1000).toFixed(1)}s (${replaySpeed}×)`;
+  if (replayIdx < replayFrames.length) {
+    const gap = Math.max(8, Math.min(1200, (replayFrames[replayIdx].dtMs - cur.dtMs) / replaySpeed));
+    replayTimer = setTimeout(stepReplay, gap);
+  } else {
+    stepReplay();
+  }
+}
+
+$('pklgInput').addEventListener('change', async e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (wantConnect) disconnectBLE('Ngắt BLE để phát lại tệp .pklg.');
+  stopDemo();
+  stopReplay();
+  const buf = await file.arrayBuffer();
+  const sig = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (sig[0] === 0x50 && sig[1] === 0x4B && sig[2] === 0x03 && sig[3] === 0x04) {
+    showToast('Đây là tệp .zip — hãy giải nén để chọn tệp .pklg bên trong.');
+    e.target.value = '';
+    return;
+  }
+  const pkts = parsePklgFile(buf);
+  const rxCount = pkts.filter(p => p.dir === 'RX').length;
+  if (!rxCount) {
+    showToast('Không tìm thấy gói ATT Notify (0x1B) nào trong tệp .pklg.');
+    return;
+  }
+  Object.keys(S).forEach(k => delete S[k]);
+  parser.reset();
+  lastTickMs = 0;
+  replayFrames = pkts;
+  replayIdx = 0;
+  replayPaused = false;
+  $('btnReplayToggle').disabled = false;
+  $('btnReplayToggle').textContent = 'Tạm dừng';
+  $('syncBadge').textContent = 'Phát lại .pklg';
+  setStatus('demo', `Đang phát lại: ${file.name} (${rxCount} gói RX)`);
+  stepReplay();
+  e.target.value = '';
+});
+
+$('btnReplayToggle').addEventListener('click', () => {
+  if (!replayFrames.length) return;
+  if (replayIdx >= replayFrames.length) {
+    replayIdx = 0;
+    replayPaused = false;
+    $('btnReplayToggle').textContent = 'Tạm dừng';
+    stepReplay();
+    return;
+  }
+  replayPaused = !replayPaused;
+  $('btnReplayToggle').textContent = replayPaused ? 'Tiếp tục' : 'Tạm dừng';
+  if (!replayPaused) stepReplay(); else clearTimeout(replayTimer);
+});
+
+document.querySelectorAll('[data-spd]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    replaySpeed = Number(btn.dataset.spd);
+    document.querySelectorAll('[data-spd]').forEach(b => b.classList.toggle('on', b === btn));
+  });
+});
+
+/* ==================== EXPORT, RESET, THEME, PERSISTENCE ==================== */
+function buildCsv() {
+  const header = 'Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)\n';
+  const rows = HISTORY.map(r => [
+    new Date(r.t).toLocaleTimeString('vi-VN'),
+    MODE_NAME[r.mode] || '',
+    r.temp ?? '',
+    r.tot.toFixed(1),
+    r.v1.toFixed(2), r.i1.toFixed(2), r.c1.toFixed(1),
+    r.v2.toFixed(2), r.i2.toFixed(2), r.c2.toFixed(1),
+    r.va.toFixed(2), r.ia.toFixed(2), r.a.toFixed(1)
+  ].join(','));
+  return header + rows.join('\n');
+}
+
+$('btnCsvDl').addEventListener('click', () => {
+  if (!HISTORY.length) { showToast('Chưa có dữ liệu lịch sử để xuất.'); return; }
+  const blob = new Blob(['\uFEFF' + buildCsv()], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `aohi-log-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã tải xuống ${HISTORY.length} dòng CSV.`);
+});
+
+$('btnCsvCopy').addEventListener('click', async () => {
+  if (!HISTORY.length) { showToast('Chưa có dữ liệu lịch sử để chép.'); return; }
+  try {
+    await navigator.clipboard.writeText(buildCsv());
+    showToast(`Đã sao chép ${HISTORY.length} dòng vào bộ nhớ tạm.`);
+  } catch {
+    showToast('Trình duyệt chặn chép nhanh — hãy dùng nút "Tải CSV".');
+  }
+});
+
+$('btnReset').addEventListener('click', () => {
+  peakW = 0;
+  totalWh = 0;
+  activeSec = 0;
+  lastTickMs = 0;
+  HISTORY.length = 0;
+  PORTS.forEach(p => {
+    SPARK[p.id].length = 0;
+    Object.assign(PORT_STATS[p.id], { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 });
+  });
+  saveSession(true);
+  renderTelemetry(false);
+  showToast('Đã đặt lại toàn bộ số đo phiên.');
+});
+
+$('btnClearLog').addEventListener('click', () => {
+  FRAME_LOGS.length = 0;
+  renderFrameLogs();
+});
+
+// Chart time windows
+document.querySelectorAll('[data-win]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    chartWindowSec = Number(btn.dataset.win);
+    document.querySelectorAll('[data-win]').forEach(b => b.classList.toggle('on', b === btn));
+    drawMainChart();
+  });
+});
+
+// Accent color
+function applyAccent(hex) {
+  document.documentElement.style.setProperty('--ac', hex);
+  storage.set('aohi_accent', hex);
+  document.querySelectorAll('.swatch').forEach(s => s.classList.toggle('active', s.dataset.c === hex));
+}
+document.querySelectorAll('.swatch').forEach(s => s.addEventListener('click', () => applyAccent(s.dataset.c)));
+
+// Eco & settings
+function applyEco(val) {
+  $('optEco').checked = val;
+  document.body.classList.toggle('eco', val);
+  storage.set('aohi_eco', val);
+  syncWakeLock();
+}
+$('optEco').addEventListener('change', e => applyEco(e.target.checked));
+$('hotThreshold').addEventListener('change', e => { storage.set('aohi_hot', e.target.value); renderTelemetry(false); });
+$('optBell').addEventListener('change', e => storage.set('aohi_bell', e.target.checked));
+
+// Session persistence (real BLE sessions only)
+function saveSession(force = false) {
+  if (!force && (demoTimer || replayFrames.length)) return;
+  storage.set('aohi_session_v2', {
+    peakW, totalWh, activeSec,
+    ports: PORT_STATS,
+    spark: SPARK,
+    history: HISTORY.slice(-1200)
+  });
+}
+
+function loadSession() {
+  const saved = storage.get('aohi_session_v2', null);
+  if (!saved) return;
+  peakW = saved.peakW || 0;
+  totalWh = saved.totalWh || 0;
+  activeSec = saved.activeSec || 0;
+  if (Array.isArray(saved.history)) HISTORY.push(...saved.history);
+  PORTS.forEach(p => {
+    if (saved.ports?.[p.id]) Object.assign(PORT_STATS[p.id], saved.ports[p.id], { wasCharging: false, lowSince: 0 });
+    if (Array.isArray(saved.spark?.[p.id])) SPARK[p.id].push(...saved.spark[p.id].slice(-60));
+  });
+}
+
+setInterval(() => saveSession(false), 6000);
+window.addEventListener('pagehide', () => saveSession(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveSession(false);
+  else syncWakeLock();
+});
+
+/* ==================== BOOTSTRAP ==================== */
+initPortsUI();
+setupChartInteraction();
+applyAccent(storage.get('aohi_accent', '#2dd4bf'));
+applyEco(!!storage.get('aohi_eco', false));
+$('hotThreshold').value = String(storage.get('aohi_hot', '60'));
+$('optBell').checked = storage.get('aohi_bell', true) !== false;
+loadSession();
+renderDeviceInfo();
+renderTelemetry(false);
+
+if (!canBT) {
+  $('btnConnect').textContent = 'Cần Bluefy';
+  setStatus('', 'Trình duyệt không có Web Bluetooth — bấm "Xem thử" hoặc mở bằng Chrome / Bluefy.');
+}
+})();
+</script>
+</body>
+</html>
