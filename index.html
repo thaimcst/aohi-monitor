@@ -525,6 +525,14 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <span class="hero-chip" id="pdProto">–</span>
           </div>
 
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.34);border:1px solid var(--line)">
+            <label for="pdSwitch" style="display:flex;flex-direction:column;gap:2px;cursor:pointer">
+              <span style="font-size:13.5px;font-weight:650;color:#fff" id="pdSwitchLabel">Port Settings · Nguồn cổng C1</span>
+              <small style="font-size:11px;color:var(--muted)" id="pdSwitchSub">Gửi lệnh CMD 5 (tag 0x07) bật/tắt nguồn cổng</small>
+            </label>
+            <input class="ios-switch" type="checkbox" id="pdSwitch" checked>
+          </div>
+
           <div class="port-detail-metrics">
             <div class="pdm"><small>Năng lượng</small><b id="pdWh">0.00 Wh</b></div>
             <div class="pdm"><small>Dung lượng</small><b id="pdMah">0 mAh</b></div>
@@ -777,6 +785,8 @@ const HISTORY = [];
 const LOGS = [];
 
 let selectedPort = 'C1';
+const PORT_ENABLED = { C1: true, C2: true, A: true };
+let pendingPortSwitch = null, pendingPortTimer = null;
 let peakW = 0, totalWh = 0, activeSec = 0, lastTickMs = 0;
 let chartWindowSec = 60, hoverIdx = -1;
 
@@ -882,16 +892,53 @@ function renderSelectedPortPanel() {
   const w = (pRaw ?? 0) / 10;
   const live = w > 0.5, attached = !live && (stFlag === 1 || mV > 1000);
   const fw = selectedPort === 'C1' ? DEV.pC1 : (selectedPort === 'C2' ? DEV.pC2 : DEV.pA);
+  const tagHex = '0x' + p.stTag.toString(16).toUpperCase().padStart(2, '0');
+  const isOn = stFlag === 1 ? true : (PORT_ENABLED[selectedPort] && !(stFlag === 0 && live));
+
   $('portFwChip').textContent = fw ? `MCU FW ${fw}` : 'MCU FW: –';
-  $('pdDot').className = 'dot' + (live ? ' live' : attached ? ' busy' : '');
-  $('pdState').textContent = `${p.label} · ${live ? `Đang sạc ${w.toFixed(1)} W` : attached ? 'Đã cắm · Chờ' : 'Trống'}`;
-  $('pdProto').textContent = pRaw == null ? '–' : detectProtocol(p.id, mV, mA, w);
+  $('pdDot').className = 'dot' + (live ? ' live' : attached ? ' busy' : !PORT_ENABLED[selectedPort] ? ' err' : '');
+  $('pdState').textContent = `${p.label} · ${!PORT_ENABLED[selectedPort] ? 'Đã tắt nguồn' : live ? `Đang sạc ${w.toFixed(1)} W` : attached ? 'Đã cắm · Chờ' : 'Trống'}`;
+  $('pdProto').textContent = !PORT_ENABLED[selectedPort] ? 'OFF' : (pRaw == null ? '–' : detectProtocol(p.id, mV, mA, w));
+  $('pdSwitch').checked = PORT_ENABLED[selectedPort];
+  $('pdSwitchLabel').textContent = `Port Settings · ${p.label}`;
+  $('pdSwitchSub').textContent = pendingPortSwitch === selectedPort
+    ? `Đang gửi lệnh CMD 5 (${tagHex})…`
+    : (stFlag === 1
+      ? `Đang bật nguồn (${tagHex}=1)`
+      : (PORT_ENABLED[selectedPort]
+        ? `Sẵn sàng cấp nguồn (${tagHex} · cổng trống đọc 0)`
+        : `Đã ngắt nguồn cổng (${tagHex}=0)`));
   $('pdWh').textContent = ps.wh.toFixed(2) + ' Wh';
   $('pdMah').textContent = Math.round(ps.mah) + ' mAh';
   $('pdPeak').textContent = ps.peak.toFixed(1) + ' W';
   $('pdDur').textContent = ps.sec >= 60 ? `${Math.floor(ps.sec / 60)} phút` : `${Math.floor(ps.sec)} giây`;
   drawPortSpark(SPARK[selectedPort], p.hex);
 }
+
+$('pdSwitch').addEventListener('change', e => {
+  const wantOn = e.target.checked;
+  const p = PORTS.find(x => x.id === selectedPort);
+  if (demoTimer) {
+    PORT_ENABLED[p.id] = wantOn;
+    if (!wantOn) { S[p.vTag] = 0; S[p.iTag] = 0; S[p.pTag] = 0; S[p.stTag] = 0; }
+    else { S[p.stTag] = 1; }
+    renderTelemetry(false);
+    showToast(`Xem thử: Đã ${wantOn ? 'bật' : 'tắt'} nguồn ${p.label}`);
+    return;
+  }
+  if (!isOnline || !txChar) {
+    e.target.checked = PORT_ENABLED[p.id];
+    showToast('Hãy kết nối với củ sạc trước khi bật/tắt cổng.');
+    return;
+  }
+  PORT_ENABLED[p.id] = wantOn;
+  pendingPortSwitch = p.id;
+  clearTimeout(pendingPortTimer);
+  pendingPortTimer = setTimeout(() => { if (pendingPortSwitch === p.id) { pendingPortSwitch = null; renderSelectedPortPanel(); } }, 3500);
+  renderSelectedPortPanel();
+  sendFrame(5, [p.stTag, 0x01, wantOn ? 1 : 0]);
+  showToast(`Đang ${wantOn ? 'bật' : 'tắt'} nguồn ${p.label} (CMD 5 · 0x${p.stTag.toString(16).toUpperCase().padStart(2, '0')}=${wantOn ? 1 : 0})`);
+});
 
 /* ==================== MAIN CANVAS CHART ==================== */
 function getVisibleHistory() {
@@ -1070,12 +1117,12 @@ function renderTelemetry(record = true) {
       if (SPARK[p.id].length > 60) SPARK[p.id].shift();
     }
 
-    // Update 3-column strip + charger illustration slots + mini OLED
+    if (stFlag === 1) PORT_ENABLED[p.id] = true;
     const col = $('col_' + p.id);
     col.className = 'pcol' + (selectedPort === p.id ? ' sel' : '') + (live ? ' live' : attached ? ' attached' : '');
-    $('pw_' + p.id).textContent = pRaw == null ? '--W' : `${w.toFixed(1)}W`;
+    $('pw_' + p.id).textContent = pRaw == null ? '--W' : (!PORT_ENABLED[p.id] && !live ? 'OFF' : `${w.toFixed(1)}W`);
     $('pvi_' + p.id).textContent = pRaw == null ? '-V / -A' : `${v.toFixed(1)}V / ${a.toFixed(2)}A`;
-    $('ppr_' + p.id).textContent = pRaw == null ? 'Trống' : detectProtocol(p.id, mV, mA, w);
+    $('ppr_' + p.id).textContent = !PORT_ENABLED[p.id] && !live ? 'Đã tắt' : (pRaw == null ? 'Trống' : detectProtocol(p.id, mV, mA, w));
     $('slot_' + p.id).classList.toggle('on', live);
     $('mini_' + p.id).classList.toggle('on', live);
   });
@@ -1181,7 +1228,9 @@ const parser = new FrameParser((cmd, payload) => {
     renderTelemetry(true);
     addLog('RX', cmd, payload, ks.length ? `${ks.length} trường` : 'không đổi');
   } else if (cmd === 5) {
-    addLog('RX', cmd, payload, 'ACK đổi chế độ');
+    pendingPortSwitch = null; clearTimeout(pendingPortTimer);
+    addLog('RX', cmd, payload, 'ACK lệnh CMD 5');
+    renderSelectedPortPanel();
     if (isOnline) requestTelemetry(true);
   } else if (cmd === 6) {
     lastCmd6RxMs = now;
@@ -1343,17 +1392,18 @@ function startDemo() {
 
   const tick = () => {
     const m = S[1] || 2, x = demoStep++;
-    const c1V = m === 3 ? 15150 : (m === 1 ? 20020 : 11190);
-    const c1I = m === 3 ? 3005 + Math.round(Math.sin(x / 3) * 28) : (m === 1 ? 4780 + Math.round(Math.sin(x / 2.5) * 140) : 4990 + Math.round(Math.sin(x / 3) * 45));
+    const c1On = PORT_ENABLED.C1, c2On = PORT_ENABLED.C2, aOn = PORT_ENABLED.A;
+    const c1V = c1On ? (m === 3 ? 15150 : (m === 1 ? 20020 : 11190)) : 0;
+    const c1I = c1On ? (m === 3 ? 3005 + Math.round(Math.sin(x / 3) * 28) : (m === 1 ? 4780 + Math.round(Math.sin(x / 2.5) * 140) : 4990 + Math.round(Math.sin(x / 3) * 45))) : 0;
     const c1P = Math.round((c1V * c1I) / 1e5);
-    const c2V = m === 3 ? 9020 : 15040, c2I = 1830 + Math.round(Math.cos(x / 2.5) * 75), c2P = Math.round((c2V * c2I) / 1e5);
-    const aV = 5007 + Math.round(Math.sin(x / 4) * 15), aI = m === 1 ? 1500 : 0, aP = Math.round((aV * aI) / 1e5);
-    const tmp = Math.min(54, 30 + Math.floor((c1P + c2P) / 65) + Math.round(Math.sin(x / 10)));
+    const c2V = c2On ? (m === 3 ? 9020 : 15040) : 0, c2I = c2On ? 1830 + Math.round(Math.cos(x / 2.5) * 75) : 0, c2P = Math.round((c2V * c2I) / 1e5);
+    const aV = aOn ? 5007 + Math.round(Math.sin(x / 4) * 15) : 0, aI = aOn && m === 1 ? 1500 : 0, aP = Math.round((aV * aI) / 1e5);
+    const tmp = Math.min(54, 28 + Math.floor((c1P + c2P) / 65) + Math.round(Math.sin(x / 10)));
     parser.push(buildFrame(0, 4, enc([
       [1, [m]], [2, [tmp]],
-      [3, u32(c1V)], [4, u32(c1I)], [5, u32(c1P)], [7, [1]],
-      [8, u32(c2V)], [9, u32(c2I)], [10, u32(c2P)], [12, [1]],
-      [13, u32(aV)], [14, u32(aI)], [15, u32(aP)], [17, [1]]
+      [3, u32(c1V)], [4, u32(c1I)], [5, u32(c1P)], [7, [c1On ? 1 : 0]],
+      [8, u32(c2V)], [9, u32(c2I)], [10, u32(c2P)], [12, [c2On ? 1 : 0]],
+      [13, u32(aV)], [14, u32(aI)], [15, u32(aP)], [17, [aOn ? 1 : 0]]
     ])));
   };
   tick();

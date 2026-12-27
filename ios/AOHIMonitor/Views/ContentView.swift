@@ -413,6 +413,7 @@ struct ContentView: View {
                 let attached = r.status == .attached
                 let isSel = (selectedPort == p)
 
+                let isPortOn = ble.portEnabled[p] ?? true
                 Button {
                     withAnimation(.easeInOut(duration: 0.16)) { selectedPort = p }
                 } label: {
@@ -431,10 +432,10 @@ struct ContentView: View {
                         )
                         .foregroundColor(live ? p.color : (attached ? UITheme.text : UITheme.muted))
 
-                        Text(hasAnyTelemetry ? String(format: "%.1fW", r.powerW) : "--W")
+                        Text(hasAnyTelemetry ? (!isPortOn && !live ? "OFF" : String(format: "%.1fW", r.powerW)) : "--W")
                             .font(.system(size: 21, weight: .bold, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundColor(.white)
+                            .foregroundColor(!isPortOn && !live ? UITheme.bad : .white)
                             .padding(.top, 2)
 
                         Text(hasAnyTelemetry ? String(format: "%.1fV / %.2fA", r.voltageV, r.currentA) : "-V / -A")
@@ -443,7 +444,7 @@ struct ContentView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
 
-                        Text(hasAnyTelemetry ? r.protocolBadge : "Trống")
+                        Text(!isPortOn && !live ? "Đã tắt" : (hasAnyTelemetry ? r.protocolBadge : "Trống"))
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
@@ -518,25 +519,55 @@ struct ContentView: View {
 
             // Folder body
             VStack(spacing: 12) {
+                let portOn = ble.portEnabled[p] ?? true
+                let tagHex = String(format: "0x%02X", p.stTag)
                 HStack {
                     HStack(spacing: 7) {
                         Circle()
-                            .fill(r.status == .charging ? UITheme.ok : (r.status == .attached ? UITheme.warn : UITheme.dim))
+                            .fill(!portOn ? UITheme.bad : (r.status == .charging ? UITheme.ok : (r.status == .attached ? UITheme.warn : UITheme.dim)))
                             .frame(width: 7, height: 7)
-                        Text(r.status == .charging
-                             ? "\(p.label) · Đang sạc \(String(format: "%.1f W", r.powerW))"
-                             : "\(p.label) · \(r.status.label)")
+                        Text(!portOn
+                             ? "\(p.label) · Đã tắt nguồn"
+                             : (r.status == .charging
+                                ? "\(p.label) · Đang sạc \(String(format: "%.1f W", r.powerW))"
+                                : "\(p.label) · \(r.status.label)"))
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundColor(UITheme.text)
                     }
                     Spacer()
-                    Text(r.protocolBadge)
+                    Text(!portOn ? "OFF" : r.protocolBadge)
                         .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                        .foregroundColor(p.color)
+                        .foregroundColor(!portOn ? UITheme.bad : p.color)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(Capsule().fill(p.color.opacity(0.15)))
+                        .background(Capsule().fill((!portOn ? UITheme.bad : p.color).opacity(0.15)))
                 }
+
+                Toggle(isOn: Binding(
+                    get: { ble.portEnabled[p] ?? true },
+                    set: { newVal in ble.setPortPower(p, enabled: newVal) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Port Settings · \(p.label)")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundColor(.white)
+                        Text(ble.pendingPortSwitch == p
+                             ? "Đang gửi lệnh CMD 5 (\(tagHex))…"
+                             : (ble.registers[p.stTag] == 1
+                                ? "Đang bật nguồn (\(tagHex)=1)"
+                                : (portOn ? "Sẵn sàng cấp nguồn (\(tagHex) · cổng trống đọc 0)" : "Đã ngắt nguồn cổng (\(tagHex)=0)")))
+                            .font(.system(size: 11))
+                            .foregroundColor(UITheme.muted)
+                    }
+                }
+                .tint(p.color)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Color.black.opacity(0.34))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(UITheme.line, lineWidth: 1))
+                )
 
                 HStack(spacing: 7) {
                     portMiniStat("Năng lượng", String(format: "%.2f Wh", r.energyWh))

@@ -52,6 +52,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         .a:  PortReading(id: .a)
     ]
     @Published var portLabels: [PortID: String] = [:]
+    @Published var portEnabled: [PortID: Bool] = [.c1: true, .c2: true, .a: true]
+    @Published var pendingPortSwitch: PortID? = nil
 
     @Published var deviceInfo = DeviceHardwareInfo()
     @Published var history: [TelemetrySample] = []
@@ -273,6 +275,37 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         sendFrame(cmd: 5, data: [0x01, 0x01, UInt8(mode.rawValue)])
     }
 
+    func setPortPower(_ port: PortID, enabled: Bool) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if connectionState == .demo {
+            portEnabled[port] = enabled
+            if !enabled {
+                registers[port.vTag] = 0
+                registers[port.iTag] = 0
+                registers[port.pTag] = 0
+                registers[port.stTag] = 0
+            } else {
+                registers[port.stTag] = 1
+            }
+            applyTelemetrySnapshot(now: Date())
+            showToast("Xem thử: Đã \(enabled ? "bật" : "tắt") nguồn \(port.label)")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước khi bật/tắt cổng.")
+            return
+        }
+        portEnabled[port] = enabled
+        pendingPortSwitch = port
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
+            if self?.pendingPortSwitch == port {
+                self?.pendingPortSwitch = nil
+            }
+        }
+        sendFrame(cmd: 5, data: [port.stTag, 0x01, enabled ? 1 : 0])
+        showToast("Đang \(enabled ? "bật" : "tắt") nguồn \(port.label) (CMD 5 · 0x\(String(format: "%02X", port.stTag))=\(enabled ? 1 : 0))")
+    }
+
     func resetSession() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         peakWatts = 0
@@ -356,26 +389,30 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             let x = Double(self.demoStep)
             self.demoStep += 1
 
-            let c1V: UInt32 = (m == .custom) ? 15150 : (m == .turbo ? 20020 : 11190)
-            let c1I: UInt32 = (m == .custom)
+            let c1On = self.portEnabled[.c1] ?? true
+            let c2On = self.portEnabled[.c2] ?? true
+            let aOn  = self.portEnabled[.a]  ?? true
+
+            let c1V: UInt32 = c1On ? ((m == .custom) ? 15150 : (m == .turbo ? 20020 : 11190)) : 0
+            let c1I: UInt32 = c1On ? ((m == .custom)
                 ? UInt32(max(0, 3005 + Int(sin(x / 3.0) * 28)))
-                : (m == .turbo ? UInt32(max(0, 4780 + Int(sin(x / 2.5) * 140))) : UInt32(max(0, 4990 + Int(sin(x / 3.0) * 45))))
+                : (m == .turbo ? UInt32(max(0, 4780 + Int(sin(x / 2.5) * 140))) : UInt32(max(0, 4990 + Int(sin(x / 3.0) * 45))))) : 0
             let c1P = UInt32((UInt64(c1V) * UInt64(c1I)) / 100_000)
 
-            let c2V: UInt32 = (m == .custom) ? 9020 : 15040
-            let c2I: UInt32 = UInt32(max(0, 1830 + Int(cos(x / 2.5) * 75)))
+            let c2V: UInt32 = c2On ? ((m == .custom) ? 9020 : 15040) : 0
+            let c2I: UInt32 = c2On ? UInt32(max(0, 1830 + Int(cos(x / 2.5) * 75))) : 0
             let c2P = UInt32((UInt64(c2V) * UInt64(c2I)) / 100_000)
 
-            let aV: UInt32 = UInt32(5007 + Int(sin(x / 4.0) * 15))
-            let aI: UInt32 = (m == .turbo) ? 1500 : 0
+            let aV: UInt32 = aOn ? UInt32(5007 + Int(sin(x / 4.0) * 15)) : 0
+            let aI: UInt32 = (aOn && m == .turbo) ? 1500 : 0
             let aP = UInt32((UInt64(aV) * UInt64(aI)) / 100_000)
-            let temp = UInt8(min(54, 30 + Int((c1P + c2P) / 65) + Int(sin(x / 10.0))))
+            let temp = UInt8(min(54, 28 + Int((c1P + c2P) / 65) + Int(sin(x / 10.0))))
 
             let payload = encTlv([
                 (1, [UInt8(m.rawValue)]), (2, [temp]),
-                (3, u32Bytes(c1V)), (4, u32Bytes(c1I)), (5, u32Bytes(c1P)), (7, [1]),
-                (8, u32Bytes(c2V)), (9, u32Bytes(c2I)), (10, u32Bytes(c2P)), (12, [1]),
-                (13, u32Bytes(aV)), (14, u32Bytes(aI)), (15, u32Bytes(aP)), (17, [1])
+                (3, u32Bytes(c1V)), (4, u32Bytes(c1I)), (5, u32Bytes(c1P)), (7, [c1On ? 1 : 0]),
+                (8, u32Bytes(c2V)), (9, u32Bytes(c2I)), (10, u32Bytes(c2P)), (12, [c2On ? 1 : 0]),
+                (13, u32Bytes(aV)), (14, u32Bytes(aI)), (15, u32Bytes(aP)), (17, [aOn ? 1 : 0])
             ])
             self.parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 4, data: payload))
         }
@@ -488,7 +525,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             appendLog(isTX: false, cmd: cmd, payload: payload, note: delta.isEmpty ? "không đổi" : "\(delta.count) trường")
 
         case 5:
-            appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK đổi chế độ")
+            pendingPortSwitch = nil
+            appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK lệnh CMD 5")
             if connectionState.isConnected {
                 requestTelemetry(force: true)
             }
@@ -519,6 +557,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             let mA = registers[p.iTag] ?? 0
             let pRaw = registers[p.pTag]
             let stFlag = registers[p.stTag]
+            if stFlag == 1 { portEnabled[p] = true }
 
             let w = Double(pRaw ?? 0) / 10.0
             let v = Double(mV) / 1000.0
