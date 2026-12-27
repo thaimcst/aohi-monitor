@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="170W Smart Charger Monitor — Điều khiển và giám sát củ sạc AOHI 170W (AOC-C024) thời gian thực qua Web Bluetooth.">
-<title>170W Smart Charger · AOHI</title>
+<meta name="description" content="AOHI Smart Charger Monitor (170W AOC-C024 & 240W AOC-C025) — Điều khiển từng cổng, tự ngắt đầy pin, hẹn giờ, bảo vệ nhiệt và theo dõi công suất qua Web Bluetooth.">
+<title>AOHI Smart Charger · 170W / 240W</title>
 <style>
 :root{
   color-scheme:dark;
@@ -23,6 +23,7 @@
   --gold-ink:#140e00;
   --c1:#ffb800;
   --c2:#22d3ee;
+  --c3:#fb923c;
   --ca:#34d399;
   --ok:#34d399;
   --warn:#f59e0b;
@@ -38,16 +39,15 @@ button:active:not(:disabled){transform:scale(.96)}
 button:disabled{opacity:.42;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
-.app{max-width:460px;margin:0 auto;padding:10px 14px calc(32px + env(safe-area-inset-bottom))}
+.app{max-width:460px;margin:0 auto;padding:10px 14px calc(36px + env(safe-area-inset-bottom))}
 @media(min-width:860px){
-  .app{max-width:940px;padding:18px 24px 40px}
+  .app{max-width:960px;padding:18px 24px 42px}
   .desktop-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
-  .col-span{grid-column:1/-1}
 }
 
-/* Top Navigation Bar (Official AOHI inspired) */
+/* Nav Bar */
 .nav{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 0 10px}
-.nav-left{display:flex;align-items:center;gap:8px;min-width:0}
+.nav-left,.nav-right{display:flex;align-items:center;gap:6px;flex:none}
 .icon-btn{
   width:38px;height:38px;border-radius:50%;flex:none;
   background:var(--card);border:1px solid var(--line);color:var(--text);
@@ -63,9 +63,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .dot.busy{background:var(--gold);animation:pulse 1.1s ease-in-out infinite}
 .dot.demo{background:var(--c2);box-shadow:0 0 0 3px rgba(34,211,238,.18)}
 .dot.err{background:var(--bad)}
-.nav-right{display:flex;align-items:center;gap:6px;flex:none}
 
-/* Connect pill bar */
+/* Connect Strip */
 .connect-strip{
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   padding:8px 10px 8px 13px;border-radius:16px;background:var(--card);border:1px solid var(--line);
@@ -73,14 +72,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 }
 .connect-msg{min-width:0;flex:1}
 .connect-msg strong{display:block;font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.connect-msg small{display:block;font-size:11px;color:var(--muted);font-family:var(--mono)}
-.pill-act{
-  min-height:34px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:700;flex:none;
-  display:inline-flex;align-items:center;gap:5px;
-}
+.connect-msg small{display:block;font-size:11px;color:var(--muted);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill-act{min-height:34px;padding:0 14px;border-radius:999px;font-size:12.5px;font-weight:700;flex:none;display:inline-flex;align-items:center;gap:5px}
 .pill-gold{background:var(--gold);color:var(--gold-ink)}
 .pill-danger{background:rgba(239,68,68,.16);color:#fca5a5;border:1px solid rgba(239,68,68,.35)}
-.pill-muted{background:var(--card-2);color:var(--text);border:1px solid var(--line)}
 
 /* Thermal banner */
 .banner{
@@ -90,56 +85,32 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 }
 .banner.show{display:flex}
 
-/* Hero Charger Stage (170W backdrop + live animated charger OLED) */
+/* Hero Charger Stage */
 .hero-stage{
   position:relative;overflow:hidden;border-radius:22px;margin-bottom:14px;
   background:radial-gradient(120% 90% at 50% 10%,#25252b 0%,#0f0f12 60%,#070709 100%);
   border:1px solid var(--line);padding:16px 14px 14px;min-height:178px;
   display:flex;flex-direction:column;justify-content:space-between;
 }
-.hero-stage::after{
-  content:"";position:absolute;left:0;right:0;bottom:0;height:36px;
-  background:linear-gradient(180deg,transparent,rgba(0,0,0,.78));pointer-events:none;
-}
-.wm-170{
-  position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;user-select:none;
-  font:900 108px/1 var(--sans);letter-spacing:-.05em;color:rgba(255,255,255,.045);
-  transform:translateY(-10px);
-}
-.charger-rig{
-  position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:14px;padding:4px 0;
-}
-/* Horizontal front port face */
+.hero-stage::after{content:"";position:absolute;left:0;right:0;bottom:0;height:36px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.78));pointer-events:none}
+.wm-max{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;user-select:none;font:900 106px/1 var(--sans);letter-spacing:-.05em;color:rgba(255,255,255,.045);transform:translateY(-10px)}
+.charger-rig{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;gap:14px;padding:4px 0}
 .unit-ports{
-  width:154px;height:66px;border-radius:16px;padding:6px;
+  width:162px;height:66px;border-radius:16px;padding:6px;
   background:linear-gradient(180deg,#6e7178,#393b40 48%,#222327);
   box-shadow:0 14px 28px rgba(0,0,0,.65),inset 0 1px 1px rgba(255,255,255,.35);
   display:flex;align-items:center;justify-content:center;
 }
-.port-bezel{
-  width:100%;height:100%;border-radius:11px;padding:4px;
-  background:linear-gradient(180deg,#ffc928,#e09b00);
-  box-shadow:inset 0 1px 2px rgba(255,255,255,.5);
-}
-.port-plate{
-  width:100%;height:100%;border-radius:8px;background:linear-gradient(180deg,#d8dbe0,#aeb2ba);
-  display:flex;align-items:center;justify-content:space-around;padding:0 8px;
-}
+.port-bezel{width:100%;height:100%;border-radius:11px;padding:4px;background:linear-gradient(180deg,#ffc928,#e09b00);box-shadow:inset 0 1px 2px rgba(255,255,255,.5)}
+.port-plate{width:100%;height:100%;border-radius:8px;background:linear-gradient(180deg,#d8dbe0,#aeb2ba);display:flex;align-items:center;justify-content:space-around;padding:0 6px}
 .slot-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
-.slot-c{
-  width:10px;height:24px;border-radius:99px;background:#141416;border:1.5px solid #444;
-  position:relative;transition:box-shadow .25s ease,border-color .25s ease;
-}
-.slot-c::after{content:"";position:absolute;inset:4px 3px;border-radius:2px;background:#f59e0b}
-.slot-a{
-  width:13px;height:26px;border-radius:3px;background:#141416;border:1.5px solid #444;
-  position:relative;transition:box-shadow .25s ease,border-color .25s ease;
-}
-.slot-a::after{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:4px;background:#f59e0b;border-radius:1px}
+.slot-c{width:9px;height:24px;border-radius:99px;background:#141416;border:1.5px solid #444;position:relative;transition:box-shadow .25s ease,border-color .25s ease}
+.slot-c::after{content:"";position:absolute;inset:4px 2.5px;border-radius:2px;background:#f59e0b}
+.slot-a{width:12px;height:25px;border-radius:3px;background:#141416;border:1.5px solid #444;position:relative;transition:box-shadow .25s ease,border-color .25s ease}
+.slot-a::after{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:3.5px;background:#f59e0b;border-radius:1px}
 .slot-wrap.on .slot-c,.slot-wrap.on .slot-a{border-color:#ffb800;box-shadow:0 0 10px rgba(255,184,0,.85)}
-.slot-lbl{font:800 8px/1 var(--mono);color:#26262a}
+.slot-lbl{font:800 7.5px/1 var(--mono);color:#26262a}
 
-/* Vertical charger body with LIVE mini OLED screen */
 .unit-screen{
   width:116px;height:122px;border-radius:18px;padding:7px;
   background:linear-gradient(145deg,#666970,#2c2e33 50%,#191a1d);
@@ -149,215 +120,186 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .oled-glass{
   flex:1;border-radius:12px;background:#050507;border:1px solid rgba(255,255,255,.12);
   padding:7px 6px 6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;
-  position:relative;overflow:hidden;
 }
 .oled-arc{width:76px;height:44px;display:block}
-.oled-watts{
-  margin-top:-22px;font:800 18px/1 var(--mono);color:#fff;letter-spacing:-.04em;
-}
+.oled-watts{margin-top:-22px;font:800 18px/1 var(--mono);color:#fff;letter-spacing:-.04em}
 .oled-watts small{font-size:10px;color:var(--gold);margin-left:1px}
-.oled-mini-ports{
-  width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:4px;
-}
-.oled-mini-ports span{
-  font:700 8.5px/1.3 var(--mono);text-align:center;padding:2px 0;border-radius:4px;
-  background:#151519;color:#6e6e75;
-}
+.oled-mini-ports{width:100%;display:flex;gap:3px;margin-top:4px}
+.oled-mini-ports span{flex:1;font:700 8px/1.3 var(--mono);text-align:center;padding:2px 0;border-radius:4px;background:#151519;color:#6e6e75}
 .oled-mini-ports span.on{background:rgba(255,184,0,.18);color:var(--gold)}
-.oled-ring{
-  width:14px;height:14px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);
-  margin-top:4px;transition:border-color .25s ease;
-}
+.oled-ring{width:14px;height:14px;border-radius:50%;border:1.5px solid rgba(255,255,255,.22);margin-top:4px;transition:border-color .25s ease}
 .oled-ring.live{border-color:var(--gold);box-shadow:0 0 8px rgba(255,184,0,.45)}
 
-.hero-footer{
-  position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
-  font-size:11.5px;color:var(--muted);padding-top:6px;
-}
-.hero-chip{
-  padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);
-  font:600 11px var(--mono);color:var(--text);
-}
+.hero-footer{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted);padding-top:6px;flex-wrap:wrap}
+.hero-chip{padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid var(--line);font:600 11px var(--mono);color:var(--text)}
 
-/* 3 Square Mode Tiles (Official AOHI layout, upgraded) */
-.mode-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+/* 3 Mode Tiles */
+.mode-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
 .mode-tile{
   background:var(--card);border:1px solid var(--line);border-radius:18px;
-  padding:15px 8px 13px;display:flex;flex-direction:column;align-items:center;gap:7px;
-  position:relative;overflow:hidden;
+  padding:14px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:6px;
 }
 .mode-tile:hover{background:var(--card-2)}
-.mode-tile svg{width:34px;height:34px;color:var(--muted);transition:color .2s ease}
-.mode-tile strong{font-size:12.5px;font-weight:650;color:var(--muted);letter-spacing:-.01em}
+.mode-tile svg{width:32px;height:32px;color:var(--muted);transition:color .2s ease}
+.mode-tile strong{font-size:12.5px;font-weight:650;color:var(--muted)}
 .mode-tile small{font-size:10.5px;color:var(--dim)}
-.mode-tile.on{
-  background:linear-gradient(180deg,rgba(255,184,0,.14),var(--card) 75%);
-  border-color:rgba(255,184,0,.55);
-}
+.mode-tile.on{background:linear-gradient(180deg,rgba(255,184,0,.14),var(--card) 75%);border-color:rgba(255,184,0,.55)}
 .mode-tile.on svg{color:var(--gold)}
 .mode-tile.on strong{color:var(--text)}
 .mode-tile.on small{color:var(--gold)}
 .mode-tile.pending{border-style:dashed;border-color:var(--gold)}
 .mode-tile.pending svg{color:var(--gold);animation:pulse 1s infinite}
 
-/* 3-Column Compact Live Port Strip (Official AOHI layout + Protocol badge) */
-.port-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;text-align:center}
-.pcol{
-  padding:8px 4px 10px;border-radius:16px;border:1px solid transparent;cursor:pointer;
-  transition:background-color .18s ease,border-color .18s ease;
-}
+/* Compact Live Port Strip (3 or 4 cols dynamic!) */
+.port-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;text-align:center}
+.port-strip.cols-4{grid-template-columns:repeat(4,1fr)}
+.pcol{padding:8px 3px 9px;border-radius:15px;border:1px solid transparent;cursor:pointer;transition:background-color .18s ease,border-color .18s ease;min-width:0}
 .pcol:hover{background:rgba(255,255,255,.03)}
 .pcol.sel{background:var(--card);border-color:var(--line-hi)}
 .p-pill{
-  display:inline-flex;align-items:center;justify-content:center;gap:4px;
-  min-width:64px;padding:5px 12px;border-radius:999px;
-  background:var(--card-2);color:var(--muted);font:700 12.5px/1 var(--sans);
-  margin-bottom:9px;border:1px solid var(--line);
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  min-width:54px;padding:4px 10px;border-radius:999px;
+  background:var(--card-2);color:var(--muted);font:700 12px/1 var(--sans);
+  margin-bottom:7px;border:1px solid var(--line);
 }
 .pcol.live .p-pill{background:color-mix(in srgb,var(--pcol) 18%,#141416);color:var(--pcol);border-color:color-mix(in srgb,var(--pcol) 48%,transparent)}
 .pcol.attached .p-pill{color:var(--text);border-color:var(--line-hi)}
-.p-watt{font:700 22px/1.1 var(--mono);letter-spacing:-.03em;color:var(--text)}
+.p-watt{font:700 20px/1.1 var(--mono);letter-spacing:-.03em;color:var(--text)}
 .pcol.live .p-watt{color:#fff}
-.p-vi{margin-top:4px;font:500 11px/1.2 var(--mono);color:var(--muted)}
-.p-proto{
-  display:inline-block;margin-top:5px;padding:2px 6px;border-radius:6px;
-  font:600 10px/1.2 var(--mono);background:var(--card-2);color:var(--dim);
-}
+.pcol.off .p-watt{color:var(--bad)}
+.p-vi{margin-top:3px;font:500 10px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-proto{display:inline-block;margin-top:4px;padding:2px 5px;border-radius:6px;font:600 9.5px/1.2 var(--mono);background:var(--card-2);color:var(--dim)}
 .pcol.live .p-proto{background:color-mix(in srgb,var(--pcol) 14%,transparent);color:var(--pcol)}
+.p-timer-tag{display:block;margin-top:3px;font:700 9.5px var(--mono);color:var(--gold)}
 
-/* Folder-Tabbed Port Inspector Card (Signature AOHI silhouette, supercharged!) */
-.folder-card{
-  background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;margin-bottom:14px;
+/* Folder-Tabbed Port Control Card */
+.folder-card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;margin-bottom:14px}
+.folder-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px 8px;font-size:12px;color:var(--muted)}
+.master-btns{display:flex;gap:6px}
+.mini-btn{
+  padding:4px 9px;border-radius:999px;font-size:11px;font-weight:650;
+  background:var(--card-2);border:1px solid var(--line);color:var(--text);
 }
-.folder-head{
-  display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px;
-  font-size:12px;color:var(--muted);
-}
+.mini-btn:hover{background:var(--card-3);border-color:var(--line-hi)}
+.mini-btn.danger{color:#fca5a5;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.12)}
 .folder-tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--card);padding:0 6px}
-.ftab{
-  height:42px;font-size:15px;font-weight:700;color:var(--muted);
-  border-radius:14px 14px 0 0;position:relative;
-}
+.folder-tabs.cols-4{grid-template-columns:repeat(4,1fr)}
+.ftab{height:40px;font-size:14.5px;font-weight:700;color:var(--muted);border-radius:14px 14px 0 0;position:relative}
 .ftab.on{background:var(--card-2);color:#fff}
-.ftab.on::after{
-  content:"";position:absolute;bottom:0;left:22%;right:22%;height:2.5px;border-radius:99px;background:var(--tabc);
+.ftab.on::after{content:"";position:absolute;bottom:0;left:22%;right:22%;height:2.5px;border-radius:99px;background:var(--tabc)}
+.folder-body{background:var(--card-2);padding:14px 14px 15px;display:flex;flex-direction:column;gap:11px}
+.port-detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.port-detail-state{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px;min-width:0}
+.ctrl-box{
+  display:flex;flex-direction:column;gap:10px;
+  padding:11px 12px;border-radius:14px;background:rgba(0,0,0,.34);border:1px solid var(--line);
 }
-.folder-body{background:var(--card-2);padding:14px 16px 16px;display:flex;flex-direction:column;gap:12px}
-.port-detail-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.port-detail-state{font-size:13px;font-weight:650;display:flex;align-items:center;gap:7px}
-.port-detail-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.pdm{
-  padding:8px 8px;border-radius:12px;background:rgba(0,0,0,.32);border:1px solid var(--line);text-align:center;min-width:0;
+.ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ctrl-row label{display:flex;flex-direction:column;gap:1px;cursor:pointer;min-width:0}
+.ctrl-row label span{font-size:13px;font-weight:650;color:#fff}
+.ctrl-row label small{font-size:11px;color:var(--muted)}
+.ctrl-divider{height:1px;background:var(--line)}
+
+/* Timer pills */
+.timer-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.tbtn{
+  padding:4px 9px;border-radius:999px;font:600 11px var(--mono);
+  background:var(--card-2);border:1px solid var(--line);color:var(--muted);
 }
-.pdm small{display:block;font-size:10px;color:var(--muted)}
-.pdm b{display:block;margin-top:2px;font:700 13px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.spark-svg{width:100%;height:48px;display:block;border-radius:12px;background:rgba(0,0,0,.34);border:1px solid var(--line)}
+.tbtn.on{background:var(--gold);color:var(--gold-ink);border-color:var(--gold)}
+
+.port-detail-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.pdm{padding:8px 5px;border-radius:12px;background:rgba(0,0,0,.32);border:1px solid var(--line);text-align:center;min-width:0}
+.pdm small{display:block;font-size:9.5px;color:var(--muted)}
+.pdm b{display:block;margin-top:2px;font:700 12.5px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Battery estimator bar */
+.bat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)}
+.bat-row select{background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:9px;padding:4px 8px;font-size:11.5px}
+.bat-pct{font:700 12.5px var(--mono);color:var(--ok)}
+
+.spark-svg{width:100%;height:46px;display:block;border-radius:12px;background:rgba(0,0,0,.34);border:1px solid var(--line)}
 .who-row{display:flex;align-items:center;gap:8px}
-.who-input{
-  flex:1;padding:9px 12px;border-radius:12px;background:rgba(0,0,0,.36);
-  border:1px solid var(--line);color:var(--text);font-size:13px;
-}
+.who-input{flex:1;padding:8px 11px;border-radius:11px;background:rgba(0,0,0,.36);border:1px solid var(--line);color:var(--text);font-size:13px}
 .who-input::placeholder{color:var(--dim)}
 .who-input:focus{border-color:rgba(255,184,0,.45)}
 
-/* Dual Bottom Metric Cards (Total Output Power + Temperature, matching photo-1.png!) */
+/* Dual Metric Cards */
 .dual-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.metric-card{
-  background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 13px 11px;
-  display:flex;flex-direction:column;gap:6px;min-width:0;
-}
+.metric-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px 13px 11px;display:flex;flex-direction:column;gap:5px;min-width:0}
 .metric-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
 .metric-lbl{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .metric-val{font:700 26px/1.05 var(--mono);letter-spacing:-.03em;color:#fff}
 .metric-val small{font-size:14px;color:var(--muted);font-weight:600;margin-left:2px}
-.metric-sub{font:500 11px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mini-chart{width:100%;height:56px;display:block;margin-top:2px;border-radius:8px;overflow:hidden}
-.t-pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--card-2);color:var(--muted)}
+.metric-sub{font:500 10.5px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-chart{width:100%;height:54px;display:block;margin-top:2px;border-radius:8px;overflow:hidden}
+.t-pill{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:99px;background:var(--card-2);color:var(--muted);white-space:nowrap}
 .t-pill.ok{color:var(--ok);background:rgba(52,211,153,.12)}
 .t-pill.warm{color:var(--warn);background:rgba(245,158,11,.14)}
 .t-pill.hot{color:var(--bad);background:rgba(239,68,68,.18)}
 
-/* Keep Screen On / Switch Bar (matching bottom card of photo-1.png!) */
-.switch-card{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;
-  padding:13px 16px;border-radius:18px;background:var(--card);border:1px solid var(--line);
-  margin-bottom:12px;
-}
-.switch-card label{display:flex;flex-direction:column;gap:2px;font-size:14px;font-weight:600;cursor:pointer}
+/* Switches */
+.switch-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;border-radius:18px;background:var(--card);border:1px solid var(--line);margin-bottom:12px}
+.switch-card label{display:flex;flex-direction:column;gap:2px;font-size:13.5px;font-weight:600;cursor:pointer}
 .switch-card label small{font-size:11.5px;font-weight:400;color:var(--muted)}
-.ios-switch{
-  appearance:none;width:50px;height:30px;border-radius:999px;background:#2c2c32;
-  position:relative;flex:none;cursor:pointer;transition:background .2s ease;
-}
-.ios-switch::after{
-  content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;
-  background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .2s ease;
-}
+.ios-switch{appearance:none;width:48px;height:28px;border-radius:999px;background:#2c2c32;position:relative;flex:none;cursor:pointer;transition:background .2s ease}
+.ios-switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transition:transform .2s ease}
 .ios-switch:checked{background:var(--gold)}
 .ios-switch:checked::after{transform:translateX(20px)}
 
-/* Full Multi-Series Chart Card */
-.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin-bottom:12px}
+/* Cards & Charts */
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 15px;margin-bottom:12px}
 .card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.card-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.card-title{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
 .seg-pills{display:flex;gap:5px}
-.seg-pill{
-  padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;
-  background:var(--card-2);color:var(--muted);border:1px solid var(--line);
-}
+.seg-pill{padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--card-2);color:var(--muted);border:1px solid var(--line)}
 .seg-pill.on{background:#fff;color:#000;border-color:#fff}
 .chart-box{position:relative;width:100%;height:175px;border-radius:14px;background:#08080a;border:1px solid var(--line);overflow:hidden;touch-action:none}
 .chart-box canvas{width:100%;height:100%;display:block}
-.chart-tip{
-  position:absolute;top:8px;left:8px;pointer-events:none;display:none;
-  padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.88);border:1px solid var(--line-hi);
-  font:500 11px var(--mono);color:#fff;
-}
+.chart-tip{position:absolute;top:8px;left:8px;pointer-events:none;display:none;padding:4px 8px;border-radius:8px;background:rgba(0,0,0,.88);border:1px solid var(--line-hi);font:500 11px var(--mono);color:#fff}
 .legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:11.5px;color:var(--muted)}
 .leg{display:inline-flex;align-items:center;gap:5px}
 .leg i{width:10px;height:3px;border-radius:99px;display:inline-block}
 
-/* Hardware Info & Tools */
+/* Session History List */
+.sess-list{display:flex;flex-direction:column;gap:7px;max-height:220px;overflow-y:auto}
+.sess-item{
+  padding:9px 11px;border-radius:12px;background:var(--card-2);border:1px solid var(--line);
+  display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;
+}
+.sess-item strong{display:block;color:#fff;font-size:12.5px}
+.sess-item small{display:block;color:var(--muted);font-size:11px;font-family:var(--mono)}
+.sess-right{text-align:right;font-family:var(--mono);flex:none}
+.sess-right b{display:block;color:var(--gold);font-size:13px}
+
+/* Info & Tools */
 .info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .info-item{padding:9px 11px;border-radius:12px;background:var(--card-2);border:1px solid var(--line);min-width:0}
 .info-item small{display:block;font-size:10.5px;color:var(--muted)}
 .info-item b{display:block;margin-top:2px;font:600 12px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.tool-btn{
-  min-height:40px;border-radius:13px;background:var(--card-2);border:1px solid var(--line);
-  font-size:12.5px;font-weight:600;color:var(--text);
-}
+.tool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
+.tool-btn{min-height:38px;border-radius:12px;background:var(--card-2);border:1px solid var(--line);font-size:12px;font-weight:600;color:var(--text);padding:0 4px}
 .tool-btn:hover{background:var(--card-3);border-color:var(--line-hi)}
 
-/* Accordion */
+/* Accordions */
 details.card{padding:0;overflow:hidden}
-details.card>summary{
-  list-style:none;padding:14px 16px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;
-  font-size:13px;font-weight:650;
-}
+details.card>summary{list-style:none;padding:13px 15px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:650}
 details.card>summary::-webkit-details-marker{display:none}
-.acc-body{padding:0 16px 16px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
-.opt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px}
-.opt-row select{background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:10px;padding:6px 10px}
-.replay-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding-top:12px}
-.file-lbl{
-  display:inline-flex;align-items:center;padding:7px 12px;border-radius:10px;
-  background:var(--card-2);border:1px solid var(--line-hi);font-size:12px;font-weight:600;cursor:pointer;
-}
+.acc-body{padding:0 15px 15px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:11px}
+.opt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px}
+.opt-row select,.opt-row input[type=number]{background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:10px;padding:6px 10px;width:110px}
+.replay-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding-top:10px}
+.file-lbl{display:inline-flex;align-items:center;padding:7px 12px;border-radius:10px;background:var(--card-2);border:1px solid var(--line-hi);font-size:12px;font-weight:600;cursor:pointer}
 .file-lbl input{display:none}
 .reg-wrap{display:flex;flex-wrap:wrap;gap:6px;font:500 11px var(--mono)}
 .reg-tag{padding:3px 7px;border-radius:7px;background:#08080a;border:1px solid var(--line);color:var(--muted)}
 .reg-tag b{color:#fff}
-.log-area{
-  max-height:150px;overflow-y:auto;padding:9px;border-radius:12px;background:#08080a;border:1px solid var(--line);
-  font:500 11px/1.55 var(--mono);color:var(--muted);
-}
+.log-area{max-height:145px;overflow-y:auto;padding:9px;border-radius:12px;background:#08080a;border:1px solid var(--line);font:500 11px/1.55 var(--mono);color:var(--muted)}
 .log-row{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .log-row .tx{color:var(--gold)}
 .log-row .rx{color:var(--c2)}
 
-/* Toast */
 #toast{
   position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));max-width:420px;margin:auto;
   padding:11px 16px;border-radius:14px;background:#1c1c21;border:1px solid rgba(255,184,0,.45);
@@ -374,10 +316,9 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
 </head>
 <body>
 <div class="app">
-  <!-- Top Bar -->
   <header class="nav">
     <div class="nav-left">
-      <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mẫu AOC-C024" aria-label="Xem thử">
+      <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mẫu AOC-C024 / C025" aria-label="Xem thử">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </button>
     </div>
@@ -393,22 +334,20 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       <button class="icon-btn on" id="btnBellQuick" title="Bật/tắt báo gần đầy" aria-label="Thông báo">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
       </button>
-      <button class="icon-btn" id="btnSettingsScroll" title="Cài đặt & Chẩn đoán" aria-label="Cài đặt">
+      <button class="icon-btn" id="btnSettingsScroll" title="Cài đặt & Bảo vệ" aria-label="Cài đặt">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- Connection Strip -->
   <div class="connect-strip" role="status" aria-live="polite">
     <div class="connect-msg">
       <strong id="statusMsg">Tắt hẳn app AOHI trước khi kết nối Bluetooth.</strong>
-      <small id="statusSub">AOC-C024 · Event sync cmd=6 → cmd=4</small>
+      <small id="statusSub">Hỗ trợ tự động 170W (AOC-C024) &amp; 240W (AOC-C025)</small>
     </div>
     <button class="pill-act pill-gold" id="btnConnect">Kết nối</button>
   </div>
 
-  <!-- Overheat Banner -->
   <div class="banner" id="heatBanner" role="alert">
     <span id="heatMsg">Cảnh báo: Nhiệt độ củ sạc cao!</span>
     <span id="heatVal" style="font-family:var(--mono)"></span>
@@ -416,20 +355,13 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
 
   <div class="desktop-grid">
     <div>
-      <!-- Hero 170W Charger Visual with LIVE mini OLED -->
-      <section class="hero-stage" aria-label="Mô phỏng màn hình củ sạc 170W">
-        <div class="wm-170" aria-hidden="true">170W</div>
+      <!-- Hero Charger Visual (auto adapts 170W 3-port / 240W 4-port) -->
+      <section class="hero-stage" aria-label="Mô phỏng màn hình củ sạc">
+        <div class="wm-max" id="wmMax" aria-hidden="true">170W</div>
         <div class="charger-rig">
           <div class="unit-ports" aria-hidden="true">
-            <div class="port-bezel">
-              <div class="port-plate">
-                <div class="slot-wrap" id="slot_C1"><div class="slot-c"></div><span class="slot-lbl">C1</span></div>
-                <div class="slot-wrap" id="slot_C2"><div class="slot-c"></div><span class="slot-lbl">C2</span></div>
-                <div class="slot-wrap" id="slot_A"><div class="slot-a"></div><span class="slot-lbl">A</span></div>
-              </div>
-            </div>
+            <div class="port-bezel"><div class="port-plate" id="bezelSlots"></div></div>
           </div>
-
           <div class="unit-screen">
             <div class="oled-glass">
               <svg class="oled-arc" viewBox="0 0 80 46" aria-hidden="true">
@@ -437,28 +369,21 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
                 <path id="oledArc" d="M 10 40 A 30 30 0 0 1 70 40" fill="none" stroke="#ffb800" stroke-width="5" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25" style="transition:stroke-dashoffset .4s ease"/>
               </svg>
               <div class="oled-watts"><span id="oledW">0</span><small>W</small></div>
-              <div class="oled-mini-ports">
-                <span id="mini_C1">C1</span>
-                <span id="mini_C2">C2</span>
-                <span id="mini_A">A</span>
-              </div>
+              <div class="oled-mini-ports" id="oledMiniPorts"></div>
               <div class="oled-ring" id="oledRing"></div>
             </div>
           </div>
         </div>
-
         <div class="hero-footer">
-          <span id="heroSession">0.00 Wh · 00:00</span>
+          <span id="heroSession">0.00 Wh · 0 đ · 00:00</span>
           <span class="hero-chip" id="heroPct">0% / 170W</span>
         </div>
       </section>
 
-      <!-- 3 Iconic Mode Tiles (Turbo / Smart / Custom) -->
+      <!-- 3 Mode Tiles -->
       <section class="mode-grid" role="group" aria-label="Chế độ sạc">
         <button class="mode-tile" data-m="1">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M2 8h6v2H2V8zm1 4h4v2H3v-2zm2 4h3v2H5v-2zM14.5 2L9 13h5l-1.5 9L21 10h-5.2L17.5 2h-3z"/>
-          </svg>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 8h6v2H2V8zm1 4h4v2H3v-2zm2 4h3v2H5v-2zM14.5 2L9 13h5l-1.5 9L21 10h-5.2L17.5 2h-3z"/></svg>
           <strong>Turbo Mode</strong>
           <small>Ưu tiên tối đa</small>
         </button>
@@ -483,39 +408,19 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </button>
       </section>
 
-      <!-- 3-Column Live Port Readout Strip -->
-      <section class="port-strip" aria-label="Công suất 3 cổng">
-        <div class="pcol sel" id="col_C1" data-port="C1" style="--pcol:var(--c1)">
-          <div class="p-pill">C1 ⚡</div>
-          <div class="p-watt" id="pw_C1">--W</div>
-          <div class="p-vi" id="pvi_C1">-V / -A</div>
-          <span class="p-proto" id="ppr_C1">Trống</span>
-        </div>
-        <div class="pcol" id="col_C2" data-port="C2" style="--pcol:var(--c2)">
-          <div class="p-pill">C2 ⚡</div>
-          <div class="p-watt" id="pw_C2">--W</div>
-          <div class="p-vi" id="pvi_C2">-V / -A</div>
-          <span class="p-proto" id="ppr_C2">Trống</span>
-        </div>
-        <div class="pcol" id="col_A" data-port="A" style="--pcol:var(--ca)">
-          <div class="p-pill">A ⚡</div>
-          <div class="p-watt" id="pw_A">--W</div>
-          <div class="p-vi" id="pvi_A">-V / -A</div>
-          <span class="p-proto" id="ppr_A">Trống</span>
-        </div>
-      </section>
+      <!-- Dynamic 3-col (170W) or 4-col (240W) Live Port Strip -->
+      <section class="port-strip" id="portStrip" aria-label="Công suất từng cổng"></section>
 
-      <!-- Signature Folder-Tabbed Port Inspector Card -->
-      <section class="folder-card" aria-label="Chi tiết cổng đang chọn">
+      <!-- Folder-Tabbed Port Control Card (Port Power + Auto Cut-off + Countdown Timer + Battery %) -->
+      <section class="folder-card" aria-label="Điều khiển & theo dõi cổng">
         <div class="folder-head">
-          <span>Chi tiết &amp; Theo dõi cổng</span>
-          <span id="portFwChip" style="font-family:var(--mono);font-size:11px">FW: –</span>
+          <span>Port Control · <span id="portFwChip" style="font-family:var(--mono)">FW –</span></span>
+          <div class="master-btns">
+            <button class="mini-btn" id="btnAllOn" title="Bật nguồn tất cả cổng">Bật hết</button>
+            <button class="mini-btn danger" id="btnAllOff" title="Ngắt khẩn cấp tất cả cổng">Tắt hết</button>
+          </div>
         </div>
-        <div class="folder-tabs" role="tablist">
-          <button class="ftab on" data-tab="C1" style="--tabc:var(--c1)" role="tab" aria-selected="true">C1</button>
-          <button class="ftab" data-tab="C2" style="--tabc:var(--c2)" role="tab" aria-selected="false">C2</button>
-          <button class="ftab" data-tab="A"  style="--tabc:var(--ca)" role="tab" aria-selected="false">A</button>
-        </div>
+        <div class="folder-tabs" id="folderTabs" role="tablist"></div>
         <div class="folder-body">
           <div class="port-detail-top">
             <div class="port-detail-state">
@@ -525,22 +430,63 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <span class="hero-chip" id="pdProto">–</span>
           </div>
 
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(0,0,0,.34);border:1px solid var(--line)">
-            <label for="pdSwitch" style="display:flex;flex-direction:column;gap:2px;cursor:pointer">
-              <span style="font-size:13.5px;font-weight:650;color:#fff" id="pdSwitchLabel">Port Settings · Nguồn cổng C1</span>
-              <small style="font-size:11px;color:var(--muted)" id="pdSwitchSub">Gửi lệnh CMD 5 (tag 0x07) bật/tắt nguồn cổng</small>
-            </label>
-            <input class="ios-switch" type="checkbox" id="pdSwitch" checked>
+          <!-- Hardware Power Switch + Auto Cut-off + Timer -->
+          <div class="ctrl-box">
+            <div class="ctrl-row">
+              <label for="pdSwitch">
+                <span id="pdSwitchLabel">Port Settings · USB-C1</span>
+                <small id="pdSwitchSub">CMD 5 (0x07) bật/tắt nguồn cổng</small>
+              </label>
+              <input class="ios-switch" type="checkbox" id="pdSwitch" checked>
+            </div>
+            <div class="ctrl-divider"></div>
+            <div class="ctrl-row">
+              <label for="pdAutoCut">
+                <span>Tự ngắt khi sạc đầy (Auto Cut-off)</span>
+                <small id="pdAutoCutSub">Tự ngắt nguồn cổng khi &lt; 2W liên tục 5 phút</small>
+              </label>
+              <input class="ios-switch" type="checkbox" id="pdAutoCut">
+            </div>
+            <div class="ctrl-divider"></div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                <span style="font-weight:600;color:#fff">Hẹn giờ tự tắt cổng</span>
+                <span id="pdTimerStatus" style="font-family:var(--mono);color:var(--gold)">Không hẹn</span>
+              </div>
+              <div class="timer-row" id="timerPills">
+                <button class="tbtn on" data-tmin="0">Tắt</button>
+                <button class="tbtn" data-tmin="15">15p</button>
+                <button class="tbtn" data-tmin="30">30p</button>
+                <button class="tbtn" data-tmin="60">1h</button>
+                <button class="tbtn" data-tmin="120">2h</button>
+                <button class="tbtn" data-tmin="180">3h</button>
+              </div>
+            </div>
           </div>
 
           <div class="port-detail-metrics">
             <div class="pdm"><small>Năng lượng</small><b id="pdWh">0.00 Wh</b></div>
             <div class="pdm"><small>Dung lượng</small><b id="pdMah">0 mAh</b></div>
             <div class="pdm"><small>Đỉnh cổng</small><b id="pdPeak">0.0 W</b></div>
-            <div class="pdm"><small>Thời gian</small><b id="pdDur">0 phút</b></div>
+            <div class="pdm"><small>Thời gian</small><b id="pdDur">0 giây</b></div>
           </div>
 
-          <svg class="spark-svg" id="pdSpark" viewBox="0 0 240 48" preserveAspectRatio="none"></svg>
+          <div class="bat-row">
+            <label style="display:flex;align-items:center;gap:6px">
+              <span>Pin máy:</span>
+              <select id="pdBatCap">
+                <option value="18">iPhone (~18 Wh)</option>
+                <option value="20">Android (~20 Wh)</option>
+                <option value="32">iPad (~32 Wh)</option>
+                <option value="58">Laptop nhỏ (~58 Wh)</option>
+                <option value="72" selected>MacBook Pro (~72 Wh)</option>
+                <option value="99">Pin dự phòng (~99 Wh)</option>
+              </select>
+            </label>
+            <span class="bat-pct" id="pdBatAdded">+0% pin</span>
+          </div>
+
+          <svg class="spark-svg" id="pdSpark" viewBox="0 0 240 46" preserveAspectRatio="none"></svg>
 
           <div class="who-row">
             <input class="who-input" id="pdWho" placeholder="Đặt tên thiết bị ở cổng này (vd: MacBook Pro)…" maxlength="28">
@@ -550,7 +496,7 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
     </div>
 
     <div>
-      <!-- Dual Official-Style Metric Cards: Total Output Power & Temperature -->
+      <!-- Dual Metric Cards -->
       <section class="dual-grid">
         <div class="metric-card">
           <div class="metric-head">
@@ -558,8 +504,8 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <span class="t-pill" id="peakPill">Đỉnh 0W</span>
           </div>
           <div class="metric-val"><span id="totW">--</span><small>W</small></div>
-          <div class="metric-sub" id="totSub">0.00 A · 0 cổng tải</div>
-          <svg class="mini-chart" id="powMiniChart" viewBox="0 0 140 56" preserveAspectRatio="none"></svg>
+          <div class="metric-sub" id="totSub">0.00 A · 0 cổng · 0 đ</div>
+          <svg class="mini-chart" id="powMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
         </div>
 
         <div class="metric-card">
@@ -568,18 +514,18 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <span class="t-pill" id="tempPill">–</span>
           </div>
           <div class="metric-val"><span id="tempW">--</span><small>°C</small></div>
-          <div class="metric-sub" id="tempSub">Ngưỡng cảnh báo 60°C</div>
-          <svg class="mini-chart" id="tmpMiniChart" viewBox="0 0 140 56" preserveAspectRatio="none"></svg>
+          <div class="metric-sub" id="tempSub">Bảo vệ nhiệt: 60°C</div>
+          <svg class="mini-chart" id="tmpMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
         </div>
       </section>
 
-      <!-- Keep Screen On Card (matching bottom bar of official app) -->
+      <!-- Keep Screen On -->
       <div class="switch-card">
-        <label for="optAwake">Keep Screen On (Điện thoại)<small>Giữ màn hình luôn sáng khi đang theo dõi sạc</small></label>
+        <label for="optAwake">Keep Screen On (Điện thoại)<small>Giữ màn hình sáng liên tục khi đang giám sát sạc</small></label>
         <input class="ios-switch" type="checkbox" id="optAwake" checked>
       </div>
 
-      <!-- Interactive Multi-Series Power Chart -->
+      <!-- Multi-Series Chart -->
       <section class="card">
         <div class="card-head">
           <span class="card-title">Biểu đồ đa kênh</span>
@@ -593,16 +539,30 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <canvas id="mainChart"></canvas>
           <div class="chart-tip" id="chartTip"></div>
         </div>
-        <div class="legend">
-          <span class="leg"><i style="background:#fff"></i>Tổng</span>
-          <span class="leg"><i style="background:var(--c1)"></i>C1</span>
-          <span class="leg"><i style="background:var(--c2)"></i>C2</span>
-          <span class="leg"><i style="background:var(--ca)"></i>A</span>
-          <span style="margin-left:auto;font-family:var(--mono);font-size:11px" id="chartMax">Đỉnh khung: 0 W</span>
-        </div>
+        <div class="legend" id="chartLegend"></div>
       </section>
 
-      <!-- Hardware Info (CMD 1-3) + CSV / Reset -->
+      <!-- Session History (Compare Cables & Devices) -->
+      <details class="card" id="historyDetails">
+        <summary>
+          <span>Lịch sử các phiên sạc</span>
+          <span class="t-pill" id="sessCount">0 phiên</span>
+        </summary>
+        <div class="acc-body" style="padding-top:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <small style="color:var(--muted)">Lưu lại để so sánh tốc độ sạc / Wh giữa các cáp &amp; máy</small>
+            <div style="display:flex;gap:6px">
+              <button class="mini-btn" id="btnSaveSess">Lưu phiên này</button>
+              <button class="mini-btn danger" id="btnClearSess">Xóa hết</button>
+            </div>
+          </div>
+          <div class="sess-list" id="sessList">
+            <div style="font-size:12px;color:var(--dim);padding:6px 0">Chưa có phiên nào được lưu.</div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Hardware Info (CMD 1-3) + Tools -->
       <section class="card" id="settingsAnchor">
         <div class="card-head">
           <span class="card-title">Phần cứng &amp; Dữ liệu (CMD 1–3)</span>
@@ -614,53 +574,67 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <div class="info-item"><small>Nền tảng / Proto</small><b id="infProto">–</b></div>
           <div class="info-item"><small>MAC</small><b id="infMac">–</b></div>
           <div class="info-item"><small>Số sê-ri</small><b id="infSerial">–</b></div>
-          <div class="info-item"><small>MCU C1 · C2 · A</small><b id="infPorts">–</b></div>
+          <div class="info-item"><small>MCU từng cổng</small><b id="infPorts">–</b></div>
         </div>
         <div class="tool-grid">
+          <button class="tool-btn" id="btnSaveQuick">Lưu phiên</button>
           <button class="tool-btn" id="btnCsvDl">Tải CSV</button>
           <button class="tool-btn" id="btnCsvCopy">Chép CSV</button>
           <button class="tool-btn" id="btnReset">Đặt lại</button>
         </div>
       </section>
 
-      <!-- Advanced Settings & .pklg Replay -->
+      <!-- Advanced Protection, Settings & .pklg Replay -->
       <details class="card" id="diagDetails">
         <summary>
-          <span>Cài đặt nâng cao &amp; Chẩn đoán (.pklg)</span>
+          <span>Bảo vệ nhiệt, Giá điện &amp; Chẩn đoán (.pklg)</span>
           <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
         </summary>
         <div class="acc-body">
           <div class="opt-row">
-            <label for="hotThreshold" style="font-size:13px">Cảnh báo nhiệt độ cao</label>
+            <label for="optThermalGuard" style="font-size:12.5px"><b>Bảo vệ quá nhiệt chủ động</b><br><small style="color:var(--muted)">Vượt ngưỡng tự hạ Turbo → Smart Mode</small></label>
+            <input class="ios-switch" type="checkbox" id="optThermalGuard" checked>
+          </div>
+          <div class="opt-row">
+            <label for="hotThreshold" style="font-size:12.5px">Ngưỡng nhiệt độ cảnh báo</label>
             <select id="hotThreshold">
-              <option value="50">50 °C</option>
-              <option value="55">55 °C</option>
-              <option value="60" selected>60 °C</option>
-              <option value="65">65 °C</option>
-              <option value="70">70 °C</option>
+              <option value="50">50 °C</option><option value="55">55 °C</option><option value="60" selected>60 °C</option><option value="65">65 °C</option><option value="70">70 °C</option>
             </select>
           </div>
           <div class="opt-row">
-            <label for="optBell" style="font-size:13px">Báo khi thiết bị gần đầy (&lt; 2W / 5p)</label>
+            <label for="cutDelayMin" style="font-size:12.5px">Thời gian chờ Auto Cut-off (&lt; 2W)</label>
+            <select id="cutDelayMin">
+              <option value="1">1 phút</option><option value="3">3 phút</option><option value="5" selected>5 phút</option><option value="10">10 phút</option>
+            </select>
+          </div>
+          <div class="opt-row">
+            <label for="kwhPrice" style="font-size:12.5px">Đơn giá điện (VNĐ / kWh)</label>
+            <input type="number" id="kwhPrice" value="3000" min="500" max="20000" step="100">
+          </div>
+          <div class="opt-row">
+            <label for="demoModel" style="font-size:12.5px">Mẫu củ sạc (chế độ Xem thử)</label>
+            <select id="demoModel">
+              <option value="C024" selected>170W (AOC-C024 · 3 cổng)</option>
+              <option value="C025">240W (AOC-C025 · 4 cổng)</option>
+            </select>
+          </div>
+          <div class="opt-row">
+            <label for="optBell" style="font-size:12.5px">Âm thanh báo gần đầy / ngắt điện</label>
             <input class="ios-switch" type="checkbox" id="optBell" checked>
           </div>
           <div class="opt-row">
-            <label for="optEco" style="font-size:13px">Tiết kiệm pin (nhịp 2,5 giây)</label>
+            <label for="optEco" style="font-size:12.5px">Tiết kiệm pin (nhịp 2,5 giây)</label>
             <input class="ios-switch" type="checkbox" id="optEco">
           </div>
 
           <div class="replay-row">
-            <label class="file-lbl">
-              <span>Nạp tệp .pklg</span>
-              <input type="file" id="pklgInput" accept=".pklg,application/octet-stream">
-            </label>
+            <label class="file-lbl"><span>Nạp tệp .pklg</span><input type="file" id="pklgInput" accept=".pklg,application/octet-stream"></label>
             <button class="seg-pill" id="btnReplayToggle" disabled>Tạm dừng</button>
             <button class="seg-pill on" data-spd="1">1×</button>
             <button class="seg-pill" data-spd="5">5×</button>
             <button class="seg-pill" data-spd="15">15×</button>
           </div>
           <div id="replayInfo" style="font-size:11.5px;color:var(--muted)">Hỗ trợ nạp bản ghi Apple PacketLogger (.pklg) để phát lại trực tiếp.</div>
-
           <div class="reg-wrap" id="regGrid"><span class="reg-tag">Chưa có thanh ghi</span></div>
           <div style="display:flex;justify-content:space-between;align-items:center">
             <span style="font-size:11.5px;color:var(--muted)">30 khung BLE gần nhất</span>
@@ -679,25 +653,37 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
 (() => {
 'use strict';
 
+/* ==================== PROFILES: AOC-C024 (170W) & AOC-C025 (240W) ==================== */
 const SVC_UUID = 0xffff;
 const RX_UUID = 0x1234;
 const TX_UUID = '07af27a5-9c22-11ea-9afe-02fcdc4e7412';
-const MAX_WATTS = 170;
 
-const PORTS = [
-  { id: 'C1', label: 'USB-C1', hex: '#ffb800', vTag: 3,  iTag: 4,  pTag: 5,  stTag: 7  },
-  { id: 'C2', label: 'USB-C2', hex: '#22d3ee', vTag: 8,  iTag: 9,  pTag: 10, stTag: 12 },
-  { id: 'A',  label: 'USB-A',  hex: '#34d399', vTag: 13, iTag: 14, pTag: 15, stTag: 17 }
-];
+const PROFILES = {
+  C024: {
+    code: 'C024', title: '170W Smart Charger', maxWatts: 170,
+    ports: [
+      { id: 'C1', label: 'USB-C1', hex: '#ffb800', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#22d3ee', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34d399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: true }
+    ]
+  },
+  C025: {
+    code: 'C025', title: '240W Smart Charger', maxWatts: 240,
+    ports: [
+      { id: 'C1', label: 'USB-C1', hex: '#ffb800', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#22d3ee', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
+      { id: 'C3', label: 'USB-C3', hex: '#fb923c', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34d399', vTag: 0x15, iTag: 0x16, pTag: 0x17, stTag: 0x19, fwTag: 4, usbA: true }
+    ]
+  }
+};
+
 const MODE_NAME = { 1: 'Turbo Mode', 2: 'Smart Mode', 3: 'Custom Mode' };
 const $ = id => document.getElementById(id);
 
 function buildFrame(seq, cmd, data = []) {
   const f = [0x55, 0xAA, 0x00, seq & 255, cmd & 255, 0x00, (data.length >> 8) & 255, data.length & 255, ...data];
-  let s = 0;
-  for (let i = 0; i < f.length; i++) s = (s + f[i]) & 255;
-  f.push(s);
-  return new Uint8Array(f);
+  let s = 0; for (let i = 0; i < f.length; i++) s = (s + f[i]) & 255; f.push(s); return new Uint8Array(f);
 }
 
 class FrameParser {
@@ -705,19 +691,15 @@ class FrameParser {
   reset() { this.buf.length = 0; }
   push(chunk) {
     for (let i = 0; i < chunk.length; i++) this.buf.push(chunk[i]);
-    let head = 0;
-    const b = this.buf;
+    let head = 0; const b = this.buf;
     while (b.length - head >= 9) {
       if (b[head] !== 0x55 || b[head + 1] !== 0xAA) { head++; continue; }
-      const plen = (b[head + 6] << 8) | b[head + 7];
-      const total = 9 + plen;
+      const plen = (b[head + 6] << 8) | b[head + 7], total = 9 + plen;
       if (total > 512) { head++; continue; }
       if (b.length - head < total) break;
-      let sum = 0;
-      for (let i = head; i < head + total - 1; i++) sum = (sum + b[i]) & 255;
-      if (sum === b[head + total - 1]) {
-        this.onFrame(b[head + 4], new Uint8Array(b.slice(head + 8, head + total - 1)), b[head + 3]);
-      } else if (this.onError) this.onError();
+      let sum = 0; for (let i = head; i < head + total - 1; i++) sum = (sum + b[i]) & 255;
+      if (sum === b[head + total - 1]) this.onFrame(b[head + 4], new Uint8Array(b.slice(head + 8, head + total - 1)), b[head + 3]);
+      else if (this.onError) this.onError();
       head += total;
     }
     if (head > 0) this.buf = b.slice(head);
@@ -727,21 +709,14 @@ class FrameParser {
 function parseTlvRaw(bytes) {
   const out = {};
   for (let i = 0; i + 2 <= bytes.length; ) {
-    const tag = bytes[i], len = bytes[i + 1];
-    if (i + 2 + len > bytes.length) break;
-    out[tag] = bytes.slice(i + 2, i + 2 + len);
-    i += 2 + len;
+    const t = bytes[i], l = bytes[i + 1]; if (i + 2 + l > bytes.length) break;
+    out[t] = bytes.slice(i + 2, i + 2 + l); i += 2 + l;
   }
   return out;
 }
-
 function parseTlvUint(bytes) {
   const raw = parseTlvRaw(bytes), out = {};
-  for (const [k, v] of Object.entries(raw)) {
-    let n = 0;
-    for (let j = 0; j < v.length; j++) n = n * 256 + v[j];
-    out[k] = n;
-  }
+  for (const [k, v] of Object.entries(raw)) { let n = 0; for (let j = 0; j < v.length; j++) n = n * 256 + v[j]; out[k] = n; }
   return out;
 }
 
@@ -750,11 +725,11 @@ const toAscii = u8 => u8 ? td.decode(u8).replace(/[^\x20-\x7E]/g, '').trim() : '
 const toHex = u8 => Array.from(u8, b => b.toString(16).padStart(2, '0')).join(' ');
 const toMac = u8 => u8 ? Array.from(u8, b => b.toString(16).padStart(2, '0').toUpperCase()).join(':') : '';
 
-function detectProtocol(portId, mV, mA, watts) {
+function detectProtocol(port, mV, mA, watts) {
   if (watts <= 0.5 && mV < 1000) return 'Trống';
   const v = mV / 1000;
   if (watts <= 0.5) return `${v.toFixed(1)}V Chờ`;
-  if (portId === 'A') return v > 10.5 ? 'QC 12V' : (v > 7.5 ? 'QC 9V' : 'USB 5V');
+  if (port.usbA) return v > 10.5 ? 'QC 12V' : (v > 7.5 ? 'QC 9V' : 'USB 5V');
   const near = [5, 9, 12, 15, 20, 28].find(s => Math.abs(v - s) <= 0.45);
   if (!near && v >= 3.3 && v <= 21.5) return mA >= 3500 ? 'PPS 5A' : 'PPS';
   if (near === 28) return 'PD EPR 28V';
@@ -771,23 +746,32 @@ const store = {
 };
 
 /* ==================== STATE ==================== */
+let activeProfile = PROFILES.C024;
 const S = {};
-const DEV = { chip: '', model: '', fw: '', serial: '', mac: '', platform: '', hw: '', proto: '', pC1: '', pC2: '', pA: '' };
-const PSTATS = {
-  C1: { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 },
-  C2: { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 },
-  A:  { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 }
-};
-const SPARK = { C1: [], C2: [], A: [] };
-const TOT_SPARK = [];
-const TMP_SPARK = [];
-const HISTORY = [];
-const LOGS = [];
+const DEV = { chip: '', model: '', fw: '', serial: '', mac: '', platform: '', hw: '', proto: '', portFws: {} };
+const ALL_IDS = ['C1', 'C2', 'C3', 'A'];
+const PSTATS = {};
+const PORT_ENABLED = {};
+const PORT_AUTOCUT = {};
+const PORT_TIMERS = {}; // { endMs: 0, mins: 0 }
+const PORT_BAT_WH = {};
+const SPARK = {};
+ALL_IDS.forEach(id => {
+  PSTATS[id] = { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 };
+  PORT_ENABLED[id] = true;
+  PORT_AUTOCUT[id] = !!store.get('aohi_autocut_' + id, false);
+  PORT_TIMERS[id] = { endMs: 0, mins: 0 };
+  PORT_BAT_WH[id] = Number(store.get('aohi_batwh_' + id, id === 'C1' ? 72 : (id === 'C2' ? 18 : 20)));
+  SPARK[id] = [];
+});
+
+const TOT_SPARK = [], TMP_SPARK = [], HISTORY = [], LOGS = [];
+let SESSIONS = store.get('aohi_saved_sessions_v1', []);
 
 let selectedPort = 'C1';
-const PORT_ENABLED = { C1: true, C2: true, A: true };
 let pendingPortSwitch = null, pendingPortTimer = null;
 let peakW = 0, totalWh = 0, activeSec = 0, lastTickMs = 0;
+let lastThermalStepdownMs = 0;
 let chartWindowSec = 60, hoverIdx = -1;
 
 const canBT = !!navigator.bluetooth;
@@ -805,26 +789,19 @@ function setStatus(kind, msg, syncLabel) {
   if (msg != null) $('statusMsg').textContent = msg;
   if (syncLabel != null) $('syncText').textContent = syncLabel;
 }
-
 function showToast(msg) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4500);
 }
-
 function playChime() {
-  if (!audioCtx) return;
+  if (!audioCtx || !$('optBell').checked) return;
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
     [0, 0.16, 0.32].forEach((off, i) => {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + off;
       o.frequency.value = [659.25, 880, 1174.66][i];
-      g.gain.setValueAtTime(0.16, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(t); o.stop(t + 0.3);
+      g.gain.setValueAtTime(0.16, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      o.connect(g).connect(audioCtx.destination); o.start(t); o.stop(t + 0.3);
     });
   } catch {}
 }
@@ -833,42 +810,64 @@ document.addEventListener('pointerdown', () => {
 }, { once: true });
 
 function fmtDur(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const s = Math.max(0, Math.floor(sec)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
-
-function drawRuledMiniChart(svgId, arr, color, minScale) {
-  const svg = $(svgId);
-  let grid = '';
-  for (let i = 0; i < 6; i++) {
-    const y = 7 + i * 9;
-    grid += `<line x1="0" y1="${y}" x2="140" y2="${y}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
-  }
-  if (arr.length < 2) { svg.innerHTML = grid; return; }
-  const hi = Math.max(minScale, ...arr);
-  const lo = svgId === 'tmpMiniChart' ? Math.max(0, Math.min(...arr) - 5) : 0;
-  const span = Math.max(5, hi - lo);
-  const pts = arr.map((v, i) => `${(i * 140 / (arr.length - 1)).toFixed(1)},${(52 - ((v - lo) / span) * 44).toFixed(1)}`).join(' ');
-  svg.innerHTML = grid +
-    `<polygon points="0,56 ${pts} 140,56" fill="${color}" fill-opacity="0.18"/>` +
-    `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+function fmtVnd(wh) {
+  const price = Math.max(0, Number($('kwhPrice').value) || 3000);
+  const vnd = (wh / 1000) * price;
+  return vnd < 10 ? `${vnd.toFixed(1)} đ` : `${Math.round(vnd).toLocaleString('vi-VN')} đ`;
 }
 
-function drawPortSpark(arr, color) {
-  const svg = $('pdSpark');
-  if (arr.length < 2) {
-    svg.innerHTML = `<line x1="0" y1="24" x2="240" y2="24" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4"/>`;
-    return;
-  }
-  const mx = Math.max(10, ...arr);
-  const pts = arr.map((v, i) => `${(i * 240 / (arr.length - 1)).toFixed(1)},${(44 - (v / mx) * 38).toFixed(1)}`).join(' ');
-  svg.innerHTML =
-    `<polygon points="0,48 ${pts} 240,48" fill="${color}" fill-opacity="0.18"/>` +
-    `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+/* ==================== DYNAMIC PROFILE LAYOUT (170W C024 vs 240W C025) ==================== */
+function applyProfile(code) {
+  const next = PROFILES[code] || PROFILES.C024;
+  activeProfile = next;
+  const ports = next.ports;
+  const is4 = ports.length === 4;
+
+  $('navTitle').textContent = next.title;
+  $('wmMax').textContent = `${next.maxWatts}W`;
+
+  // Hero bezel slots & mini OLED labels
+  $('bezelSlots').innerHTML = ports.map(p =>
+    `<div class="slot-wrap" id="slot_${p.id}"><div class="${p.usbA ? 'slot-a' : 'slot-c'}"></div><span class="slot-lbl">${p.id}</span></div>`
+  ).join('');
+  $('oledMiniPorts').innerHTML = ports.map(p => `<span id="mini_${p.id}">${p.id}</span>`).join('');
+
+  // Port strip
+  const strip = $('portStrip');
+  strip.className = 'port-strip' + (is4 ? ' cols-4' : '');
+  strip.innerHTML = ports.map(p => `
+    <div class="pcol" id="col_${p.id}" data-port="${p.id}" style="--pcol:${p.hex}">
+      <div class="p-pill">${p.id} ⚡</div>
+      <div class="p-watt" id="pw_${p.id}">--W</div>
+      <div class="p-vi" id="pvi_${p.id}">-V / -A</div>
+      <span class="p-proto" id="ppr_${p.id}">Trống</span>
+      <span class="p-timer-tag" id="ptm_${p.id}"></span>
+    </div>
+  `).join('');
+
+  // Folder tabs
+  const tabs = $('folderTabs');
+  tabs.className = 'folder-tabs' + (is4 ? ' cols-4' : '');
+  tabs.innerHTML = ports.map(p =>
+    `<button class="ftab" data-tab="${p.id}" style="--tabc:${p.hex}" role="tab">${p.id}</button>`
+  ).join('');
+
+  // Chart legend
+  $('chartLegend').innerHTML =
+    `<span class="leg"><i style="background:#fff"></i>Tổng</span>` +
+    ports.map(p => `<span class="leg"><i style="background:${p.hex}"></i>${p.id}</span>`).join('') +
+    `<span style="margin-left:auto;font-family:var(--mono);font-size:11px" id="chartMax">Đỉnh khung: 0 W</span>`;
+
+  document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.port)));
+  document.querySelectorAll('.ftab').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.tab)));
+
+  if (!ports.some(p => p.id === selectedPort)) selectedPort = ports[0].id;
+  selectPort(selectedPort);
 }
 
-/* ==================== SELECTED PORT TAB ==================== */
 function selectPort(pid) {
   selectedPort = pid;
   document.querySelectorAll('.pcol').forEach(el => el.classList.toggle('sel', el.dataset.port === pid));
@@ -878,69 +877,120 @@ function selectPort(pid) {
     el.setAttribute('aria-selected', String(on));
   });
   $('pdWho').value = store.get('aohi_name_' + pid, '');
+  $('pdBatCap').value = String(PORT_BAT_WH[pid] || 72);
   renderSelectedPortPanel();
 }
-
-document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.port)));
-document.querySelectorAll('.ftab').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.tab)));
 $('pdWho').addEventListener('input', e => store.set('aohi_name_' + selectedPort, e.target.value));
+$('pdBatCap').addEventListener('change', e => {
+  PORT_BAT_WH[selectedPort] = Number(e.target.value);
+  store.set('aohi_batwh_' + selectedPort, PORT_BAT_WH[selectedPort]);
+  renderSelectedPortPanel();
+});
 
-function renderSelectedPortPanel() {
-  const p = PORTS.find(x => x.id === selectedPort);
-  const ps = PSTATS[selectedPort];
-  const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, pRaw = S[p.pTag], stFlag = S[p.stTag];
-  const w = (pRaw ?? 0) / 10;
-  const live = w > 0.5, attached = !live && (stFlag === 1 || mV > 1000);
-  const fw = selectedPort === 'C1' ? DEV.pC1 : (selectedPort === 'C2' ? DEV.pC2 : DEV.pA);
-  const tagHex = '0x' + p.stTag.toString(16).toUpperCase().padStart(2, '0');
-  const isOn = stFlag === 1 ? true : (PORT_ENABLED[selectedPort] && !(stFlag === 0 && live));
-
-  $('portFwChip').textContent = fw ? `MCU FW ${fw}` : 'MCU FW: –';
-  $('pdDot').className = 'dot' + (live ? ' live' : attached ? ' busy' : !PORT_ENABLED[selectedPort] ? ' err' : '');
-  $('pdState').textContent = `${p.label} · ${!PORT_ENABLED[selectedPort] ? 'Đã tắt nguồn' : live ? `Đang sạc ${w.toFixed(1)} W` : attached ? 'Đã cắm · Chờ' : 'Trống'}`;
-  $('pdProto').textContent = !PORT_ENABLED[selectedPort] ? 'OFF' : (pRaw == null ? '–' : detectProtocol(p.id, mV, mA, w));
-  $('pdSwitch').checked = PORT_ENABLED[selectedPort];
-  $('pdSwitchLabel').textContent = `Port Settings · ${p.label}`;
-  $('pdSwitchSub').textContent = pendingPortSwitch === selectedPort
-    ? `Đang gửi lệnh CMD 5 (${tagHex})…`
-    : (stFlag === 1
-      ? `Đang bật nguồn (${tagHex}=1)`
-      : (PORT_ENABLED[selectedPort]
-        ? `Sẵn sàng cấp nguồn (${tagHex} · cổng trống đọc 0)`
-        : `Đã ngắt nguồn cổng (${tagHex}=0)`));
-  $('pdWh').textContent = ps.wh.toFixed(2) + ' Wh';
-  $('pdMah').textContent = Math.round(ps.mah) + ' mAh';
-  $('pdPeak').textContent = ps.peak.toFixed(1) + ' W';
-  $('pdDur').textContent = ps.sec >= 60 ? `${Math.floor(ps.sec / 60)} phút` : `${Math.floor(ps.sec)} giây`;
-  drawPortSpark(SPARK[selectedPort], p.hex);
+/* ==================== PORT HARDWARE POWER CONTROL (CMD 5) ==================== */
+function sendPortPower(port, wantOn, reason = '') {
+  if (demoTimer) {
+    PORT_ENABLED[port.id] = wantOn;
+    if (!wantOn) { S[port.vTag] = 0; S[port.iTag] = 0; S[port.pTag] = 0; S[port.stTag] = 0; }
+    else { S[port.stTag] = 1; }
+    renderTelemetry(false);
+    showToast(reason || `Xem thử: Đã ${wantOn ? 'bật' : 'tắt'} nguồn ${port.label}`);
+    return true;
+  }
+  if (!isOnline || !txChar) {
+    showToast('Hãy kết nối với củ sạc trước khi bật/tắt cổng.');
+    return false;
+  }
+  PORT_ENABLED[port.id] = wantOn;
+  pendingPortSwitch = port.id;
+  clearTimeout(pendingPortTimer);
+  pendingPortTimer = setTimeout(() => { if (pendingPortSwitch === port.id) { pendingPortSwitch = null; renderSelectedPortPanel(); } }, 3500);
+  renderSelectedPortPanel();
+  sendFrame(5, [port.stTag, 0x01, wantOn ? 1 : 0]);
+  showToast(reason || `Đang ${wantOn ? 'bật' : 'tắt'} ${port.label} (CMD 5 · 0x${port.stTag.toString(16).toUpperCase().padStart(2, '0')}=${wantOn ? 1 : 0})`);
+  return true;
 }
 
 $('pdSwitch').addEventListener('change', e => {
-  const wantOn = e.target.checked;
-  const p = PORTS.find(x => x.id === selectedPort);
-  if (demoTimer) {
-    PORT_ENABLED[p.id] = wantOn;
-    if (!wantOn) { S[p.vTag] = 0; S[p.iTag] = 0; S[p.pTag] = 0; S[p.stTag] = 0; }
-    else { S[p.stTag] = 1; }
-    renderTelemetry(false);
-    showToast(`Xem thử: Đã ${wantOn ? 'bật' : 'tắt'} nguồn ${p.label}`);
-    return;
-  }
-  if (!isOnline || !txChar) {
-    e.target.checked = PORT_ENABLED[p.id];
-    showToast('Hãy kết nối với củ sạc trước khi bật/tắt cổng.');
-    return;
-  }
-  PORT_ENABLED[p.id] = wantOn;
-  pendingPortSwitch = p.id;
-  clearTimeout(pendingPortTimer);
-  pendingPortTimer = setTimeout(() => { if (pendingPortSwitch === p.id) { pendingPortSwitch = null; renderSelectedPortPanel(); } }, 3500);
-  renderSelectedPortPanel();
-  sendFrame(5, [p.stTag, 0x01, wantOn ? 1 : 0]);
-  showToast(`Đang ${wantOn ? 'bật' : 'tắt'} nguồn ${p.label} (CMD 5 · 0x${p.stTag.toString(16).toUpperCase().padStart(2, '0')}=${wantOn ? 1 : 0})`);
+  const p = activeProfile.ports.find(x => x.id === selectedPort);
+  if (!sendPortPower(p, e.target.checked)) e.target.checked = PORT_ENABLED[p.id];
 });
 
-/* ==================== MAIN CANVAS CHART ==================== */
+$('btnAllOff').addEventListener('click', () => {
+  activeProfile.ports.forEach(p => sendPortPower(p, false, 'Đã gửi lệnh tắt khẩn cấp tất cả cổng!'));
+});
+$('btnAllOn').addEventListener('click', () => {
+  activeProfile.ports.forEach(p => sendPortPower(p, true, 'Đã gửi lệnh bật lại tất cả cổng!'));
+});
+
+$('pdAutoCut').addEventListener('change', e => {
+  PORT_AUTOCUT[selectedPort] = e.target.checked;
+  store.set('aohi_autocut_' + selectedPort, e.target.checked);
+  renderSelectedPortPanel();
+  showToast(e.target.checked ? `Đã bật tự ngắt nguồn khi đầy cho ${selectedPort}` : `Đã tắt tự ngắt cho ${selectedPort}`);
+});
+
+// Countdown timer pills
+document.querySelectorAll('#timerPills [data-tmin]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mins = Number(btn.dataset.tmin);
+    PORT_TIMERS[selectedPort] = mins > 0 ? { endMs: Date.now() + mins * 60000, mins } : { endMs: 0, mins: 0 };
+    renderSelectedPortPanel();
+    updateTimersUI();
+    showToast(mins > 0 ? `Đã hẹn giờ tắt ${selectedPort} sau ${mins >= 60 ? (mins / 60) + ' giờ' : mins + ' phút'}` : `Đã hủy hẹn giờ ${selectedPort}`);
+  });
+});
+
+function updateTimersUI() {
+  const now = Date.now();
+  activeProfile.ports.forEach(p => {
+    const tm = PORT_TIMERS[p.id];
+    const tag = $('ptm_' + p.id);
+    if (tm && tm.endMs > 0) {
+      const remSec = Math.ceil((tm.endMs - now) / 1000);
+      if (remSec <= 0) {
+        PORT_TIMERS[p.id] = { endMs: 0, mins: 0 };
+        if (tag) tag.textContent = '';
+        saveChargingSession(`Hết giờ ${p.label}`, p.id);
+        sendPortPower(p, false, `Hết giờ hẹn — đã tự ngắt nguồn ${p.label}!`);
+        playChime();
+      } else if (tag) {
+        tag.textContent = '⏱ ' + fmtDur(remSec);
+      }
+    } else if (tag) {
+      tag.textContent = '';
+    }
+  });
+  const selTm = PORT_TIMERS[selectedPort];
+  if (selTm && selTm.endMs > now) {
+    $('pdTimerStatus').textContent = 'Còn ' + fmtDur((selTm.endMs - now) / 1000);
+  } else {
+    $('pdTimerStatus').textContent = 'Không hẹn';
+  }
+  document.querySelectorAll('#timerPills [data-tmin]').forEach(b => {
+    const m = Number(b.dataset.tmin);
+    b.classList.toggle('on', (selTm?.endMs > now ? selTm.mins : 0) === m);
+  });
+}
+setInterval(updateTimersUI, 1000);
+
+/* ==================== CHARTS & SPARKLINES ==================== */
+function drawRuledMiniChart(svgId, arr, color, minScale) {
+  const svg = $(svgId); let grid = '';
+  for (let i = 0; i < 6; i++) grid += `<line x1="0" y1="${6 + i * 8.5}" x2="140" y2="${6 + i * 8.5}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+  if (arr.length < 2) { svg.innerHTML = grid; return; }
+  const hi = Math.max(minScale, ...arr), lo = svgId === 'tmpMiniChart' ? Math.max(0, Math.min(...arr) - 5) : 0, span = Math.max(5, hi - lo);
+  const pts = arr.map((v, i) => `${(i * 140 / (arr.length - 1)).toFixed(1)},${(50 - ((v - lo) / span) * 42).toFixed(1)}`).join(' ');
+  svg.innerHTML = grid + `<polygon points="0,54 ${pts} 140,54" fill="${color}" fill-opacity="0.18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+function drawPortSpark(arr, color) {
+  const svg = $('pdSpark');
+  if (arr.length < 2) { svg.innerHTML = `<line x1="0" y1="23" x2="240" y2="23" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4"/>`; return; }
+  const mx = Math.max(10, ...arr);
+  const pts = arr.map((v, i) => `${(i * 240 / (arr.length - 1)).toFixed(1)},${(42 - (v / mx) * 36).toFixed(1)}`).join(' ');
+  svg.innerHTML = `<polygon points="0,46 ${pts} 240,46" fill="${color}" fill-opacity="0.18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
 function getVisibleHistory() {
   if (!HISTORY.length) return [];
   if (chartWindowSec === 0) return HISTORY;
@@ -951,31 +1001,22 @@ function getVisibleHistory() {
 }
 
 function drawMainChart() {
-  const canvas = $('mainChart'), box = $('chartBox');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = box.clientWidth, h = box.clientHeight;
-  if (!w || !h) return;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
+  const canvas = $('mainChart'), box = $('chartBox'), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
 
   const data = getVisibleHistory();
-  const padL = 34, padR = 10, padT = 14, padB = 20;
-  const pw = w - padL - padR, ph = h - padT - padB;
-  let maxVal = 20;
-  for (let i = 0; i < data.length; i++) if (data[i].tot > maxVal) maxVal = data[i].tot;
+  const padL = 34, padR = 10, padT = 14, padB = 20, pw = w - padL - padR, ph = h - padT - padB;
+  let maxVal = 20; for (let i = 0; i < data.length; i++) if (data[i].tot > maxVal) maxVal = data[i].tot;
   const yTop = Math.ceil(maxVal / 10) * 10;
-  $('chartMax').textContent = `Đỉnh khung: ${data.length ? Math.max(...data.map(d => d.tot)).toFixed(1) : '0.0'} W`;
+  const cm = $('chartMax'); if (cm) cm.textContent = `Đỉnh khung: ${data.length ? Math.max(...data.map(d => d.tot)).toFixed(1) : '0.0'} W`;
 
   ctx.font = '500 10px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
   ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (let k = 0; k <= 3; k++) {
     const y = padT + (ph * k / 3);
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
     ctx.fillStyle = '#6c6c72'; ctx.fillText(Math.round(yTop * (1 - k / 3)) + 'W', padL - 5, y);
   }
   if (data.length < 2) {
@@ -986,50 +1027,43 @@ function drawMainChart() {
   }
 
   const tMin = data[0].t, tSpan = Math.max(1000, data[data.length - 1].t - tMin);
-  const xAt = t => padL + ((t - tMin) / tSpan) * pw;
-  const yAt = v => padT + ph - (Math.min(yTop, Math.max(0, v)) / yTop) * ph;
-
+  const xAt = t => padL + ((t - tMin) / tSpan) * pw, yAt = v => padT + ph - (Math.min(yTop, Math.max(0, v)) / yTop) * ph;
   ctx.fillStyle = '#6c6c72';
   ctx.textAlign = 'left'; ctx.fillText(new Date(tMin).toLocaleTimeString('vi-VN', { minute: '2-digit', second: '2-digit' }), padL, h - 7);
   ctx.textAlign = 'right'; ctx.fillText(new Date(data[data.length - 1].t).toLocaleTimeString('vi-VN', { minute: '2-digit', second: '2-digit' }), w - padR, h - 7);
 
-  const series = (key, color, width, alpha) => {
+  const drawS = (getter, color, width, alpha) => {
     ctx.beginPath();
     for (let i = 0; i < data.length; i++) {
-      const x = xAt(data[i].t), y = yAt(data[i][key]);
+      const x = xAt(data[i].t), y = yAt(getter(data[i]));
       if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke();
     if (alpha > 0) {
-      ctx.lineTo(xAt(data[data.length - 1].t), padT + ph);
-      ctx.lineTo(xAt(data[0].t), padT + ph);
-      ctx.closePath();
+      ctx.lineTo(xAt(data[data.length - 1].t), padT + ph); ctx.lineTo(xAt(data[0].t), padT + ph); ctx.closePath();
       const g = ctx.createLinearGradient(0, padT, 0, padT + ph);
       g.addColorStop(0, `rgba(255,255,255,${alpha})`); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fill();
     }
   };
-  series('c1', '#ffb800', 1.6, 0);
-  series('c2', '#22d3ee', 1.6, 0);
-  series('a',  '#34d399', 1.6, 0);
-  series('tot', '#ffffff', 2.1, 0.12);
+  activeProfile.ports.forEach(p => drawS(d => d.pw[p.id] || 0, p.hex, 1.6, 0));
+  drawS(d => d.tot, '#ffffff', 2.1, 0.12);
 
   if (hoverIdx >= 0 && hoverIdx < data.length) {
     const pt = data[hoverIdx], cx = xAt(pt.t);
     ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke(); ctx.setLineDash([]);
     ctx.fillStyle = '#ffb800'; ctx.beginPath(); ctx.arc(cx, yAt(pt.tot), 4, 0, Math.PI * 2); ctx.fill();
-    const tip = $('chartTip');
-    tip.style.display = 'block';
-    tip.textContent = `${new Date(pt.t).toLocaleTimeString('vi-VN')} · ${pt.tot.toFixed(1)}W (C1 ${pt.c1.toFixed(1)} · C2 ${pt.c2.toFixed(1)} · A ${pt.a.toFixed(1)}) · ${pt.temp ?? '–'}°C`;
+    const tip = $('chartTip'); tip.style.display = 'block';
+    const perPort = activeProfile.ports.map(p => `${p.id} ${(pt.pw[p.id] || 0).toFixed(1)}`).join(' · ');
+    tip.textContent = `${new Date(pt.t).toLocaleTimeString('vi-VN')} · ${pt.tot.toFixed(1)}W (${perPort}) · ${pt.temp ?? '–'}°C`;
   } else $('chartTip').style.display = 'none';
 }
 
 (() => {
   const box = $('chartBox');
   const scrub = clientX => {
-    const data = getVisibleHistory();
-    if (data.length < 2) { hoverIdx = -1; return; }
+    const data = getVisibleHistory(); if (data.length < 2) { hoverIdx = -1; return; }
     const rect = box.getBoundingClientRect();
     const frac = Math.max(0, Math.min(1, (clientX - rect.left - 34) / Math.max(1, rect.width - 44)));
     const target = data[0].t + frac * (data[data.length - 1].t - data[0].t);
@@ -1043,7 +1077,90 @@ function drawMainChart() {
   window.addEventListener('resize', drawMainChart);
 })();
 
-/* ==================== TELEMETRY RENDER ==================== */
+/* ==================== SESSION HISTORY ==================== */
+function saveChargingSession(reason = 'Lưu thủ công', portFilter = null) {
+  const targetWh = portFilter ? PSTATS[portFilter].wh : totalWh;
+  if (targetWh < 0.01 && peakW < 1) { showToast('Phiên hiện tại chưa có dữ liệu sạc để lưu.'); return; }
+  const portNames = portFilter
+    ? `${portFilter}${store.get('aohi_name_' + portFilter, '') ? ' · ' + store.get('aohi_name_' + portFilter, '') : ''}`
+    : activeProfile.ports.filter(p => PSTATS[p.id].wh > 0.01).map(p => store.get('aohi_name_' + p.id, '') || p.id).join(' + ') || activeProfile.code;
+
+  const entry = {
+    id: Date.now(),
+    at: new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+    title: portNames,
+    reason,
+    wh: Number((portFilter ? PSTATS[portFilter].wh : totalWh).toFixed(2)),
+    peak: Number((portFilter ? PSTATS[portFilter].peak : peakW).toFixed(1)),
+    sec: Math.round(portFilter ? PSTATS[portFilter].sec : activeSec),
+    cost: fmtVnd(portFilter ? PSTATS[portFilter].wh : totalWh)
+  };
+  SESSIONS.unshift(entry);
+  if (SESSIONS.length > 30) SESSIONS.pop();
+  store.set('aohi_saved_sessions_v1', SESSIONS);
+  renderSessions();
+  showToast(`Đã lưu phiên sạc (${entry.wh} Wh · đỉnh ${entry.peak}W)`);
+}
+
+function renderSessions() {
+  $('sessCount').textContent = `${SESSIONS.length} phiên`;
+  $('sessList').innerHTML = SESSIONS.length
+    ? SESSIONS.map(s => `
+        <div class="sess-item">
+          <div style="min-width:0">
+            <strong>${s.title}</strong>
+            <small>${s.at} · ${fmtDur(s.sec)} · ${s.reason}</small>
+          </div>
+          <div class="sess-right">
+            <b>${s.wh.toFixed(2)} Wh</b>
+            <small>Đỉnh ${s.peak}W · ${s.cost}</small>
+          </div>
+        </div>
+      `).join('')
+    : '<div style="font-size:12px;color:var(--dim);padding:6px 0">Chưa có phiên nào được lưu.</div>';
+}
+
+$('btnSaveSess').addEventListener('click', () => saveChargingSession('Lưu thủ công'));
+$('btnSaveQuick').addEventListener('click', () => saveChargingSession('Lưu thủ công'));
+$('btnClearSess').addEventListener('click', () => { SESSIONS = []; store.set('aohi_saved_sessions_v1', SESSIONS); renderSessions(); showToast('Đã xóa lịch sử phiên.'); });
+
+/* ==================== RENDER PANELS ==================== */
+function renderSelectedPortPanel() {
+  const p = activeProfile.ports.find(x => x.id === selectedPort) || activeProfile.ports[0];
+  const ps = PSTATS[p.id];
+  const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, pRaw = S[p.pTag], stFlag = S[p.stTag];
+  const w = (pRaw ?? 0) / 10, live = w > 0.5, attached = !live && (stFlag === 1 || mV > 1000);
+  const tagHex = '0x' + p.stTag.toString(16).toUpperCase().padStart(2, '0');
+  const fw = DEV.portFws[p.fwTag] || '';
+  const cutMin = Number($('cutDelayMin').value) || 5;
+
+  $('portFwChip').textContent = fw ? `MCU ${fw}` : 'FW –';
+  $('pdDot').className = 'dot' + (!PORT_ENABLED[p.id] ? ' err' : live ? ' live' : attached ? ' busy' : '');
+  $('pdState').textContent = `${p.label} · ${!PORT_ENABLED[p.id] ? 'Đã tắt nguồn' : live ? `Đang sạc ${w.toFixed(1)} W` : attached ? 'Đã cắm · Chờ' : 'Trống'}`;
+  $('pdProto').textContent = !PORT_ENABLED[p.id] ? 'OFF' : (pRaw == null ? '–' : detectProtocol(p, mV, mA, w));
+  $('pdSwitch').checked = PORT_ENABLED[p.id];
+  $('pdSwitchLabel').textContent = `Port Settings · ${p.label}`;
+  $('pdSwitchSub').textContent = pendingPortSwitch === p.id
+    ? `Đang gửi lệnh CMD 5 (${tagHex})…`
+    : (stFlag === 1 ? `Đang bật nguồn (${tagHex}=1)` : (PORT_ENABLED[p.id] ? `Sẵn sàng (${tagHex} · trống đọc 0)` : `Đã ngắt nguồn (${tagHex}=0)`));
+
+  $('pdAutoCut').checked = PORT_AUTOCUT[p.id];
+  $('pdAutoCutSub').textContent = `Tự gửi CMD 5 ngắt cổng khi < 2W liên tục ${cutMin} phút`;
+
+  $('pdWh').textContent = ps.wh.toFixed(2) + ' Wh';
+  $('pdMah').textContent = Math.round(ps.mah) + ' mAh';
+  $('pdPeak').textContent = ps.peak.toFixed(1) + ' W';
+  $('pdDur').textContent = ps.sec >= 60 ? `${Math.floor(ps.sec / 60)} phút` : `${Math.floor(ps.sec)} giây`;
+
+  // Battery % added (85% real-world charging efficiency)
+  const capWh = Math.max(5, PORT_BAT_WH[p.id] || 72);
+  const pctAdded = Math.min(100, Math.round((ps.wh * 0.85 / capWh) * 100));
+  $('pdBatAdded').textContent = `+${pctAdded}% pin (~85% hiệu suất)`;
+
+  drawPortSpark(SPARK[p.id], p.hex);
+  updateTimersUI();
+}
+
 function renderDeviceInfo() {
   const ok = !!(DEV.model || DEV.fw || DEV.platform);
   $('infoChip').textContent = ok ? 'Đã đọc' : 'Chờ nối';
@@ -1052,7 +1169,8 @@ function renderDeviceInfo() {
   $('infProto').textContent = DEV.platform ? `${DEV.platform} · HW ${DEV.hw || '?'} · v${DEV.proto || '?'}` : '–';
   $('infMac').textContent = DEV.mac || '–';
   $('infSerial').textContent = DEV.serial || '–';
-  $('infPorts').textContent = (DEV.pC1 || DEV.pC2 || DEV.pA) ? `${DEV.pC1 || '–'} · ${DEV.pC2 || '–'} · ${DEV.pA || '–'}` : '–';
+  const fws = activeProfile.ports.map(p => DEV.portFws[p.fwTag] || '–').join(' · ');
+  $('infPorts').textContent = Object.keys(DEV.portFws).length ? fws : '–';
   if (DEV.model) $('statusSub').textContent = `${DEV.model} · FW ${DEV.fw || '–'} · MAC ${DEV.mac || '–'}`;
   renderSelectedPortPanel();
 }
@@ -1064,11 +1182,10 @@ function addLog(dir, cmd, payload, note = '') {
   if (LOGS.length > 30) LOGS.pop();
   if ($('diagDetails').open) renderLogs();
 }
-
 function renderLogs() {
   $('pktStats').textContent = `RX ${rxFrames} · TX ${txFrames}${errFrames ? ' · Lỗi ' + errFrames : ''}`;
   const keys = Object.keys(S).map(Number).sort((a, b) => a - b);
-  $('regGrid').innerHTML = keys.length ? keys.map(k => `<span class="reg-tag">t${k}: <b>${S[k]}</b></span>`).join('') : '<span class="reg-tag">Chưa có thanh ghi</span>';
+  $('regGrid').innerHTML = keys.length ? keys.map(k => `<span class="reg-tag">0x${k.toString(16).toUpperCase().padStart(2, '0')}: <b>${S[k]}</b></span>`).join('') : '<span class="reg-tag">Chưa có thanh ghi</span>';
   $('frameLog').innerHTML = LOGS.length
     ? LOGS.map(l => `<div class="log-row">${l.ts} <b class="${l.dir === 'TX' ? 'tx' : 'rx'}">${l.dir}</b> c${l.cmd}(${l.len}B) ${l.note || l.hex}</div>`).join('')
     : 'Chưa có khung nào.';
@@ -1076,38 +1193,43 @@ function renderLogs() {
 $('diagDetails').addEventListener('toggle', () => { if ($('diagDetails').open) renderLogs(); });
 
 function renderTelemetry(record = true) {
-  const now = Date.now();
-  const dt = (record && lastTickMs) ? Math.min(5000, Math.max(0, now - lastTickMs)) : 0;
+  const now = Date.now(), dt = (record && lastTickMs) ? Math.min(5000, Math.max(0, now - lastTickMs)) : 0;
   if (record) lastTickMs = now;
 
+  const ports = activeProfile.ports;
   let totW = 0, totA = 0, active = 0;
   const pw = {};
-  const hasAny = S[3] != null || S[8] != null || S[13] != null;
+  const hasAny = ports.some(p => S[p.vTag] != null);
+  const cutDelayMs = (Number($('cutDelayMin').value) || 5) * 60000;
 
-  PORTS.forEach(p => {
+  ports.forEach(p => {
     const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, pRaw = S[p.pTag], stFlag = S[p.stTag];
     const w = (pRaw ?? 0) / 10, v = mV / 1000, a = mA / 1000;
     totW += w; totA += a; pw[p.id] = w;
+    if (stFlag === 1) PORT_ENABLED[p.id] = true;
     const live = w > 0.5, attached = !live && (stFlag === 1 || mV > 1000);
     if (live) active++;
 
     const ps = PSTATS[p.id];
     if (record && dt > 0 && live) {
-      ps.wh += (w * dt) / 3600000;
-      ps.mah += (mA * dt) / 3600000;
-      ps.sec += dt / 1000;
+      ps.wh += (w * dt) / 3600000; ps.mah += (mA * dt) / 3600000; ps.sec += dt / 1000;
     }
     if (w > ps.peak) ps.peak = w;
 
+    // Near-full alert & Auto Cut-off hardware power switching!
     if (record) {
       if (w > 5) { ps.wasCharging = true; ps.lowSince = 0; }
-      else if (ps.wasCharging && w < 2) {
+      else if (ps.wasCharging && w < 2 && PORT_ENABLED[p.id]) {
         ps.lowSince = ps.lowSince || now;
-        if (now - ps.lowSince > 300000) {
+        if (now - ps.lowSince >= cutDelayMs) {
           ps.wasCharging = false; ps.lowSince = 0;
-          if ($('optBell').checked) {
-            const nm = store.get('aohi_name_' + p.id, '') || ('Thiết bị ở ' + p.label);
-            showToast(`${nm} có vẻ đã gần đầy (${w.toFixed(1)} W)`);
+          const nm = store.get('aohi_name_' + p.id, '') || p.label;
+          if (PORT_AUTOCUT[p.id]) {
+            saveChargingSession(`Tự ngắt đầy pin (${p.id})`, p.id);
+            sendPortPower(p, false, `Auto Cut-off: Đã tự ngắt nguồn ${nm} sau khi sạc đầy!`);
+            playChime();
+          } else if ($('optBell').checked) {
+            showToast(`${nm} có vẻ đã sạc gần đầy (${w.toFixed(1)} W)`);
             playChime();
           }
         }
@@ -1117,14 +1239,15 @@ function renderTelemetry(record = true) {
       if (SPARK[p.id].length > 60) SPARK[p.id].shift();
     }
 
-    if (stFlag === 1) PORT_ENABLED[p.id] = true;
     const col = $('col_' + p.id);
-    col.className = 'pcol' + (selectedPort === p.id ? ' sel' : '') + (live ? ' live' : attached ? ' attached' : '');
-    $('pw_' + p.id).textContent = pRaw == null ? '--W' : (!PORT_ENABLED[p.id] && !live ? 'OFF' : `${w.toFixed(1)}W`);
-    $('pvi_' + p.id).textContent = pRaw == null ? '-V / -A' : `${v.toFixed(1)}V / ${a.toFixed(2)}A`;
-    $('ppr_' + p.id).textContent = !PORT_ENABLED[p.id] && !live ? 'Đã tắt' : (pRaw == null ? 'Trống' : detectProtocol(p.id, mV, mA, w));
-    $('slot_' + p.id).classList.toggle('on', live);
-    $('mini_' + p.id).classList.toggle('on', live);
+    if (col) {
+      col.className = 'pcol' + (selectedPort === p.id ? ' sel' : '') + (live ? ' live' : attached ? ' attached' : !PORT_ENABLED[p.id] ? ' off' : '');
+      $('pw_' + p.id).textContent = pRaw == null ? '--W' : (!PORT_ENABLED[p.id] && !live ? 'OFF' : `${w.toFixed(1)}W`);
+      $('pvi_' + p.id).textContent = pRaw == null ? '-V / -A' : `${v.toFixed(1)}V / ${a.toFixed(2)}A`;
+      $('ppr_' + p.id).textContent = !PORT_ENABLED[p.id] && !live ? 'Đã tắt' : (pRaw == null ? 'Trống' : detectProtocol(p, mV, mA, w));
+    }
+    const sl = $('slot_' + p.id); if (sl) sl.classList.toggle('on', live);
+    const mn = $('mini_' + p.id); if (mn) mn.classList.toggle('on', live);
   });
 
   if (record && dt > 0) {
@@ -1133,24 +1256,21 @@ function renderTelemetry(record = true) {
   }
   if (totW > peakW) peakW = totW;
 
-  // Hero OLED screen live arc & watts
-  const pct = Math.min(1, totW / MAX_WATTS);
+  const pct = Math.min(1, totW / activeProfile.maxWatts);
   $('oledArc').style.strokeDashoffset = (94.25 * (1 - pct)).toFixed(2);
   $('oledW').textContent = hasAny ? Math.round(totW) : '0';
   $('oledRing').classList.toggle('live', totW > 0.5);
-  $('heroSession').textContent = `${totalWh.toFixed(2)} Wh · ${fmtDur(activeSec)}`;
-  $('heroPct').textContent = `${Math.round(pct * 100)}% / ${MAX_WATTS}W`;
+  $('heroSession').textContent = `${totalWh.toFixed(2)} Wh · ${fmtVnd(totalWh)} · ${fmtDur(activeSec)}`;
+  $('heroPct').textContent = `${Math.round(pct * 100)}% / ${activeProfile.maxWatts}W`;
 
-  // Dual metric cards
   $('totW').textContent = hasAny ? totW.toFixed(1) : '--';
-  $('totSub').textContent = `${totA.toFixed(2)} A · ${active} cổng đang tải`;
+  $('totSub').textContent = `${totA.toFixed(2)} A · ${active} cổng · ${fmtVnd(totalWh)}`;
   $('peakPill').textContent = `Đỉnh ${peakW.toFixed(0)}W`;
 
   const temp = S[2], hotLim = Number($('hotThreshold').value);
-  $('tempSub').textContent = `Ngưỡng cảnh báo ${hotLim}°C`;
+  $('tempSub').textContent = `Bảo vệ nhiệt: ${hotLim}°C`;
   if (temp == null) {
-    $('tempW').textContent = '--';
-    $('tempPill').textContent = '–'; $('tempPill').className = 't-pill';
+    $('tempW').textContent = '--'; $('tempPill').textContent = '–'; $('tempPill').className = 't-pill';
     $('heatBanner').classList.remove('show');
   } else {
     $('tempW').textContent = String(temp);
@@ -1159,6 +1279,14 @@ function renderTelemetry(record = true) {
       $('heatMsg').textContent = `Cảnh báo: Củ sạc đạt ${temp} °C (ngưỡng ${hotLim} °C)!`;
       $('heatVal').textContent = `${temp} °C`;
       $('heatBanner').classList.add('show');
+      // Active Thermal Protection: auto step-down Turbo -> Smart
+      if ($('optThermalGuard').checked && S[1] === 1 && now - lastThermalStepdownMs > 60000) {
+        lastThermalStepdownMs = now;
+        if (demoTimer) { S[1] = 2; }
+        else if (isOnline && txChar) { sendFrame(5, [0x01, 0x01, 0x02]); }
+        showToast(`Bảo vệ nhiệt (${temp}°C): Đã tự hạ từ Turbo → Smart Mode!`);
+        playChime();
+      }
     } else if (temp >= hotLim - 10) {
       $('tempPill').textContent = 'Ấm'; $('tempPill').className = 't-pill warm';
       $('heatBanner').classList.remove('show');
@@ -1173,20 +1301,15 @@ function renderTelemetry(record = true) {
     if (temp != null) { TMP_SPARK.push(temp); if (TMP_SPARK.length > 40) TMP_SPARK.shift(); }
     const last = HISTORY[HISTORY.length - 1];
     if (!last || now - last.t >= 450) {
-      HISTORY.push({
-        t: now, tot: totW, c1: pw.C1, c2: pw.C2, a: pw.A,
-        v1: (S[3] || 0) / 1000, i1: (S[4] || 0) / 1000,
-        v2: (S[8] || 0) / 1000, i2: (S[9] || 0) / 1000,
-        va: (S[13] || 0) / 1000, ia: (S[14] || 0) / 1000,
-        temp: temp ?? null, mode: S[1] ?? null
-      });
+      const vi = {};
+      ports.forEach(p => { vi[p.id] = [(S[p.vTag] || 0) / 1000, (S[p.iTag] || 0) / 1000]; });
+      HISTORY.push({ t: now, tot: totW, pw: { ...pw }, vi, temp: temp ?? null, mode: S[1] ?? null });
       if (HISTORY.length > 7200) HISTORY.shift();
     }
   }
   drawRuledMiniChart('powMiniChart', TOT_SPARK, '#ffb800', 30);
   drawRuledMiniChart('tmpMiniChart', TMP_SPARK, '#22d3ee', 45);
 
-  // Mode tiles
   const curMode = S[1];
   if (pendingMode && curMode === pendingMode) { pendingMode = null; clearTimeout(pendingModeTimer); }
   document.querySelectorAll('[data-m]').forEach(b => {
@@ -1199,18 +1322,19 @@ function renderTelemetry(record = true) {
   if ($('diagDetails').open) renderLogs();
 }
 
-/* ==================== FRAME PARSER ==================== */
+/* ==================== FRAME PARSER (AUTO-DETECT C024 vs C025) ==================== */
 const parser = new FrameParser((cmd, payload) => {
   rxFrames++;
   const now = Date.now();
-  rxTimes.push(now);
-  while (rxTimes.length && now - rxTimes[0] > 5000) rxTimes.shift();
+  rxTimes.push(now); while (rxTimes.length && now - rxTimes[0] > 5000) rxTimes.shift();
   $('rateText').textContent = `· ${(rxTimes.length / 5).toFixed(1)}Hz`;
 
   if (cmd === 1) {
     const t = parseTlvRaw(payload);
     DEV.chip = toAscii(t[1]); DEV.model = toAscii(t[2]); DEV.fw = toAscii(t[3]);
     DEV.serial = toAscii(t[4]); DEV.mac = toMac(t[5]);
+    if (DEV.model.includes('C025') && activeProfile.code !== 'C025') applyProfile('C025');
+    else if (DEV.model.includes('C024') && activeProfile.code !== 'C024') applyProfile('C024');
     renderDeviceInfo(); addLog('RX', cmd, payload, `${DEV.model} ${DEV.fw}`);
   } else if (cmd === 2) {
     const t = parseTlvRaw(payload);
@@ -1218,11 +1342,14 @@ const parser = new FrameParser((cmd, payload) => {
     renderDeviceInfo(); addLog('RX', cmd, payload, `${DEV.platform} v${DEV.proto}`);
   } else if (cmd === 3) {
     const t = parseTlvRaw(payload);
-    DEV.pC1 = toAscii(t[1]); DEV.pC2 = toAscii(t[2]); DEV.pA = toAscii(t[3]);
-    renderDeviceInfo(); addLog('RX', cmd, payload, `MCU ${DEV.pC1}/${DEV.pC2}/${DEV.pA}`);
+    DEV.portFws = {};
+    for (const [k, v] of Object.entries(t)) DEV.portFws[Number(k)] = toAscii(v);
+    if (t[4] && activeProfile.code !== 'C025') applyProfile('C025');
+    renderDeviceInfo(); addLog('RX', cmd, payload, `MCU ${Object.values(DEV.portFws).join('/')}`);
   } else if (cmd === 4) {
     pollInFlight = false;
     const d = parseTlvUint(payload);
+    if ((d[0x15] != null || d[0x19] != null) && activeProfile.code !== 'C025') applyProfile('C025');
     const ks = Object.keys(d);
     if (ks.length) Object.assign(S, d);
     renderTelemetry(true);
@@ -1262,14 +1389,12 @@ function sendFrame(cmd, data = []) {
   }).catch(e => { if (cmd === 4) pollInFlight = false; setStatus('err', 'Lỗi BLE: ' + e.message, 'Lỗi gửi'); });
   return txQueue;
 }
-
 function requestTelemetry(force = false) {
   if (!isOnline || !txChar) return;
   const now = Date.now(), gap = isEco() ? 2400 : 420;
   if (!force && ((pollInFlight && now - lastCmd4TxMs < 1500) || now - lastCmd4TxMs < gap)) return;
   pollInFlight = true; lastCmd4TxMs = now; sendFrame(4);
 }
-
 function startWatchdog() {
   clearInterval(watchdogTimer);
   watchdogTimer = setInterval(() => {
@@ -1296,7 +1421,7 @@ async function establishLink(g) {
   await rx.startNotifications();
   if (g !== connGen) { rx.removeEventListener('characteristicvaluechanged', onRx); throw new Error('Đã hủy'); }
   rxChar = rx; txChar = tx; isOnline = true; txQueue = Promise.resolve(); seq = 0; pollInFlight = false; lastTickMs = 0; lastCmd6RxMs = 0;
-  setStatus('live', 'Đã kết nối: ' + (bleDevice.name || '170W Smart Charger'), 'Đang đồng bộ');
+  setStatus('live', 'Đã kết nối: ' + (bleDevice.name || 'AOHI Charger'), 'Đang đồng bộ');
   syncWakeLock();
   await sendFrame(1); await sendFrame(4); await sendFrame(2); await sendFrame(3);
   startWatchdog();
@@ -1355,7 +1480,6 @@ $('btnConnect').addEventListener('click', async () => {
   }
 });
 
-/* ==================== MODE SWITCH ==================== */
 document.querySelectorAll('[data-m]').forEach(btn => {
   btn.addEventListener('click', () => {
     const m = Number(btn.dataset.m);
@@ -1368,48 +1492,71 @@ document.querySelectorAll('[data-m]').forEach(btn => {
   });
 });
 
-/* ==================== DEMO MODE ==================== */
-function stopDemo() {
-  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $('btnDemo').classList.remove('on'); }
-}
+/* ==================== DEMO MODE (BOTH C024 170W & C025 240W) ==================== */
+function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $('btnDemo').classList.remove('on'); } }
 
 function startDemo() {
   if (demoTimer) { stopDemo(); $('rateText').textContent = ''; setStatus('', 'Đã dừng chế độ xem thử.', 'Chưa kết nối'); return; }
   if (wantConnect) disconnectBLE('Chuyển sang chế độ xem thử.');
   stopReplay();
+  const modelCode = $('demoModel').value;
+  applyProfile(modelCode);
   const enc = list => { const o = []; for (const [t, b] of list) o.push(t, b.length, ...b); return o; };
   const sb = s => Array.from(new TextEncoder().encode(s));
   const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 
+  Object.keys(S).forEach(k => delete S[k]);
   parser.reset();
-  parser.push(buildFrame(0, 1, enc([[1, sb('INJOINIC')], [2, sb('AOC-C024')], [3, sb('1.0.12')], [4, sb('C7090502F833')], [5, [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33]]])));
+  const is240 = modelCode === 'C025';
+  parser.push(buildFrame(0, 1, enc([
+    [1, sb('INJOINIC')], [2, sb(is240 ? 'AOC-C025' : 'AOC-C024')], [3, sb(is240 ? '0.1.2' : '1.0.12')],
+    [4, sb(is240 ? 'C70933732292' : 'C7090502F833')], [5, is240 ? [0xC7, 0x09, 0x33, 0x73, 0x22, 0x92] : [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33]]
+  ])));
   parser.push(buildFrame(0, 2, enc([[1, sb('MISSION')], [2, sb('00')], [3, sb('0.2.1')]])));
-  parser.push(buildFrame(0, 3, enc([[1, sb('0.7.7')], [2, sb('0.7.9')], [3, sb('0.5.3')]])));
+  parser.push(buildFrame(0, 3, enc(is240
+    ? [[1, sb('0.4.0')], [2, sb('0.2.7')], [3, sb('0.1.3')], [4, sb('0.2.2')]]
+    : [[1, sb('0.7.7')], [2, sb('0.7.9')], [3, sb('0.5.3')]])));
 
   demoStep = 0; S[1] = S[1] || 2; lastTickMs = 0;
   $('btnDemo').classList.add('on');
-  setStatus('demo', 'Chế độ xem thử dữ liệu thực tế AOC-C024.', 'Mô phỏng');
+  setStatus('demo', `Xem thử dữ liệu thực tế ${is240 ? 'AOC-C025 (240W · 4 cổng)' : 'AOC-C024 (170W · 3 cổng)'}.`, 'Mô phỏng');
 
   const tick = () => {
     const m = S[1] || 2, x = demoStep++;
-    const c1On = PORT_ENABLED.C1, c2On = PORT_ENABLED.C2, aOn = PORT_ENABLED.A;
-    const c1V = c1On ? (m === 3 ? 15150 : (m === 1 ? 20020 : 11190)) : 0;
-    const c1I = c1On ? (m === 3 ? 3005 + Math.round(Math.sin(x / 3) * 28) : (m === 1 ? 4780 + Math.round(Math.sin(x / 2.5) * 140) : 4990 + Math.round(Math.sin(x / 3) * 45))) : 0;
-    const c1P = Math.round((c1V * c1I) / 1e5);
-    const c2V = c2On ? (m === 3 ? 9020 : 15040) : 0, c2I = c2On ? 1830 + Math.round(Math.cos(x / 2.5) * 75) : 0, c2P = Math.round((c2V * c2I) / 1e5);
-    const aV = aOn ? 5007 + Math.round(Math.sin(x / 4) * 15) : 0, aI = aOn && m === 1 ? 1500 : 0, aP = Math.round((aV * aI) / 1e5);
-    const tmp = Math.min(54, 28 + Math.floor((c1P + c2P) / 65) + Math.round(Math.sin(x / 10)));
-    parser.push(buildFrame(0, 4, enc([
-      [1, [m]], [2, [tmp]],
-      [3, u32(c1V)], [4, u32(c1I)], [5, u32(c1P)], [7, [c1On ? 1 : 0]],
-      [8, u32(c2V)], [9, u32(c2I)], [10, u32(c2P)], [12, [c2On ? 1 : 0]],
-      [13, u32(aV)], [14, u32(aI)], [15, u32(aP)], [17, [aOn ? 1 : 0]]
-    ])));
+    const prof = activeProfile;
+    const tlvs = [[1, [m]]];
+    let pSum = 0;
+    prof.ports.forEach(p => {
+      const on = PORT_ENABLED[p.id];
+      let mv = 0, ma = 0;
+      if (on) {
+        if (p.id === 'C1') {
+          mv = m === 3 ? 15150 : (m === 1 ? (is240 ? 28000 : 20020) : 11190);
+          ma = m === 3 ? 3005 + Math.round(Math.sin(x / 3) * 28) : (m === 1 ? 4780 + Math.round(Math.sin(x / 2.5) * 140) : 4990 + Math.round(Math.sin(x / 3) * 45));
+        } else if (p.id === 'C2') {
+          mv = m === 3 ? 9020 : 15040; ma = 1830 + Math.round(Math.cos(x / 2.5) * 75);
+        } else if (p.id === 'C3') {
+          mv = 9010; ma = 2150 + Math.round(Math.sin(x / 2) * 80);
+        } else {
+          mv = 5007 + Math.round(Math.sin(x / 4) * 15); ma = m === 1 ? 1500 : 0;
+        }
+      }
+      const p10 = Math.round((mv * ma) / 1e5);
+      pSum += p10;
+      tlvs.push([p.vTag, u32(mv)], [p.iTag, u32(ma)], [p.pTag, u32(p10)], [p.stTag, [on ? 1 : 0]]);
+    });
+    const tmp = Math.min(62, 28 + Math.floor(pSum / 65) + Math.round(Math.sin(x / 10)));
+    tlvs.splice(1, 0, [2, [tmp]]);
+    parser.push(buildFrame(0, 4, enc(tlvs)));
   };
   tick();
   demoTimer = setInterval(tick, 600);
 }
 $('btnDemo').addEventListener('click', startDemo);
+$('demoModel').addEventListener('change', () => {
+  if (demoTimer) { stopDemo(); startDemo(); }
+  else applyProfile($('demoModel').value);
+});
 
 /* ==================== .PKLG REPLAY ==================== */
 function parsePklg(ab) {
@@ -1449,33 +1596,24 @@ function parsePklg(ab) {
   }
   return out;
 }
-
 function stopReplay() { clearTimeout(replayTimer); replayTimer = null; replayFrames = []; replayIdx = 0; replayPaused = false; $('btnReplayToggle').disabled = true; }
 function stepReplay() {
   if (replayPaused || replayIdx >= replayFrames.length) {
-    if (replayIdx >= replayFrames.length && replayFrames.length) {
-      $('replayInfo').textContent = `Hoàn tất ${replayFrames.length} gói ATT.`;
-      $('btnReplayToggle').textContent = 'Phát lại';
-    }
+    if (replayIdx >= replayFrames.length && replayFrames.length) { $('replayInfo').textContent = `Hoàn tất ${replayFrames.length} gói ATT.`; $('btnReplayToggle').textContent = 'Phát lại'; }
     return;
   }
   const cur = replayFrames[replayIdx++];
   if (cur.dir === 'RX') parser.push(cur.raw);
   $('replayInfo').textContent = `Gói ${replayIdx}/${replayFrames.length} · ${(cur.dtMs / 1000).toFixed(1)}s (${replaySpeed}×)`;
-  if (replayIdx < replayFrames.length) {
-    replayTimer = setTimeout(stepReplay, Math.max(8, Math.min(1200, (replayFrames[replayIdx].dtMs - cur.dtMs) / replaySpeed)));
-  } else stepReplay();
+  if (replayIdx < replayFrames.length) replayTimer = setTimeout(stepReplay, Math.max(8, Math.min(1200, (replayFrames[replayIdx].dtMs - cur.dtMs) / replaySpeed)));
+  else stepReplay();
 }
-
 $('pklgInput').addEventListener('change', async e => {
   const f = e.target.files?.[0]; if (!f) return;
   if (wantConnect) disconnectBLE('Ngắt BLE để phát lại .pklg.');
   stopDemo(); stopReplay();
-  const ab = await f.arrayBuffer();
-  const sig = new Uint8Array(ab, 0, Math.min(4, ab.byteLength));
-  if (sig[0] === 0x50 && sig[1] === 0x4b && sig[2] === 0x03 && sig[3] === 0x04) {
-    showToast('Đây là tệp .zip — hãy giải nén để chọn tệp .pklg bên trong.'); e.target.value = ''; return;
-  }
+  const ab = await f.arrayBuffer(), sig = new Uint8Array(ab, 0, Math.min(4, ab.byteLength));
+  if (sig[0] === 0x50 && sig[1] === 0x4b && sig[2] === 0x03 && sig[3] === 0x04) { showToast('Đây là tệp .zip — hãy giải nén để chọn tệp .pklg bên trong.'); e.target.value = ''; return; }
   const pkts = parsePklg(ab);
   if (!pkts.some(p => p.dir === 'RX')) { showToast('Không tìm thấy gói ATT Notify trong tệp .pklg.'); return; }
   Object.keys(S).forEach(k => delete S[k]); parser.reset(); lastTickMs = 0;
@@ -1495,53 +1633,46 @@ document.querySelectorAll('[data-spd]').forEach(b => b.addEventListener('click',
   document.querySelectorAll('[data-spd]').forEach(x => x.classList.toggle('on', x === b));
 }));
 
-/* ==================== TOOLS, SETTINGS & PERSISTENCE ==================== */
+/* ==================== EXPORT, RESET, SETTINGS ==================== */
 function buildCsv() {
-  const h = 'Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)\n';
-  return h + HISTORY.map(r => [
-    new Date(r.t).toLocaleTimeString('vi-VN'), MODE_NAME[r.mode] || '', r.temp ?? '',
-    r.tot.toFixed(1), r.v1.toFixed(2), r.i1.toFixed(2), r.c1.toFixed(1),
-    r.v2.toFixed(2), r.i2.toFixed(2), r.c2.toFixed(1),
-    r.va.toFixed(2), r.ia.toFixed(2), r.a.toFixed(1)
+  const ports = activeProfile.ports;
+  const head = ['Thời gian', 'Chế độ', 'Nhiệt độ (°C)', 'Tổng (W)', ...ports.flatMap(p => [`${p.id} (V)`, `${p.id} (A)`, `${p.id} (W)`])].join(',') + '\n';
+  return head + HISTORY.map(r => [
+    new Date(r.t).toLocaleTimeString('vi-VN'), MODE_NAME[r.mode] || '', r.temp ?? '', r.tot.toFixed(1),
+    ...ports.flatMap(p => [(r.vi[p.id]?.[0] || 0).toFixed(2), (r.vi[p.id]?.[1] || 0).toFixed(2), (r.pw[p.id] || 0).toFixed(1)])
   ].join(',')).join('\n');
 }
-
 $('btnCsvDl').addEventListener('click', () => {
   if (!HISTORY.length) return showToast('Chưa có dữ liệu lịch sử.');
   const blob = new Blob(['\uFEFF' + buildCsv()], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = `aohi-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+  a.href = url; a.download = `aohi-${activeProfile.code}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast(`Đã tải ${HISTORY.length} dòng CSV.`);
 });
-
 $('btnCsvCopy').addEventListener('click', async () => {
   if (!HISTORY.length) return showToast('Chưa có dữ liệu lịch sử.');
   try { await navigator.clipboard.writeText(buildCsv()); showToast(`Đã chép ${HISTORY.length} dòng CSV.`); }
   catch { showToast('Trình duyệt chặn chép nhanh — hãy bấm "Tải CSV".'); }
 });
-
 $('btnReset').addEventListener('click', () => {
   peakW = 0; totalWh = 0; activeSec = 0; lastTickMs = 0;
   HISTORY.length = 0; TOT_SPARK.length = 0; TMP_SPARK.length = 0;
-  PORTS.forEach(p => { SPARK[p.id].length = 0; Object.assign(PSTATS[p.id], { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 }); });
+  ALL_IDS.forEach(id => { SPARK[id].length = 0; Object.assign(PSTATS[id], { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 }); });
   saveSession(true); renderTelemetry(false); showToast('Đã đặt lại số đo phiên.');
 });
-
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
 $('btnSettingsScroll').addEventListener('click', () => { $('diagDetails').open = true; $('settingsAnchor').scrollIntoView({ behavior: 'smooth' }); });
 
-function syncBellUI(v) {
-  $('optBell').checked = v;
-  $('btnBellQuick').classList.toggle('on', v);
-  store.set('aohi_bell', v);
-}
-$('btnBellQuick').addEventListener('click', () => { syncBellUI(!$('optBell').checked); showToast($('optBell').checked ? 'Đã bật báo gần đầy' : 'Đã tắt báo gần đầy'); });
+function syncBellUI(v) { $('optBell').checked = v; $('btnBellQuick').classList.toggle('on', v); store.set('aohi_bell', v); }
+$('btnBellQuick').addEventListener('click', () => { syncBellUI(!$('optBell').checked); showToast($('optBell').checked ? 'Đã bật âm báo' : 'Đã tắt âm báo'); });
 $('optBell').addEventListener('change', e => syncBellUI(e.target.checked));
-
 $('optAwake').addEventListener('change', e => { store.set('aohi_awake', e.target.checked); syncWakeLock(); });
 $('optEco').addEventListener('change', e => { document.body.classList.toggle('eco', e.target.checked); store.set('aohi_eco', e.target.checked); syncWakeLock(); });
+$('optThermalGuard').addEventListener('change', e => store.set('aohi_tguard', e.target.checked));
 $('hotThreshold').addEventListener('change', e => { store.set('aohi_hot', e.target.value); renderTelemetry(false); });
+$('cutDelayMin').addEventListener('change', e => { store.set('aohi_cutmin', e.target.value); renderSelectedPortPanel(); });
+$('kwhPrice').addEventListener('change', e => { store.set('aohi_kwh', e.target.value); renderTelemetry(false); });
 document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => {
   chartWindowSec = Number(b.dataset.win);
   document.querySelectorAll('[data-win]').forEach(x => x.classList.toggle('on', x === b));
@@ -1550,21 +1681,19 @@ document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click',
 
 function saveSession(force = false) {
   if (!force && (demoTimer || replayFrames.length)) return;
-  store.set('aohi_session_v3', { peakW, totalWh, activeSec, ports: PSTATS, spark: SPARK, totSpark: TOT_SPARK, tmpSpark: TMP_SPARK, history: HISTORY.slice(-1200) });
+  store.set('aohi_session_v4', { peakW, totalWh, activeSec, ports: PSTATS, spark: SPARK, totSpark: TOT_SPARK, tmpSpark: TMP_SPARK, history: HISTORY.slice(-1200) });
 }
 function loadSession() {
-  const old = store.get('aohi_session_v3', null);
-  if (!old) return;
+  const old = store.get('aohi_session_v4', null); if (!old) return;
   peakW = old.peakW || 0; totalWh = old.totalWh || 0; activeSec = old.activeSec || 0;
   if (Array.isArray(old.history)) HISTORY.push(...old.history);
   if (Array.isArray(old.totSpark)) TOT_SPARK.push(...old.totSpark.slice(-40));
   if (Array.isArray(old.tmpSpark)) TMP_SPARK.push(...old.tmpSpark.slice(-40));
-  PORTS.forEach(p => {
-    if (old.ports?.[p.id]) Object.assign(PSTATS[p.id], old.ports[p.id], { wasCharging: false, lowSince: 0 });
-    if (Array.isArray(old.spark?.[p.id])) SPARK[p.id].push(...old.spark[p.id].slice(-60));
+  ALL_IDS.forEach(id => {
+    if (old.ports?.[id]) Object.assign(PSTATS[id], old.ports[id], { wasCharging: false, lowSince: 0 });
+    if (Array.isArray(old.spark?.[id])) SPARK[id].push(...old.spark[id].slice(-60));
   });
 }
-
 setInterval(() => saveSession(false), 6000);
 window.addEventListener('pagehide', () => saveSession(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(false); else syncWakeLock(); });
@@ -1572,11 +1701,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveS
 /* ==================== BOOT ==================== */
 syncBellUI(store.get('aohi_bell', true) !== false);
 $('optAwake').checked = store.get('aohi_awake', true) !== false;
+$('optThermalGuard').checked = store.get('aohi_tguard', true) !== false;
 const ecoInit = !!store.get('aohi_eco', false);
 $('optEco').checked = ecoInit; document.body.classList.toggle('eco', ecoInit);
 $('hotThreshold').value = String(store.get('aohi_hot', '60'));
+$('cutDelayMin').value = String(store.get('aohi_cutmin', '5'));
+$('kwhPrice').value = String(store.get('aohi_kwh', '3000'));
 loadSession();
-selectPort('C1');
+applyProfile('C024');
+renderSessions();
 renderDeviceInfo();
 renderTelemetry(false);
 

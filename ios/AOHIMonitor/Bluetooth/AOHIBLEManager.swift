@@ -17,17 +17,12 @@ enum ConnectionState: Equatable {
         if case .connected = self { return true }
         return false
     }
-
-    var isBusy: Bool {
-        switch self {
-        case .scanning, .connecting, .reconnecting: return true
-        default: return false
-        }
-    }
 }
 
 final class AOHIBLEManager: NSObject, ObservableObject {
-    // MARK: - Published UI State
+    // MARK: - Profile & Connection
+    @Published var profile: ChargerModelProfile = .c024
+    @Published var demoProfile: ChargerModelProfile = .c024
     @Published var connectionState: ConnectionState = .idle
     @Published var statusMessage: String = "Tắt hẳn app AOHI trước khi kết nối Bluetooth."
     @Published var syncModeBadge: String = "Chưa nối"
@@ -36,6 +31,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var discovered: [DiscoveredCharger] = []
     @Published var showScannerSheet: Bool = false
 
+    // MARK: - Live Telemetry
     @Published var totalWatts: Double = 0
     @Published var totalAmps: Double = 0
     @Published var activePortCount: Int = 0
@@ -49,16 +45,23 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var ports: [PortID: PortReading] = [
         .c1: PortReading(id: .c1),
         .c2: PortReading(id: .c2),
+        .c3: PortReading(id: .c3),
         .a:  PortReading(id: .a)
     ]
     @Published var portLabels: [PortID: String] = [:]
-    @Published var portEnabled: [PortID: Bool] = [.c1: true, .c2: true, .a: true]
+    @Published var portEnabled: [PortID: Bool] = [.c1: true, .c2: true, .c3: true, .a: true]
+    @Published var portAutoCutoff: [PortID: Bool] = [.c1: false, .c2: false, .c3: false, .a: false]
+    @Published var portTimerEnd: [PortID: Date] = [:]
+    @Published var portTimerMinutes: [PortID: Int] = [:]
+    @Published var portBatteryWh: [PortID: Double] = [.c1: 72, .c2: 18, .c3: 32, .a: 20]
+    @Published var timerTickNow: Date = Date()
     @Published var pendingPortSwitch: PortID? = nil
 
     @Published var deviceInfo = DeviceHardwareInfo()
     @Published var history: [TelemetrySample] = []
     @Published var totalSparkline: [Double] = []
     @Published var tempSparkline: [Double] = []
+    @Published var savedSessions: [SavedChargingSession] = []
     @Published var registers: [UInt8: UInt64] = [:]
     @Published var frameLogs: [FrameLogEntry] = []
 
@@ -70,6 +73,15 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     // MARK: - Persistent Settings
     @Published var hotThresholdC: Int {
         didSet { UserDefaults.standard.set(hotThresholdC, forKey: "aohi_hot_c") }
+    }
+    @Published var thermalAutoProtect: Bool {
+        didSet { UserDefaults.standard.set(thermalAutoProtect, forKey: "aohi_tguard") }
+    }
+    @Published var cutoffDelayMinutes: Int {
+        didSet { UserDefaults.standard.set(cutoffDelayMinutes, forKey: "aohi_cut_min") }
+    }
+    @Published var kwhPriceVND: Int {
+        didSet { UserDefaults.standard.set(kwhPriceVND, forKey: "aohi_kwh_vnd") }
     }
     @Published var notifyNearFull: Bool {
         didSet {
@@ -107,7 +119,24 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         return t >= hotThresholdC
     }
 
-    // MARK: - Private BLE Internals
+    func formattedCost(wh: Double) -> String {
+        let vnd = (wh / 1000.0) * Double(max(0, kwhPriceVND))
+        if vnd < 10 { return String(format: "%.1f đ", vnd) }
+        return "\(Int(vnd.rounded())) đ"
+    }
+
+    func estimatedBatteryPercent(for port: PortID) -> Int {
+        let wh = ports[port]?.energyWh ?? 0
+        let cap = max(5.0, portBatteryWh[port] ?? 72.0)
+        return min(100, Int(((wh * 0.85) / cap * 100.0).rounded()))
+    }
+
+    func remainingTimerSeconds(for port: PortID) -> Int {
+        guard let end = portTimerEnd[port] else { return 0 }
+        return max(0, Int(ceil(end.timeIntervalSince(timerTickNow))))
+    }
+
+    // MARK: - Private Internals
     private var central: CBCentralManager!
     private var activePeripheral: CBPeripheral?
     private var rxCharacteristic: CBCharacteristic?
@@ -122,39 +151,48 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var lastTelemetryTick: Date? = nil
     private var rxTimestamps: [Date] = []
     private var lastHeatAlertDate = Date.distantPast
+    private var lastThermalStepdownDate = Date.distantPast
 
     private var watchdogTimer: Timer?
+    private var countdownTimer: Timer?
     private var demoTimer: Timer?
     private var demoStep: Int = 0
     private var pendingModeWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
 
     private let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss.SSS"
-        return f
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f
     }()
-
     private let csvTimeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
+        let f = DateFormatter(); f.dateFormat = "HH:mm:ss"; return f
+    }()
+    private let sessionDateFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "dd/MM HH:mm"; return f
     }()
 
     override init() {
-        let defaults = UserDefaults.standard
-        let savedHot = defaults.integer(forKey: "aohi_hot_c")
+        let d = UserDefaults.standard
+        let savedHot = d.integer(forKey: "aohi_hot_c")
         self.hotThresholdC = savedHot > 0 ? savedHot : 60
-        self.notifyNearFull = defaults.object(forKey: "aohi_notify_full") == nil ? true : defaults.bool(forKey: "aohi_notify_full")
-        self.ecoMode = defaults.bool(forKey: "aohi_eco")
-        self.keepScreenAwake = defaults.object(forKey: "aohi_awake") == nil ? true : defaults.bool(forKey: "aohi_awake")
-        self.accentHex = defaults.string(forKey: "aohi_accent") ?? "#FFB800"
+        self.thermalAutoProtect = d.object(forKey: "aohi_tguard") == nil ? true : d.bool(forKey: "aohi_tguard")
+        let savedCut = d.integer(forKey: "aohi_cut_min")
+        self.cutoffDelayMinutes = savedCut > 0 ? savedCut : 5
+        let savedPrice = d.integer(forKey: "aohi_kwh_vnd")
+        self.kwhPriceVND = savedPrice > 0 ? savedPrice : 3000
+        self.notifyNearFull = d.object(forKey: "aohi_notify_full") == nil ? true : d.bool(forKey: "aohi_notify_full")
+        self.ecoMode = d.bool(forKey: "aohi_eco")
+        self.keepScreenAwake = d.object(forKey: "aohi_awake") == nil ? true : d.bool(forKey: "aohi_awake")
+        self.accentHex = d.string(forKey: "aohi_accent") ?? "#FFB800"
 
         super.init()
 
         for p in PortID.allCases {
-            portLabels[p] = defaults.string(forKey: "aohi_port_name_\(p.rawValue)") ?? ""
+            portLabels[p] = d.string(forKey: "aohi_port_name_\(p.rawValue)") ?? ""
+            portAutoCutoff[p] = d.bool(forKey: "aohi_autocut_\(p.rawValue)")
+            let cap = d.double(forKey: "aohi_batwh_\(p.rawValue)")
+            if cap >= 5 { portBatteryWh[p] = cap }
         }
+        loadSavedSessions()
 
         parser.onFrame = { [weak self] cmd, payload, _ in
             self?.handleParsedFrame(cmd: cmd, payload: payload)
@@ -164,6 +202,26 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         }
 
         central = CBCentralManager(delegate: self, queue: .main)
+        startCountdownLoop()
+    }
+
+    // MARK: - Countdown Loop
+    private func startCountdownLoop() {
+        countdownTimer?.invalidate()
+        countdownTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let now = Date()
+            self.timerTickNow = now
+            for p in self.profile.ports {
+                if let end = self.portTimerEnd[p], now >= end {
+                    self.portTimerEnd[p] = nil
+                    self.portTimerMinutes[p] = 0
+                    self.saveCurrentSession(reason: "Hết giờ \(p.label)", portFilter: p)
+                    self.setPortPower(p, enabled: false, customToast: "Hết giờ hẹn — đã tự ngắt nguồn \(p.label)!")
+                    self.sendLocalNotification(title: "Hết giờ sạc \(p.label)", body: "AOHI Monitor đã tự ngắt nguồn cổng \(p.label).")
+                }
+            }
+        }
     }
 
     // MARK: - User Actions
@@ -171,6 +229,33 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         let trimmed = String(text.prefix(28))
         portLabels[port] = trimmed
         UserDefaults.standard.set(trimmed, forKey: "aohi_port_name_\(port.rawValue)")
+    }
+
+    func setPortAutoCutoff(_ port: PortID, enabled: Bool) {
+        portAutoCutoff[port] = enabled
+        UserDefaults.standard.set(enabled, forKey: "aohi_autocut_\(port.rawValue)")
+        if enabled { requestNotificationPermission() }
+        showToast(enabled ? "Đã bật tự ngắt khi đầy cho \(port.label)" : "Đã tắt tự ngắt cho \(port.label)")
+    }
+
+    func setPortTimer(_ port: PortID, minutes: Int) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        if minutes <= 0 {
+            portTimerEnd[port] = nil
+            portTimerMinutes[port] = 0
+            showToast("Đã hủy hẹn giờ \(port.label)")
+        } else {
+            requestNotificationPermission()
+            portTimerEnd[port] = Date().addingTimeInterval(TimeInterval(minutes * 60))
+            portTimerMinutes[port] = minutes
+            let lbl = minutes >= 60 ? "\(minutes / 60) giờ" : "\(minutes) phút"
+            showToast("Hẹn giờ tự tắt \(port.label) sau \(lbl)")
+        }
+    }
+
+    func setPortBatteryCapacity(_ port: PortID, wh: Double) {
+        portBatteryWh[port] = wh
+        UserDefaults.standard.set(wh, forKey: "aohi_batwh_\(port.rawValue)")
     }
 
     func startScan() {
@@ -184,29 +269,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         connectionState = .scanning
         statusMessage = "Đang tìm củ sạc AOHI (AOC-*)…"
 
-        // Check if previously connected peripheral is known
         if let savedId = UserDefaults.standard.string(forKey: "aohi_last_uuid"),
            let uuid = UUID(uuidString: savedId) {
-            let known = central.retrievePeripherals(withIdentifiers: [uuid])
-            for p in known {
-                discovered.append(DiscoveredCharger(
-                    id: p.identifier,
-                    peripheral: p,
-                    name: p.name ?? "AOHI (đã lưu)",
-                    rssi: -50
-                ))
+            for p in central.retrievePeripherals(withIdentifiers: [uuid]) {
+                discovered.append(DiscoveredCharger(id: p.identifier, peripheral: p, name: p.name ?? "AOHI (đã lưu)", rssi: -50))
             }
         }
 
-        central.scanForPeripherals(withServices: [AOHIConstants.serviceUUID], options: [
-            CBCentralManagerScanOptionAllowDuplicatesKey: false
-        ])
-        // Also scan unfiltered briefly in case advertising omits 0xFFFF until scan response
+        central.scanForPeripherals(withServices: [AOHIConstants.serviceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self = self, self.connectionState == .scanning, self.discovered.isEmpty else { return }
-            self.central.scanForPeripherals(withServices: nil, options: [
-                CBCentralManagerScanOptionAllowDuplicatesKey: false
-            ])
+            self.central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         }
     }
 
@@ -237,12 +310,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         stopWatchdog()
         stopDemo()
         central.stopScan()
-        if let p = activePeripheral {
-            central.cancelPeripheralConnection(p)
-        }
-        activePeripheral = nil
-        rxCharacteristic = nil
-        txCharacteristic = nil
+        if let p = activePeripheral { central.cancelPeripheralConnection(p) }
+        activePeripheral = nil; rxCharacteristic = nil; txCharacteristic = nil
         parser.reset()
         connectionState = .idle
         syncModeBadge = "Đã ngắt"
@@ -256,7 +325,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         if connectionState == .demo {
             registers[1] = UInt64(mode.rawValue)
             currentMode = mode
-            showToast("Xem thử: Đã chuyển sang chế độ \(mode.title)")
+            showToast("Xem thử: \(mode.title)")
             return
         }
         guard connectionState.isConnected, txCharacteristic != nil else {
@@ -266,29 +335,28 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         pendingMode = mode
         pendingModeWorkItem?.cancel()
         let item = DispatchWorkItem { [weak self] in
-            if self?.pendingMode == mode {
-                self?.pendingMode = nil
-            }
+            if self?.pendingMode == mode { self?.pendingMode = nil }
         }
         pendingModeWorkItem = item
         DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: item)
         sendFrame(cmd: 5, data: [0x01, 0x01, UInt8(mode.rawValue)])
     }
 
-    func setPortPower(_ port: PortID, enabled: Bool) {
+    func setPortPower(_ port: PortID, enabled: Bool, customToast: String? = nil) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let stTag = port.stTag(for: profile)
         if connectionState == .demo {
             portEnabled[port] = enabled
             if !enabled {
-                registers[port.vTag] = 0
-                registers[port.iTag] = 0
-                registers[port.pTag] = 0
-                registers[port.stTag] = 0
+                registers[port.vTag(for: profile)] = 0
+                registers[port.iTag(for: profile)] = 0
+                registers[port.pTag(for: profile)] = 0
+                registers[stTag] = 0
             } else {
-                registers[port.stTag] = 1
+                registers[stTag] = 1
             }
             applyTelemetrySnapshot(now: Date())
-            showToast("Xem thử: Đã \(enabled ? "bật" : "tắt") nguồn \(port.label)")
+            showToast(customToast ?? "Xem thử: Đã \(enabled ? "bật" : "tắt") nguồn \(port.label)")
             return
         }
         guard connectionState.isConnected, txCharacteristic != nil else {
@@ -298,42 +366,90 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         portEnabled[port] = enabled
         pendingPortSwitch = port
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) { [weak self] in
-            if self?.pendingPortSwitch == port {
-                self?.pendingPortSwitch = nil
-            }
+            if self?.pendingPortSwitch == port { self?.pendingPortSwitch = nil }
         }
-        sendFrame(cmd: 5, data: [port.stTag, 0x01, enabled ? 1 : 0])
-        showToast("Đang \(enabled ? "bật" : "tắt") nguồn \(port.label) (CMD 5 · 0x\(String(format: "%02X", port.stTag))=\(enabled ? 1 : 0))")
+        sendFrame(cmd: 5, data: [stTag, 0x01, enabled ? 1 : 0])
+        showToast(customToast ?? "Đang \(enabled ? "bật" : "tắt") \(port.label) (CMD 5 · 0x\(String(format: "%02X", stTag))=\(enabled ? 1 : 0))")
+    }
+
+    func setAllPortsPower(enabled: Bool) {
+        UINotificationFeedbackGenerator().notificationOccurred(enabled ? .success : .warning)
+        for p in profile.ports {
+            setPortPower(p, enabled: enabled, customToast: enabled ? "Đã gửi lệnh bật lại tất cả cổng!" : "Đã gửi lệnh ngắt khẩn cấp tất cả cổng!")
+        }
     }
 
     func resetSession() {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        peakWatts = 0
-        totalWh = 0
-        activeSeconds = 0
-        lastTelemetryTick = nil
-        history.removeAll()
-        totalSparkline.removeAll()
-        tempSparkline.removeAll()
+        peakWatts = 0; totalWh = 0; activeSeconds = 0; lastTelemetryTick = nil
+        history.removeAll(); totalSparkline.removeAll(); tempSparkline.removeAll()
         for p in PortID.allCases {
             var r = ports[p] ?? PortReading(id: p)
-            r.peakW = 0
-            r.energyWh = 0
-            r.chargeMah = 0
-            r.activeSec = 0
-            r.sparkline.removeAll()
-            r.wasCharging = false
-            r.lowPowerSince = nil
+            r.peakW = 0; r.energyWh = 0; r.chargeMah = 0; r.activeSec = 0
+            r.sparkline.removeAll(); r.wasCharging = false; r.lowPowerSince = nil
             ports[p] = r
         }
-        showToast("Đã đặt lại toàn bộ số đo phiên.")
+        showToast("Đã đặt lại số đo phiên.")
     }
 
-    func clearLogs() {
-        frameLogs.removeAll()
+    func clearLogs() { frameLogs.removeAll() }
+
+    // MARK: - Session History Persistence
+    func saveCurrentSession(reason: String = "Lưu thủ công", portFilter: PortID? = nil) {
+        let wh = portFilter != nil ? (ports[portFilter!]?.energyWh ?? 0) : totalWh
+        let pk = portFilter != nil ? (ports[portFilter!]?.peakW ?? 0) : peakWatts
+        let dur = portFilter != nil ? (ports[portFilter!]?.activeSec ?? 0) : activeSeconds
+        guard wh >= 0.01 || pk >= 1.0 else {
+            showToast("Phiên hiện tại chưa có dữ liệu sạc để lưu.")
+            return
+        }
+        let title: String
+        if let pf = portFilter {
+            let lbl = portLabels[pf] ?? ""
+            title = lbl.isEmpty ? pf.label : "\(pf.shortLabel) · \(lbl)"
+        } else {
+            let names = profile.ports.filter { (ports[$0]?.energyWh ?? 0) > 0.01 }.map { p -> String in
+                let lbl = portLabels[p] ?? ""
+                return lbl.isEmpty ? p.shortLabel : lbl
+            }
+            title = names.isEmpty ? profile.rawValue : names.joined(separator: " + ")
+        }
+        let item = SavedChargingSession(
+            id: UUID(),
+            dateText: sessionDateFormatter.string(from: Date()),
+            title: title,
+            reason: reason,
+            energyWh: wh,
+            peakW: pk,
+            durationSec: Int(dur.rounded()),
+            costText: formattedCost(wh: wh)
+        )
+        savedSessions.insert(item, at: 0)
+        if savedSessions.count > 30 { savedSessions.removeLast() }
+        persistSavedSessions()
+        showToast(String(format: "Đã lưu phiên (%.2f Wh · đỉnh %.1fW)", wh, pk))
     }
 
-    // MARK: - Demo Mode (Real AOC-C024 Profile)
+    func clearSavedSessions() {
+        savedSessions.removeAll()
+        persistSavedSessions()
+        showToast("Đã xóa lịch sử các phiên sạc.")
+    }
+
+    private func persistSavedSessions() {
+        if let data = try? JSONEncoder().encode(savedSessions) {
+            UserDefaults.standard.set(data, forKey: "aohi_saved_sessions_v1")
+        }
+    }
+
+    private func loadSavedSessions() {
+        if let data = UserDefaults.standard.data(forKey: "aohi_saved_sessions_v1"),
+           let decoded = try? JSONDecoder().decode([SavedChargingSession].self, from: data) {
+            savedSessions = decoded
+        }
+    }
+
+    // MARK: - Demo Mode (170W C024 & 240W C025)
     func toggleDemo() {
         if connectionState == .demo {
             stopDemo()
@@ -343,100 +459,110 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             statusMessage = "Đã dừng chế độ xem thử."
             return
         }
-        if wantReconnect || connectionState.isConnected {
-            disconnect()
-        }
+        if wantReconnect || connectionState.isConnected { disconnect() }
+        startDemo(with: demoProfile)
+    }
 
+    func switchDemoProfile(_ newProfile: ChargerModelProfile) {
+        demoProfile = newProfile
+        profile = newProfile
+        if connectionState == .demo {
+            stopDemo()
+            startDemo(with: newProfile)
+        }
+    }
+
+    private func startDemo(with targetProfile: ChargerModelProfile) {
         func encTlv(_ items: [(UInt8, [UInt8])]) -> [UInt8] {
             var out: [UInt8] = []
-            for (tag, val) in items {
-                out.append(tag)
-                out.append(UInt8(val.count))
-                out.append(contentsOf: val)
-            }
+            for (tag, val) in items { out.append(tag); out.append(UInt8(val.count)); out.append(contentsOf: val) }
             return out
         }
-        func strBytes(_ s: String) -> [UInt8] { Array(s.utf8) }
-        func u32Bytes(_ n: UInt32) -> [UInt8] {
-            [UInt8((n >> 24) & 0xFF), UInt8((n >> 16) & 0xFF), UInt8((n >> 8) & 0xFF), UInt8(n & 0xFF)]
-        }
+        func sb(_ s: String) -> [UInt8] { Array(s.utf8) }
+        func u32(_ n: UInt32) -> [UInt8] { [UInt8((n >> 24) & 0xFF), UInt8((n >> 16) & 0xFF), UInt8((n >> 8) & 0xFF), UInt8(n & 0xFF)] }
 
-        parser.reset()
-        registers.removeAll()
-        lastTelemetryTick = nil
-        demoStep = 0
+        profile = targetProfile
+        parser.reset(); registers.removeAll(); lastTelemetryTick = nil; demoStep = 0
         connectionState = .demo
-        syncModeBadge = "Mô phỏng AOC-C024"
-        statusMessage = "Đang chạy dữ liệu mẫu thực tế AOC-C024."
+        syncModeBadge = "Mô phỏng \(targetProfile.rawValue)"
+        statusMessage = "Xem thử \(targetProfile.title) (\(targetProfile.ports.count) cổng)."
 
+        let is240 = (targetProfile == .c025)
         parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 1, data: encTlv([
-            (1, strBytes("INJOINIC")), (2, strBytes("AOC-C024")), (3, strBytes("1.0.12")),
-            (4, strBytes("C7090502F833")), (5, [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33])
+            (1, sb("INJOINIC")), (2, sb(is240 ? "AOC-C025" : "AOC-C024")), (3, sb(is240 ? "0.1.2" : "1.0.12")),
+            (4, sb(is240 ? "C70933732292" : "C7090502F833")),
+            (5, is240 ? [0xC7, 0x09, 0x33, 0x73, 0x22, 0x92] : [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33])
         ])))
-        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 2, data: encTlv([
-            (1, strBytes("MISSION")), (2, strBytes("00")), (3, strBytes("0.2.1"))
-        ])))
-        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 3, data: encTlv([
-            (1, strBytes("0.7.7")), (2, strBytes("0.7.9")), (3, strBytes("0.5.3"))
-        ])))
+        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 2, data: encTlv([(1, sb("MISSION")), (2, sb("00")), (3, sb("0.2.1"))])))
+        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 3, data: encTlv(
+            is240 ? [(1, sb("0.4.0")), (2, sb("0.2.7")), (3, sb("0.1.3")), (4, sb("0.2.2"))]
+                  : [(1, sb("0.7.7")), (2, sb("0.7.9")), (3, sb("0.5.3"))]
+        )))
 
-        currentMode = .smart
-        registers[1] = 2
+        currentMode = .smart; registers[1] = 2
 
         let emitTick = { [weak self] in
             guard let self = self else { return }
             let m = self.currentMode ?? .smart
-            let x = Double(self.demoStep)
-            self.demoStep += 1
+            let x = Double(self.demoStep); self.demoStep += 1
+            let prof = self.profile
+            var tlvs: [(UInt8, [UInt8])] = [(1, [UInt8(m.rawValue)])]
+            var pSum: UInt32 = 0
 
-            let c1On = self.portEnabled[.c1] ?? true
-            let c2On = self.portEnabled[.c2] ?? true
-            let aOn  = self.portEnabled[.a]  ?? true
-
-            let c1V: UInt32 = c1On ? ((m == .custom) ? 15150 : (m == .turbo ? 20020 : 11190)) : 0
-            let c1I: UInt32 = c1On ? ((m == .custom)
-                ? UInt32(max(0, 3005 + Int(sin(x / 3.0) * 28)))
-                : (m == .turbo ? UInt32(max(0, 4780 + Int(sin(x / 2.5) * 140))) : UInt32(max(0, 4990 + Int(sin(x / 3.0) * 45))))) : 0
-            let c1P = UInt32((UInt64(c1V) * UInt64(c1I)) / 100_000)
-
-            let c2V: UInt32 = c2On ? ((m == .custom) ? 9020 : 15040) : 0
-            let c2I: UInt32 = c2On ? UInt32(max(0, 1830 + Int(cos(x / 2.5) * 75))) : 0
-            let c2P = UInt32((UInt64(c2V) * UInt64(c2I)) / 100_000)
-
-            let aV: UInt32 = aOn ? UInt32(5007 + Int(sin(x / 4.0) * 15)) : 0
-            let aI: UInt32 = (aOn && m == .turbo) ? 1500 : 0
-            let aP = UInt32((UInt64(aV) * UInt64(aI)) / 100_000)
-            let temp = UInt8(min(54, 28 + Int((c1P + c2P) / 65) + Int(sin(x / 10.0))))
-
-            let payload = encTlv([
-                (1, [UInt8(m.rawValue)]), (2, [temp]),
-                (3, u32Bytes(c1V)), (4, u32Bytes(c1I)), (5, u32Bytes(c1P)), (7, [c1On ? 1 : 0]),
-                (8, u32Bytes(c2V)), (9, u32Bytes(c2I)), (10, u32Bytes(c2P)), (12, [c2On ? 1 : 0]),
-                (13, u32Bytes(aV)), (14, u32Bytes(aI)), (15, u32Bytes(aP)), (17, [aOn ? 1 : 0])
-            ])
-            self.parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 4, data: payload))
+            for p in prof.ports {
+                let on = self.portEnabled[p] ?? true
+                var mv: UInt32 = 0; var ma: UInt32 = 0
+                if on {
+                    switch p {
+                    case .c1:
+                        mv = (m == .custom) ? 15150 : (m == .turbo ? (prof == .c025 ? 28000 : 20020) : 11190)
+                        ma = (m == .custom) ? UInt32(max(0, 3005 + Int(sin(x / 3.0) * 28)))
+                                            : (m == .turbo ? UInt32(max(0, 4780 + Int(sin(x / 2.5) * 140))) : UInt32(max(0, 4990 + Int(sin(x / 3.0) * 45))))
+                    case .c2:
+                        mv = (m == .custom) ? 9020 : 15040
+                        ma = UInt32(max(0, 1830 + Int(cos(x / 2.5) * 75)))
+                    case .c3:
+                        mv = 9010
+                        ma = UInt32(max(0, 2150 + Int(sin(x / 2.0) * 80)))
+                    case .a:
+                        mv = UInt32(5007 + Int(sin(x / 4.0) * 15))
+                        ma = (m == .turbo) ? 1500 : 0
+                    }
+                }
+                let p10 = UInt32((UInt64(mv) * UInt64(ma)) / 100_000)
+                pSum += p10
+                tlvs.append((p.vTag(for: prof), u32(mv)))
+                tlvs.append((p.iTag(for: prof), u32(ma)))
+                tlvs.append((p.pTag(for: prof), u32(p10)))
+                tlvs.append((p.stTag(for: prof), [on ? 1 : 0]))
+            }
+            let temp = UInt8(min(62, 28 + Int(pSum / 65) + Int(sin(x / 10.0))))
+            tlvs.insert((2, [temp]), at: 1)
+            self.parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 4, data: encTlv(tlvs)))
         }
-
         emitTick()
         demoTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in emitTick() }
     }
 
-    private func stopDemo() {
-        demoTimer?.invalidate()
-        demoTimer = nil
-    }
+    private func stopDemo() { demoTimer?.invalidate(); demoTimer = nil }
 
-    // MARK: - CSV Generation
+    // MARK: - CSV Export
     func generateCSV() -> String {
-        var lines = ["Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)"]
+        let is4 = (profile == .c025)
+        var lines = [is4
+            ? "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),C3 (V),C3 (A),C3 (W),A (V),A (A),A (W)"
+            : "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)"]
         for r in history {
             let t = csvTimeFormatter.string(from: r.timestamp)
             let m = r.mode?.title ?? ""
             let tmp = r.tempC.map(String.init) ?? ""
-            lines.append(String(
-                format: "%@,%@,%@,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f",
-                t, m, tmp, r.totalW, r.v1, r.i1, r.c1W, r.v2, r.i2, r.c2W, r.va, r.ia, r.aW
-            ))
+            if is4 {
+                lines.append(String(format: "%@,%@,%@,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f",
+                                    t, m, tmp, r.totalW, r.v1, r.i1, r.c1W, r.v2, r.i2, r.c2W, r.v3, r.i3, r.c3W, r.va, r.ia, r.aW))
+            } else {
+                lines.append(String(format: "%@,%@,%@,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f",
+                                    t, m, tmp, r.totalW, r.v1, r.i1, r.c1W, r.v2, r.i2, r.c2W, r.va, r.ia, r.aW))
+            }
         }
         return "\u{FEFF}" + lines.joined(separator: "\n")
     }
@@ -449,9 +575,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         let writeType: CBCharacteristicWriteType = tx.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         p.writeValue(frame, for: tx, type: writeType)
         txCount += 1
-        if cmd != 4 {
-            appendLog(isTX: true, cmd: cmd, payload: Data(data), note: cmd == 5 ? "Đổi chế độ" : "")
-        }
+        if cmd != 4 { appendLog(isTX: true, cmd: cmd, payload: Data(data), note: cmd == 5 ? "CMD 5" : "") }
     }
 
     private func requestTelemetry(force: Bool = false) {
@@ -462,8 +586,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             if pollInFlight && now.timeIntervalSince(lastCmd4TxDate) < 1.5 { return }
             if now.timeIntervalSince(lastCmd4TxDate) < minGap { return }
         }
-        pollInFlight = true
-        lastCmd4TxDate = now
+        pollInFlight = true; lastCmd4TxDate = now
         sendFrame(cmd: 4)
     }
 
@@ -472,19 +595,14 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         watchdogTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             guard let self = self, self.connectionState.isConnected else { return }
             let now = Date()
-            let fallback: TimeInterval = self.ecoMode ? 3.0 : 1.8
-            if now.timeIntervalSince(self.lastCmd6RxDate) > fallback &&
-               now.timeIntervalSince(self.lastCmd4TxDate) >= fallback {
+            let fb: TimeInterval = self.ecoMode ? 3.0 : 1.8
+            if now.timeIntervalSince(self.lastCmd6RxDate) > fb && now.timeIntervalSince(self.lastCmd4TxDate) >= fb {
                 self.syncModeBadge = self.ecoMode ? "Eco · Poll" : "Dự phòng · Poll"
                 self.requestTelemetry(force: true)
             }
         }
     }
-
-    private func stopWatchdog() {
-        watchdogTimer?.invalidate()
-        watchdogTimer = nil
-    }
+    private func stopWatchdog() { watchdogTimer?.invalidate(); watchdogTimer = nil }
 
     private func handleParsedFrame(cmd: UInt8, payload: Data) {
         rxCount += 1
@@ -501,6 +619,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             deviceInfo.firmware = AOHIProtocol.toAscii(t[3])
             deviceInfo.serial = AOHIProtocol.toAscii(t[4])
             deviceInfo.mac = AOHIProtocol.toMac(t[5])
+            if deviceInfo.model.contains("C025") { profile = .c025 }
+            else if deviceInfo.model.contains("C024") { profile = .c024 }
             appendLog(isTX: false, cmd: cmd, payload: payload, note: "\(deviceInfo.model) FW \(deviceInfo.firmware)")
 
         case 2:
@@ -512,27 +632,25 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
         case 3:
             let t = AOHIProtocol.parseTlvRaw(payload)
-            deviceInfo.portFwC1 = AOHIProtocol.toAscii(t[1])
-            deviceInfo.portFwC2 = AOHIProtocol.toAscii(t[2])
-            deviceInfo.portFwA  = AOHIProtocol.toAscii(t[3])
-            appendLog(isTX: false, cmd: cmd, payload: payload, note: "MCU \(deviceInfo.portFwC1)/\(deviceInfo.portFwC2)/\(deviceInfo.portFwA)")
+            deviceInfo.portFws = [:]
+            for (k, v) in t { deviceInfo.portFws[k] = AOHIProtocol.toAscii(v) }
+            if t[4] != nil { profile = .c025 }
+            appendLog(isTX: false, cmd: cmd, payload: payload, note: "MCU \(deviceInfo.portFws.count) cổng")
 
         case 4:
             pollInFlight = false
             let delta = AOHIProtocol.parseTlvUint(payload)
+            if delta[0x15] != nil || delta[0x19] != nil { profile = .c025 }
             for (k, v) in delta { registers[k] = v }
             applyTelemetrySnapshot(now: now)
             appendLog(isTX: false, cmd: cmd, payload: payload, note: delta.isEmpty ? "không đổi" : "\(delta.count) trường")
 
         case 5:
             pendingPortSwitch = nil
-            appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK lệnh CMD 5")
-            if connectionState.isConnected {
-                requestTelemetry(force: true)
-            }
+            appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK CMD 5")
+            if connectionState.isConnected { requestTelemetry(force: true) }
 
         case 6:
-            // Event-driven sync discovered in bluetoothd-hci-latest.pklg
             lastCmd6RxDate = now
             if connectionState.isConnected {
                 syncModeBadge = ecoMode ? "Eco · cmd=6" : "Tức thì · cmd=6"
@@ -548,39 +666,28 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         let dt = lastTelemetryTick.map { min(5.0, max(0.0, now.timeIntervalSince($0))) } ?? 0
         lastTelemetryTick = now
 
-        var sumW: Double = 0
-        var sumA: Double = 0
-        var activeCount = 0
+        var sumW: Double = 0; var sumA: Double = 0; var activeCount = 0
+        let cutDelaySec = Double(max(1, cutoffDelayMinutes)) * 60.0
 
-        for p in PortID.allCases {
-            let mV = registers[p.vTag] ?? 0
-            let mA = registers[p.iTag] ?? 0
-            let pRaw = registers[p.pTag]
-            let stFlag = registers[p.stTag]
+        for p in profile.ports {
+            let mV = registers[p.vTag(for: profile)] ?? 0
+            let mA = registers[p.iTag(for: profile)] ?? 0
+            let pRaw = registers[p.pTag(for: profile)]
+            let stFlag = registers[p.stTag(for: profile)]
             if stFlag == 1 { portEnabled[p] = true }
 
             let w = Double(pRaw ?? 0) / 10.0
             let v = Double(mV) / 1000.0
             let a = Double(mA) / 1000.0
-
-            sumW += w
-            sumA += a
+            sumW += w; sumA += a
 
             let status: PortStatus
-            if w > 0.5 {
-                status = .charging
-                activeCount += 1
-            } else if stFlag == 1 || mV > 1000 {
-                status = .attached
-            } else {
-                status = .empty
-            }
+            if w > 0.5 { status = .charging; activeCount += 1 }
+            else if stFlag == 1 || mV > 1000 { status = .attached }
+            else { status = .empty }
 
             var reading = ports[p] ?? PortReading(id: p)
-            reading.voltageV = v
-            reading.currentA = a
-            reading.powerW = w
-            reading.status = status
+            reading.voltageV = v; reading.currentA = a; reading.powerW = w; reading.status = status
             reading.protocolBadge = pRaw == nil ? "–" : AOHIProtocol.detectProtocol(port: p, mV: mV, mA: mA, watts: w)
             if w > reading.peakW { reading.peakW = w }
 
@@ -590,18 +697,20 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                 reading.activeSec += dt
             }
 
-            // Near-full detection
+            // Near-full alert + Hardware Auto Cut-off
             if w > 5.0 {
-                reading.wasCharging = true
-                reading.lowPowerSince = nil
-            } else if reading.wasCharging && w < 2.0 {
+                reading.wasCharging = true; reading.lowPowerSince = nil
+            } else if reading.wasCharging && w < 2.0 && (portEnabled[p] ?? true) {
                 let start = reading.lowPowerSince ?? now
                 reading.lowPowerSince = start
-                if now.timeIntervalSince(start) > 300.0 {
-                    reading.wasCharging = false
-                    reading.lowPowerSince = nil
-                    if notifyNearFull {
-                        let name = (portLabels[p]?.isEmpty == false) ? portLabels[p]! : "Thiết bị ở \(p.label)"
+                if now.timeIntervalSince(start) >= cutDelaySec {
+                    reading.wasCharging = false; reading.lowPowerSince = nil
+                    let name = (portLabels[p]?.isEmpty == false) ? portLabels[p]! : p.label
+                    if portAutoCutoff[p] == true {
+                        saveCurrentSession(reason: "Auto Cut-off \(p.shortLabel)", portFilter: p)
+                        setPortPower(p, enabled: false, customToast: "Auto Cut-off: Đã tự ngắt nguồn \(name)!")
+                        sendLocalNotification(title: "Đã tự ngắt nguồn \(name)", body: "Công suất duy trì < 2W sau \(cutoffDelayMinutes) phút nên cổng \(p.label) đã được ngắt an toàn.")
+                    } else if notifyNearFull {
                         let msg = "\(name) có vẻ đã sạc gần đầy (\(String(format: "%.1f", w)) W)"
                         showToast(msg)
                         sendLocalNotification(title: "Thiết bị sắp đầy pin", body: msg)
@@ -621,52 +730,49 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             if sumW > 0.5 { activeSeconds += dt }
         }
         if sumW > peakWatts { peakWatts = sumW }
-        totalWatts = sumW
-        totalAmps = sumA
-        activePortCount = activeCount
+        totalWatts = sumW; totalAmps = sumA; activePortCount = activeCount
 
         if let rawTemp = registers[2] {
             let t = Int(rawTemp)
             temperatureC = t
             tempSparkline.append(Double(t))
             if tempSparkline.count > 40 { tempSparkline.removeFirst() }
-            if t >= hotThresholdC && now.timeIntervalSince(lastHeatAlertDate) > 120 {
-                lastHeatAlertDate = now
-                sendLocalNotification(title: "Cảnh báo nhiệt độ củ sạc", body: "Củ sạc AOHI đang ở \(t) °C (vượt ngưỡng \(hotThresholdC) °C).")
+            if t >= hotThresholdC {
+                if now.timeIntervalSince(lastHeatAlertDate) > 120 {
+                    lastHeatAlertDate = now
+                    sendLocalNotification(title: "Cảnh báo nhiệt độ củ sạc", body: "Củ sạc AOHI đang ở \(t) °C (ngưỡng \(hotThresholdC) °C).")
+                }
+                if thermalAutoProtect && currentMode == .turbo && now.timeIntervalSince(lastThermalStepdownDate) > 60 {
+                    lastThermalStepdownDate = now
+                    switchMode(.smart)
+                    showToast("Bảo vệ nhiệt (\(t)°C): Đã tự hạ Turbo → Smart Mode!")
+                }
             }
         }
 
-        if registers[3] != nil || registers[8] != nil || registers[13] != nil {
+        let hasAny = profile.ports.contains { registers[$0.vTag(for: profile)] != nil }
+        if hasAny {
             totalSparkline.append(sumW)
             if totalSparkline.count > 40 { totalSparkline.removeFirst() }
         }
 
         if let rawMode = registers[1], let m = ChargerMode(rawValue: Int(rawMode)) {
             currentMode = m
-            if pendingMode == m {
-                pendingMode = nil
-                pendingModeWorkItem?.cancel()
-            }
+            if pendingMode == m { pendingMode = nil; pendingModeWorkItem?.cancel() }
         }
 
-        if registers[3] != nil || registers[8] != nil || registers[13] != nil {
+        if hasAny {
             if let last = history.last, now.timeIntervalSince(last.timestamp) < 0.45 {
-                // throttle history points
+                // throttle
             } else {
                 history.append(TelemetrySample(
-                    timestamp: now,
-                    totalW: sumW,
-                    c1W: ports[.c1]?.powerW ?? 0,
-                    c2W: ports[.c2]?.powerW ?? 0,
-                    aW:  ports[.a]?.powerW ?? 0,
-                    v1:  ports[.c1]?.voltageV ?? 0,
-                    i1:  ports[.c1]?.currentA ?? 0,
-                    v2:  ports[.c2]?.voltageV ?? 0,
-                    i2:  ports[.c2]?.currentA ?? 0,
-                    va:  ports[.a]?.voltageV ?? 0,
-                    ia:  ports[.a]?.currentA ?? 0,
-                    tempC: temperatureC,
-                    mode: currentMode
+                    timestamp: now, totalW: sumW,
+                    c1W: ports[.c1]?.powerW ?? 0, c2W: ports[.c2]?.powerW ?? 0, c3W: ports[.c3]?.powerW ?? 0, aW: ports[.a]?.powerW ?? 0,
+                    v1: ports[.c1]?.voltageV ?? 0, i1: ports[.c1]?.currentA ?? 0,
+                    v2: ports[.c2]?.voltageV ?? 0, i2: ports[.c2]?.currentA ?? 0,
+                    v3: ports[.c3]?.voltageV ?? 0, i3: ports[.c3]?.currentA ?? 0,
+                    va: ports[.a]?.voltageV ?? 0, ia: ports[.a]?.currentA ?? 0,
+                    tempC: temperatureC, mode: currentMode
                 ))
                 if history.count > 7200 { history.removeFirst() }
             }
@@ -674,32 +780,20 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     private func appendLog(isTX: Bool, cmd: UInt8, payload: Data, note: String) {
-        let entry = FrameLogEntry(
-            timeText: timeFormatter.string(from: Date()),
-            isTX: isTX,
-            cmd: cmd,
-            length: payload.count,
-            hexPreview: AOHIProtocol.toHex(payload),
-            note: note
-        )
-        frameLogs.insert(entry, at: 0)
+        frameLogs.insert(FrameLogEntry(timeText: timeFormatter.string(from: Date()), isTX: isTX, cmd: cmd, length: payload.count, hexPreview: AOHIProtocol.toHex(payload), note: note), at: 0)
         if frameLogs.count > 30 { frameLogs.removeLast() }
     }
 
-    // MARK: - Helpers
     func showToast(_ message: String) {
         toastMessage = message
         toastWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            withAnimation { self?.toastMessage = nil }
-        }
+        let item = DispatchWorkItem { [weak self] in withAnimation { self?.toastMessage = nil } }
         toastWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.2, execute: item)
     }
 
     private func updateIdleTimer() {
-        let shouldStayAwake = connectionState.isConnected && keepScreenAwake && !ecoMode
-        UIApplication.shared.isIdleTimerDisabled = shouldStayAwake
+        UIApplication.shared.isIdleTimerDisabled = (connectionState.isConnected && keepScreenAwake && !ecoMode)
     }
 
     private func requestNotificationPermission() {
@@ -709,15 +803,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private func sendLocalNotification(title: String, body: String) {
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let req = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(req)
+        content.title = title; content.body = body; content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 }
 
-// MARK: - CBCentralManagerDelegate
 extension AOHIBLEManager: CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
@@ -733,30 +823,21 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
             connectionState = .bluetoothUnavailable("Chưa cấp quyền Bluetooth")
             statusMessage = "Vào Cài đặt → AOHI Monitor để bật quyền Bluetooth."
         case .unsupported:
-            connectionState = .bluetoothUnavailable("Thiết bị không hỗ trợ BLE")
+            connectionState = .bluetoothUnavailable("Không hỗ trợ BLE")
             statusMessage = "Thiết bị này không hỗ trợ Bluetooth Low Energy."
-        default:
-            break
+        default: break
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
         let services = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
-        let matches = advName.hasPrefix("AOC-") || services.contains(AOHIConstants.serviceUUID)
-        guard matches else { return }
-
+        guard advName.hasPrefix("AOC-") || services.contains(AOHIConstants.serviceUUID) else { return }
         let displayName = advName.isEmpty ? "AOHI Charger" : advName
         if let idx = discovered.firstIndex(where: { $0.id == peripheral.identifier }) {
-            discovered[idx].name = displayName
-            discovered[idx].rssi = RSSI.intValue
+            discovered[idx].name = displayName; discovered[idx].rssi = RSSI.intValue
         } else {
-            discovered.append(DiscoveredCharger(
-                id: peripheral.identifier,
-                peripheral: peripheral,
-                name: displayName,
-                rssi: RSSI.intValue
-            ))
+            discovered.append(DiscoveredCharger(id: peripheral.identifier, peripheral: peripheral, name: displayName, rssi: RSSI.intValue))
         }
     }
 
@@ -768,86 +849,53 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
         statusMessage = "Kết nối thất bại: \(error?.localizedDescription ?? "không rõ")"
-        connectionState = .idle
-        syncModeBadge = "Lỗi"
+        connectionState = .idle; syncModeBadge = "Lỗi"
     }
 
     func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
-        stopWatchdog()
-        rxCharacteristic = nil
-        txCharacteristic = nil
-        parser.reset()
-        updateIdleTimer()
-
+        stopWatchdog(); rxCharacteristic = nil; txCharacteristic = nil; parser.reset(); updateIdleTimer()
         if wantReconnect {
-            connectionState = .reconnecting
-            syncModeBadge = "Đang nối lại"
-            statusMessage = "Mất kết nối — CoreBluetooth đang tự động nối lại…"
+            connectionState = .reconnecting; syncModeBadge = "Đang nối lại"
+            statusMessage = "Mất kết nối — CoreBluetooth đang tự nối lại…"
             central.connect(peripheral, options: nil)
         } else {
-            connectionState = .idle
-            syncModeBadge = "Đã ngắt"
-            updateRateHz = 0
+            connectionState = .idle; syncModeBadge = "Đã ngắt"; updateRateHz = 0
         }
     }
 }
 
-// MARK: - CBPeripheralDelegate
 extension AOHIBLEManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
-        if let error = error {
-            statusMessage = "Lỗi đọc dịch vụ: \(error.localizedDescription)"
-            return
-        }
+        if let error = error { statusMessage = "Lỗi dịch vụ: \(error.localizedDescription)"; return }
         guard let svc = peripheral.services?.first(where: { $0.uuid == AOHIConstants.serviceUUID }) else {
-            statusMessage = "Không tìm thấy dịch vụ 0xFFFF trên thiết bị này."
-            disconnect()
-            return
+            statusMessage = "Không tìm thấy dịch vụ 0xFFFF."; disconnect(); return
         }
         peripheral.discoverCharacteristics([AOHIConstants.rxCharUUID, AOHIConstants.txCharUUID], for: svc)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        if let error = error {
-            statusMessage = "Lỗi đọc characteristic: \(error.localizedDescription)"
-            return
-        }
-        guard let chars = service.characteristics else { return }
-        for c in chars {
+        if let error = error { statusMessage = "Lỗi characteristic: \(error.localizedDescription)"; return }
+        for c in (service.characteristics ?? []) {
             if c.uuid == AOHIConstants.rxCharUUID { rxCharacteristic = c }
             if c.uuid == AOHIConstants.txCharUUID { txCharacteristic = c }
         }
         guard let rx = rxCharacteristic, txCharacteristic != nil else {
-            statusMessage = "Thiết bị thiếu kênh giao tiếp RX/TX của AOHI."
-            disconnect()
-            return
+            statusMessage = "Thiếu kênh RX/TX của AOHI."; disconnect(); return
         }
-        parser.reset()
-        seq = 0
-        pollInFlight = false
-        lastTelemetryTick = nil
-        lastCmd6RxDate = .distantPast
+        parser.reset(); seq = 0; pollInFlight = false; lastTelemetryTick = nil; lastCmd6RxDate = .distantPast
         peripheral.setNotifyValue(true, for: rx)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
-        if let error = error {
-            statusMessage = "Không bật được thông báo RX: \(error.localizedDescription)"
-            return
-        }
+        if let error = error { statusMessage = "Không bật được Notify: \(error.localizedDescription)"; return }
         guard characteristic.isNotifying else { return }
-        let name = peripheral.name ?? "AOHI 170W"
+        let name = peripheral.name ?? "AOHI Charger"
         connectionState = .connected(name)
         statusMessage = "Đã kết nối: \(name)"
         syncModeBadge = "Đang đồng bộ"
         updateIdleTimer()
         UINotificationFeedbackGenerator().notificationOccurred(.success)
-
-        // Official handshake verified from bluetoothd-hci-latest.pklg
-        sendFrame(cmd: 1)
-        sendFrame(cmd: 4)
-        sendFrame(cmd: 2)
-        sendFrame(cmd: 3)
+        sendFrame(cmd: 1); sendFrame(cmd: 4); sendFrame(cmd: 2); sendFrame(cmd: 3)
         startWatchdog()
     }
 

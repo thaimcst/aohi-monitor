@@ -1,20 +1,113 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Native UIActivityViewController Wrapper (iOS 15+)
 struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
-
     func makeUIViewController(context: Context) -> UIActivityViewController {
         UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
-
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - Session History Card
+struct SessionHistoryCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("Lịch sử các phiên sạc")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    Spacer()
+                    Text("\(ble.savedSessions.count) phiên")
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(UITheme.surface2))
+                        .foregroundColor(UITheme.muted)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(UITheme.muted)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                Divider().overlay(UITheme.line)
+                HStack {
+                    Text("So sánh tốc độ sạc / Wh giữa các cáp & máy")
+                        .font(.system(size: 11))
+                        .foregroundColor(UITheme.muted)
+                    Spacer()
+                    Button("Lưu phiên") { ble.saveCurrentSession() }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(ble.accentColor)
+                    if !ble.savedSessions.isEmpty {
+                        Button("Xóa") { ble.clearSavedSessions() }
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(UITheme.bad)
+                            .padding(.leading, 8)
+                    }
+                }
+
+                if ble.savedSessions.isEmpty {
+                    Text("Chưa có phiên nào được lưu.")
+                        .font(.system(size: 12))
+                        .foregroundColor(UITheme.dim)
+                        .padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 7) {
+                        ForEach(ble.savedSessions.prefix(10)) { s in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(s.title)
+                                        .font(.system(size: 12.5, weight: .semibold))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                    Text("\(s.dateText) · \(UITheme.formatDuration(Double(s.durationSec))) · \(s.reason)")
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundColor(UITheme.muted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(String(format: "%.2f Wh", s.energyWh))
+                                        .font(.system(size: 12.5, weight: .bold, design: .monospaced))
+                                        .foregroundColor(ble.accentColor)
+                                    Text(String(format: "Đỉnh %.1fW · %@", s.peakW, s.costText))
+                                        .font(.system(size: 10.5, design: .monospaced))
+                                        .foregroundColor(UITheme.muted)
+                                }
+                            }
+                            .padding(10)
+                            .background(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(UITheme.surface2)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1))
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        .instrumentCard()
+    }
 }
 
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
 struct DeviceInfoCardView: View {
     let info: DeviceHardwareInfo
+    let profile: ChargerModelProfile
+
+    private var portFwSummary: String {
+        guard !info.portFws.isEmpty else { return "–" }
+        return profile.ports.map { info.portFws[$0.fwTag(for: profile)] ?? "–" }.joined(separator: " · ")
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -38,7 +131,7 @@ struct DeviceInfoCardView: View {
                 infoCell("Nền tảng / Giao thức", info.platform.isEmpty ? "–" : "\(info.platform) · HW \(info.hwRev) · v\(info.protoVer)")
                 infoCell("Địa chỉ MAC", info.mac.isEmpty ? "–" : info.mac)
                 infoCell("Số sê-ri", info.serial.isEmpty ? "–" : info.serial)
-                infoCell("FW cổng C1 · C2 · A", (info.portFwC1.isEmpty && info.portFwC2.isEmpty) ? "–" : "\(info.portFwC1) · \(info.portFwC2) · \(info.portFwA)")
+                infoCell("FW MCU từng cổng", portFwSummary)
             }
         }
         .instrumentCard()
@@ -46,9 +139,7 @@ struct DeviceInfoCardView: View {
 
     private func infoCell(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.system(size: 11))
-                .foregroundColor(UITheme.muted)
+            Text(label).font(.system(size: 11)).foregroundColor(UITheme.muted)
             Text(value)
                 .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
                 .foregroundColor(UITheme.text)
@@ -60,10 +151,7 @@ struct DeviceInfoCardView: View {
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(UITheme.surface2)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(UITheme.line, lineWidth: 1)
-                )
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1))
         )
     }
 }
@@ -98,29 +186,21 @@ struct DiagnosticsCardView: View {
 
             if expanded {
                 Divider().overlay(UITheme.line)
-
                 Text("Thanh ghi TLV hiện tại (CMD 4)")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(UITheme.muted)
+                    .font(.system(size: 11.5)).foregroundColor(UITheme.muted)
 
                 let sortedKeys = ble.registers.keys.sorted()
                 if sortedKeys.isEmpty {
-                    Text("Chưa có dữ liệu")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(UITheme.dim)
+                    Text("Chưa có dữ liệu").font(.system(size: 12, design: .monospaced)).foregroundColor(UITheme.dim)
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 6)], spacing: 6) {
                         ForEach(sortedKeys, id: \.self) { k in
                             HStack(spacing: 4) {
-                                Text("t\(k):")
-                                    .foregroundColor(UITheme.muted)
-                                Text("\(ble.registers[k] ?? 0)")
-                                    .foregroundColor(UITheme.text)
-                                    .fontWeight(.semibold)
+                                Text(String(format: "0x%02X:", k)).foregroundColor(UITheme.muted)
+                                Text("\(ble.registers[k] ?? 0)").foregroundColor(UITheme.text).fontWeight(.semibold)
                             }
                             .font(.system(size: 11, design: .monospaced))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.bg))
                         }
@@ -128,9 +208,7 @@ struct DiagnosticsCardView: View {
                 }
 
                 HStack {
-                    Text("Nhật ký khung gần nhất (30 khung)")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(UITheme.muted)
+                    Text("30 khung BLE gần nhất").font(.system(size: 11.5)).foregroundColor(UITheme.muted)
                     Spacer()
                     Button("Xóa nhật ký") { ble.clearLogs() }
                         .font(.system(size: 11.5, weight: .semibold))
@@ -140,21 +218,14 @@ struct DiagnosticsCardView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         if ble.frameLogs.isEmpty {
-                            Text("Chưa có khung nào.")
-                                .font(.system(size: 11.5, design: .monospaced))
-                                .foregroundColor(UITheme.dim)
+                            Text("Chưa có khung nào.").font(.system(size: 11.5, design: .monospaced)).foregroundColor(UITheme.dim)
                         } else {
                             ForEach(ble.frameLogs) { item in
                                 HStack(spacing: 5) {
                                     Text(item.timeText).foregroundColor(UITheme.dim)
-                                    Text(item.isTX ? "TX" : "RX")
-                                        .fontWeight(.bold)
-                                        .foregroundColor(item.isTX ? UITheme.warn : ble.accentColor)
-                                    Text("c\(item.cmd) (\(item.length)B)")
-                                        .foregroundColor(UITheme.text)
-                                    Text(item.note.isEmpty ? item.hexPreview : item.note)
-                                        .foregroundColor(UITheme.muted)
-                                        .lineLimit(1)
+                                    Text(item.isTX ? "TX" : "RX").fontWeight(.bold).foregroundColor(item.isTX ? UITheme.warn : ble.accentColor)
+                                    Text("c\(item.cmd)(\(item.length)B)").foregroundColor(UITheme.text)
+                                    Text(item.note.isEmpty ? item.hexPreview : item.note).foregroundColor(UITheme.muted).lineLimit(1)
                                 }
                                 .font(.system(size: 11, design: .monospaced))
                             }
@@ -162,20 +233,16 @@ struct DiagnosticsCardView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(height: 150)
+                .frame(height: 145)
                 .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(UITheme.bg)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1))
-                )
+                .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.bg).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
             }
         }
         .instrumentCard()
     }
 }
 
-// MARK: - BLE Scanner Sheet (iOS 15+)
+// MARK: - BLE Scanner Sheet
 struct ScannerSheetView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
@@ -188,8 +255,7 @@ struct ScannerSheetView: View {
                     HStack(spacing: 10) {
                         ProgressView().tint(ble.accentColor)
                         Text("Đang tìm củ sạc AOHI (AOC-*) gần đây…")
-                            .font(.system(size: 13.5))
-                            .foregroundColor(UITheme.muted)
+                            .font(.system(size: 13.5)).foregroundColor(UITheme.muted)
                         Spacer()
                     }
                     .padding(12)
@@ -198,49 +264,29 @@ struct ScannerSheetView: View {
                     if ble.discovered.isEmpty {
                         Spacer()
                         VStack(spacing: 10) {
-                            Image(systemName: "bolt.horizontal.circle")
-                                .font(.system(size: 42))
-                                .foregroundColor(UITheme.dim)
-                            Text("Chưa thấy củ sạc AOHI nào")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(UITheme.text)
+                            Image(systemName: "bolt.horizontal.circle").font(.system(size: 42)).foregroundColor(UITheme.dim)
+                            Text("Chưa thấy củ sạc AOHI nào").font(.system(size: 15, weight: .semibold)).foregroundColor(UITheme.text)
                             Text("Đảm bảo củ sạc đang cắm điện và app AOHI chính hãng đã tắt hẳn.")
-                                .font(.system(size: 13))
-                                .foregroundColor(UITheme.muted)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 24)
+                                .font(.system(size: 13)).foregroundColor(UITheme.muted)
+                                .multilineTextAlignment(.center).padding(.horizontal, 24)
                         }
                         Spacer()
                     } else {
                         ScrollView {
                             VStack(spacing: 8) {
                                 ForEach(ble.discovered) { item in
-                                    Button {
-                                        ble.connect(to: item)
-                                    } label: {
+                                    Button { ble.connect(to: item) } label: {
                                         HStack {
                                             VStack(alignment: .leading, spacing: 3) {
-                                                Text(item.name)
-                                                    .font(.system(size: 15, weight: .semibold))
-                                                    .foregroundColor(UITheme.text)
-                                                Text("\(item.id.uuidString.prefix(18))…")
-                                                    .font(.system(size: 11.5, design: .monospaced))
-                                                    .foregroundColor(UITheme.muted)
+                                                Text(item.name).font(.system(size: 15, weight: .semibold)).foregroundColor(UITheme.text)
+                                                Text("\(item.id.uuidString.prefix(18))…").font(.system(size: 11.5, design: .monospaced)).foregroundColor(UITheme.muted)
                                             }
                                             Spacer()
-                                            Text("\(item.rssi) dBm")
-                                                .font(.system(size: 12, design: .monospaced))
-                                                .foregroundColor(ble.accentColor)
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 12))
-                                                .foregroundColor(UITheme.dim)
+                                            Text("\(item.rssi) dBm").font(.system(size: 12, design: .monospaced)).foregroundColor(ble.accentColor)
+                                            Image(systemName: "chevron.right").font(.system(size: 12)).foregroundColor(UITheme.dim)
                                         }
                                         .padding(14)
-                                        .background(
-                                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                .fill(UITheme.surface)
-                                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.line, lineWidth: 1))
-                                        )
+                                        .background(RoundedRectangle(cornerRadius: 14).fill(UITheme.surface).overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.line, lineWidth: 1)))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -254,10 +300,7 @@ struct ScannerSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Đóng") {
-                        ble.stopScan()
-                        dismiss()
-                    }
+                    Button("Đóng") { ble.stopScan(); dismiss() }
                 }
             }
         }
@@ -266,7 +309,7 @@ struct ScannerSheetView: View {
     }
 }
 
-// MARK: - Settings & Export Sheet (iOS 15+)
+// MARK: - Settings & Export Sheet
 struct SettingsSheetView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
@@ -283,48 +326,61 @@ struct SettingsSheetView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Cảnh báo & Pin") {
-                    Picker("Cảnh báo nhiệt độ cao", selection: $ble.hotThresholdC) {
-                        ForEach([50, 55, 60, 65, 70], id: \.self) { t in
-                            Text("\(t) °C").tag(t)
+                Section("Bảo vệ thông minh") {
+                    Toggle(isOn: $ble.thermalAutoProtect) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Bảo vệ quá nhiệt chủ động")
+                            Text("Vượt ngưỡng nhiệt tự hạ từ Turbo → Smart Mode")
+                                .font(.caption).foregroundColor(.secondary)
                         }
+                    }
+
+                    Picker("Ngưỡng nhiệt độ cảnh báo", selection: $ble.hotThresholdC) {
+                        ForEach([50, 55, 60, 65, 70], id: \.self) { t in Text("\(t) °C").tag(t) }
+                    }
+
+                    Picker("Thời gian chờ Auto Cut-off (< 2W)", selection: $ble.cutoffDelayMinutes) {
+                        Text("1 phút").tag(1)
+                        Text("3 phút").tag(3)
+                        Text("5 phút").tag(5)
+                        Text("10 phút").tag(10)
                     }
 
                     Toggle(isOn: $ble.notifyNearFull) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Báo khi thiết bị gần đầy")
-                            Text("Thông báo khi công suất < 2 W liên tục 5 phút")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text("Gửi thông báo iOS khi công suất < 2 W")
+                                .font(.caption).foregroundColor(.secondary)
                         }
                     }
+                }
 
+                Section("Giá điện & Mẫu củ sạc Xem thử") {
+                    Stepper("Đơn giá điện: \(ble.kwhPriceVND) đ/kWh", value: $ble.kwhPriceVND, in: 1000...10000, step: 500)
+
+                    Picker("Mẫu củ sạc Xem thử", selection: Binding(
+                        get: { ble.demoProfile },
+                        set: { ble.switchDemoProfile($0) }
+                    )) {
+                        Text("170W · AOC-C024 (3 cổng)").tag(ChargerModelProfile.c024)
+                        Text("240W · AOC-C025 (4 cổng)").tag(ChargerModelProfile.c025)
+                    }
+                }
+
+                Section("Pin & Giao diện") {
                     Toggle(isOn: $ble.ecoMode) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Tiết kiệm pin (Eco)")
-                            Text("Giảm nhịp đồng bộ xuống ~2,5 giây")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
+                            Text("Giảm nhịp đồng bộ xuống ~2,5 giây").font(.caption).foregroundColor(.secondary)
                         }
                     }
+                    Toggle("Keep Screen On (giữ sáng màn hình)", isOn: $ble.keepScreenAwake)
 
-                    Toggle("Giữ màn hình luôn sáng khi đang nối", isOn: $ble.keepScreenAwake)
-                }
-
-                Section("Màu chủ đạo") {
                     HStack(spacing: 14) {
                         ForEach(accents, id: \.0) { hex, color, label in
-                            Button {
-                                ble.accentHex = hex
-                            } label: {
-                                Circle()
-                                    .fill(color)
-                                    .frame(width: 28, height: 28)
-                                    .overlay(
-                                        Circle()
-                                            .stroke(Color.white, lineWidth: ble.accentHex == hex ? 2.5 : 0)
-                                            .padding(-3)
-                                    )
+                            Button { ble.accentHex = hex } label: {
+                                Circle().fill(color).frame(width: 28, height: 28)
+                                    .overlay(Circle().stroke(Color.white, lineWidth: ble.accentHex == hex ? 2.5 : 0).padding(-3))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(label)
@@ -335,25 +391,22 @@ struct SettingsSheetView: View {
                 }
 
                 Section("Dữ liệu phiên (\(ble.history.count) mẫu)") {
-                    if ble.history.isEmpty {
-                        Text("Chưa có dữ liệu lịch sử để xuất CSV.")
-                            .foregroundColor(.secondary)
-                    } else {
-                        Button {
-                            exportCSVFile()
-                        } label: {
+                    Button { ble.saveCurrentSession() } label: {
+                        Label("Lưu phiên sạc hiện tại", systemImage: "bookmark")
+                    }
+
+                    if !ble.history.isEmpty {
+                        Button { exportCSVFile() } label: {
                             Label("Chia sẻ / Lưu tệp CSV", systemImage: "square.and.arrow.up")
                         }
                     }
 
-                    Button(role: .destructive) {
-                        ble.resetSession()
-                    } label: {
+                    Button(role: .destructive) { ble.resetSession() } label: {
                         Label("Đặt lại số đo phiên", systemImage: "arrow.counterclockwise")
                     }
                 }
             }
-            .navigationTitle("Tùy chọn")
+            .navigationTitle("Tùy chọn & Bảo vệ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -361,17 +414,14 @@ struct SettingsSheetView: View {
                 }
             }
             .sheet(isPresented: $showShareSheet) {
-                if let url = csvShareURL {
-                    ActivityShareSheet(items: [url])
-                }
+                if let url = csvShareURL { ActivityShareSheet(items: [url]) }
             }
         }
         .navigationViewStyle(.stack)
     }
 
     private func exportCSVFile() {
-        let tmp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("aohi-charging-log.csv")
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("aohi-\(ble.profile.rawValue)-log.csv")
         do {
             try ble.generateCSV().write(to: tmp, atomically: true, encoding: .utf8)
             csvShareURL = tmp

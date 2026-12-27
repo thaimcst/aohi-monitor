@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PowerChartView: View {
     let history: [TelemetrySample]
+    let profile: ChargerModelProfile
     @State private var windowSeconds: Int = 60
     @State private var selectedIndex: Int? = nil
 
@@ -136,6 +137,9 @@ struct PowerChartView: View {
 
                             drawSeries(\.c1W, color: PortID.c1.color, width: 1.5, fill: false)
                             drawSeries(\.c2W, color: PortID.c2.color, width: 1.5, fill: false)
+                            if profile == .c025 {
+                                drawSeries(\.c3W, color: PortID.c3.color, width: 1.5, fill: false)
+                            }
                             drawSeries(\.aW,  color: PortID.a.color,  width: 1.5, fill: false)
                             drawSeries(\.totalW, color: UITheme.text, width: 2.1, fill: true)
 
@@ -187,10 +191,11 @@ struct PowerChartView: View {
             }
             .frame(height: 185)
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 legendDot("Tổng", color: UITheme.text)
                 legendDot("C1", color: PortID.c1.color)
                 legendDot("C2", color: PortID.c2.color)
+                if profile == .c025 { legendDot("C3", color: PortID.c3.color) }
                 legendDot("A", color: PortID.a.color)
                 Spacer()
                 Text(String(format: "Đỉnh: %.1f W", windowPeak))

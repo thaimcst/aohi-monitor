@@ -6,7 +6,34 @@ enum AOHIConstants {
     static let serviceUUID = CBUUID(string: "FFFF")
     static let rxCharUUID  = CBUUID(string: "1234")
     static let txCharUUID  = CBUUID(string: "07AF27A5-9C22-11EA-9AFE-02FCDC4E7412")
-    static let maxWatts: Double = 170.0
+}
+
+enum ChargerModelProfile: String, CaseIterable, Identifiable {
+    case c024 = "C024"
+    case c025 = "C025"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .c024: return "170W Smart Charger"
+        case .c025: return "240W Smart Charger"
+        }
+    }
+
+    var maxWatts: Double {
+        switch self {
+        case .c024: return 170.0
+        case .c025: return 240.0
+        }
+    }
+
+    var ports: [PortID] {
+        switch self {
+        case .c024: return [.c1, .c2, .a]
+        case .c025: return [.c1, .c2, .c3, .a]
+        }
+    }
 }
 
 enum ChargerMode: Int, CaseIterable, Identifiable {
@@ -44,6 +71,7 @@ enum ChargerMode: Int, CaseIterable, Identifiable {
 enum PortID: String, CaseIterable, Identifiable {
     case c1 = "C1"
     case c2 = "C2"
+    case c3 = "C3"
     case a  = "A"
 
     var id: String { rawValue }
@@ -52,30 +80,50 @@ enum PortID: String, CaseIterable, Identifiable {
         switch self {
         case .c1: return "USB-C1"
         case .c2: return "USB-C2"
+        case .c3: return "USB-C3"
         case .a:  return "USB-A"
         }
     }
 
-    var shortLabel: String {
-        switch self {
-        case .c1: return "C1"
-        case .c2: return "C2"
-        case .a:  return "A"
-        }
-    }
+    var shortLabel: String { rawValue }
+
+    var isUSBA: Bool { self == .a }
 
     var color: Color {
         switch self {
         case .c1: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 AOHI Gold
         case .c2: return Color(red: 0.133, green: 0.827, blue: 0.933) // #22D3EE Cyan
+        case .c3: return Color(red: 0.984, green: 0.573, blue: 0.235) // #FB923C Orange
         case .a:  return Color(red: 0.204, green: 0.827, blue: 0.600) // #34D399 Emerald
         }
     }
 
-    var vTag: UInt8  { switch self { case .c1: return 3;  case .c2: return 8;  case .a: return 13 } }
-    var iTag: UInt8  { switch self { case .c1: return 4;  case .c2: return 9;  case .a: return 14 } }
-    var pTag: UInt8  { switch self { case .c1: return 5;  case .c2: return 10; case .a: return 15 } }
-    var stTag: UInt8 { switch self { case .c1: return 7;  case .c2: return 12; case .a: return 17 } }
+    // Verified tag mappings for both AOC-C024 (3-port) and AOC-C025 (4-port)
+    func vTag(for profile: ChargerModelProfile) -> UInt8 {
+        switch (profile, self) {
+        case (_, .c1):     return 0x03
+        case (_, .c2):     return 0x08
+        case (.c025, .c3): return 0x0D
+        case (.c024, .a):  return 0x0D
+        case (.c025, .a):  return 0x15
+        default:           return 0x0D
+        }
+    }
+
+    func iTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 1 }
+    func pTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 2 }
+    func stTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 4 }
+
+    func fwTag(for profile: ChargerModelProfile) -> UInt8 {
+        switch (profile, self) {
+        case (_, .c1):     return 1
+        case (_, .c2):     return 2
+        case (.c025, .c3): return 3
+        case (.c024, .a):  return 3
+        case (.c025, .a):  return 4
+        default:           return 3
+        }
+    }
 }
 
 enum PortStatus: Equatable {
@@ -117,9 +165,7 @@ struct DeviceHardwareInfo {
     var platform: String = ""
     var hwRev: String = ""
     var protoVer: String = ""
-    var portFwC1: String = ""
-    var portFwC2: String = ""
-    var portFwA: String = ""
+    var portFws: [UInt8: String] = [:]
 
     var isLoaded: Bool {
         !model.isEmpty || !firmware.isEmpty || !platform.isEmpty
@@ -132,15 +178,25 @@ struct TelemetrySample: Identifiable {
     let totalW: Double
     let c1W: Double
     let c2W: Double
+    let c3W: Double
     let aW: Double
-    let v1: Double
-    let i1: Double
-    let v2: Double
-    let i2: Double
-    let va: Double
-    let ia: Double
+    let v1: Double; let i1: Double
+    let v2: Double; let i2: Double
+    let v3: Double; let i3: Double
+    let va: Double; let ia: Double
     let tempC: Int?
     let mode: ChargerMode?
+}
+
+struct SavedChargingSession: Identifiable, Codable {
+    let id: UUID
+    let dateText: String
+    let title: String
+    let reason: String
+    let energyWh: Double
+    let peakW: Double
+    let durationSec: Int
+    let costText: String
 }
 
 struct FrameLogEntry: Identifiable {
@@ -192,9 +248,7 @@ enum AOHIProtocol {
         var out: [UInt8: UInt64] = [:]
         for (tag, val) in raw {
             var n: UInt64 = 0
-            for b in val {
-                n = (n << 8) | UInt64(b)
-            }
+            for b in val { n = (n << 8) | UInt64(b) }
             out[tag] = n
         }
         return out
@@ -222,9 +276,9 @@ enum AOHIProtocol {
         if watts <= 0.5 && mV < 1000 { return "Trống" }
         let v = Double(mV) / 1000.0
         if watts <= 0.5 { return String(format: "%.1fV Chờ", v) }
-        if port == .a {
-            if v > 10.5 { return "QC / 12V" }
-            if v > 7.5  { return "QC / 9V" }
+        if port.isUSBA {
+            if v > 10.5 { return "QC 12V" }
+            if v > 7.5  { return "QC 9V" }
             return "USB 5V"
         }
         let standardVolts: [Double] = [5, 9, 12, 15, 20, 28]
@@ -248,31 +302,19 @@ final class AOHIFrameParser {
     var onFrame: ((UInt8, Data, UInt8) -> Void)?
     var onChecksumError: (() -> Void)?
 
-    func reset() {
-        buffer.removeAll(keepingCapacity: true)
-    }
+    func reset() { buffer.removeAll(keepingCapacity: true) }
 
     func push(_ chunk: Data) {
         buffer.append(contentsOf: chunk)
         var head = 0
         while buffer.count - head >= 9 {
-            if buffer[head] != 0x55 || buffer[head + 1] != 0xAA {
-                head += 1
-                continue
-            }
+            if buffer[head] != 0x55 || buffer[head + 1] != 0xAA { head += 1; continue }
             let plen = (Int(buffer[head + 6]) << 8) | Int(buffer[head + 7])
             let total = 9 + plen
-            if total > 512 {
-                head += 1
-                continue
-            }
-            if buffer.count - head < total {
-                break
-            }
+            if total > 512 { head += 1; continue }
+            if buffer.count - head < total { break }
             var sum: UInt8 = 0
-            for i in head..<(head + total - 1) {
-                sum = sum &+ buffer[i]
-            }
+            for i in head..<(head + total - 1) { sum = sum &+ buffer[i] }
             if sum == buffer[head + total - 1] {
                 let seq = buffer[head + 3]
                 let cmd = buffer[head + 4]
@@ -283,8 +325,6 @@ final class AOHIFrameParser {
             }
             head += total
         }
-        if head > 0 {
-            buffer.removeFirst(head)
-        }
+        if head > 0 { buffer.removeFirst(head) }
     }
 }
