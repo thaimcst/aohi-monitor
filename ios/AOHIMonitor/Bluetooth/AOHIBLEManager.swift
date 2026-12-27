@@ -494,10 +494,10 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             (5, is240 ? [0xC7, 0x09, 0x33, 0x73, 0x22, 0x92] : [0xC7, 0x09, 0x05, 0x02, 0xF8, 0x33])
         ])))
         parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 2, data: encTlv([(1, sb("MISSION")), (2, sb("00")), (3, sb("0.2.1"))])))
-        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 3, data: encTlv(
-            is240 ? [(1, sb("0.4.0")), (2, sb("0.2.7")), (3, sb("0.1.3")), (4, sb("0.2.2"))]
-                  : [(1, sb("0.7.7")), (2, sb("0.7.9")), (3, sb("0.5.3"))]
-        )))
+        let fwEntries: [(UInt8, [UInt8])] = is240
+            ? [(1, sb("0.4.0")), (2, sb("0.2.7")), (3, sb("0.1.3")), (4, sb("0.2.2"))]
+            : [(1, sb("0.7.7")), (2, sb("0.7.9")), (3, sb("0.5.3"))]
+        parser.push(AOHIProtocol.buildFrame(seq: 0, cmd: 3, data: encTlv(fwEntries)))
 
         currentMode = .smart; registers[1] = 2
 
