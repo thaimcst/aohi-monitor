@@ -321,6 +321,292 @@ struct DailyEnergyCardView: View {
     }
 }
 
+// MARK: - Session Curve Analytics & Shareable Report Card
+struct SessionReportCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var showShareSheet = false
+    @State private var shareText = ""
+
+    private func gradeColor(_ g: String) -> Color {
+        switch g {
+        case "A+", "A": return UITheme.ok
+        case "B": return ble.accentColor
+        case "C": return UITheme.bad
+        default: return UITheme.muted
+        }
+    }
+
+    var body: some View {
+        let rep = ble.computeSessionReport()
+        let gCol = gradeColor(rep.grade)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Phân tích & Báo cáo phiên")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    Text(rep.gradeNote)
+                        .font(.system(size: 11))
+                        .foregroundColor(UITheme.muted)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Text(rep.grade)
+                    .font(.system(size: 18, weight: .black, design: .monospaced))
+                    .foregroundColor(gCol)
+                    .frame(width: 44, height: 34)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(gCol.opacity(0.14))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(gCol.opacity(0.5), lineWidth: 1))
+                    )
+            }
+
+            HStack(spacing: 8) {
+                reportKpi("TB Công suất", String(format: "%.1f W", rep.avgWatts), ble.accentColor)
+                reportKpi("Đỉnh phiên", String(format: "%.1f W", rep.peakWatts), .white)
+                reportKpi("Nhiệt tối đa", rep.maxTempC.map { "\($0) °C" } ?? "–", (rep.maxTempC ?? 0) >= ble.hotThresholdC ? UITheme.bad : UITheme.ok)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let fW = rep.sampleCount > 0 ? w * CGFloat(rep.fastPct) / 100.0 : 0
+                    let mW = rep.sampleCount > 0 ? w * CGFloat(rep.mediumPct) / 100.0 : 0
+                    let tW = rep.sampleCount > 0 ? max(0, w - fW - mW) : 0
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.07))
+                        HStack(spacing: 0) {
+                            if fW > 0 { Rectangle().fill(ble.accentColor).frame(width: fW) }
+                            if mW > 0 { Rectangle().fill(PortID.c2.color).frame(width: mW) }
+                            if tW > 0 { Rectangle().fill(UITheme.ok).frame(width: tW) }
+                        }
+                        .clipShape(Capsule())
+                    }
+                }
+                .frame(height: 9)
+
+                HStack {
+                    phaseLegend("Nhanh ≥40W", "\(rep.fastPct)%", ble.accentColor)
+                    Spacer()
+                    phaseLegend("Vừa 15–40W", "\(rep.mediumPct)%", PortID.c2.color)
+                    Spacer()
+                    phaseLegend("Nhỏ giọt", "\(rep.tricklePct)%", UITheme.ok)
+                }
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    let txt = ble.buildShareableReportText()
+                    UIPasteboard.general.string = txt
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    ble.showToast("Đã sao chép báo cáo phiên sạc!")
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.on.doc").font(.system(size: 11, weight: .bold))
+                        Text("Sao chép").font(.system(size: 12, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 11).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 11).stroke(UITheme.line, lineWidth: 1)))
+                    .foregroundColor(UITheme.text)
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    shareText = ble.buildShareableReportText()
+                    showShareSheet = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "square.and.arrow.up").font(.system(size: 11, weight: .bold))
+                        Text("Chia sẻ báo cáo").font(.system(size: 12, weight: .bold))
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 11).fill(ble.accentColor))
+                    .foregroundColor(UITheme.goldInk)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .instrumentCard()
+        .sheet(isPresented: $showShareSheet) {
+            ActivityShareSheet(items: [shareText])
+        }
+    }
+
+    private func reportKpi(_ title: String, _ val: String, _ color: Color) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 9.5)).foregroundColor(UITheme.muted)
+            Text(val).font(.system(size: 12.5, weight: .bold, design: .monospaced)).foregroundColor(color).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 7).padding(.horizontal, 5)
+        .background(RoundedRectangle(cornerRadius: 10).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1)))
+    }
+
+    private func phaseLegend(_ label: String, _ pct: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text("\(label) \(pct)").font(.system(size: 10, design: .monospaced)).foregroundColor(UITheme.muted)
+        }
+    }
+}
+
+// MARK: - Real-Time Clock Schedule Card (HH:mm)
+struct ClockScheduleCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var expanded = false
+    @State private var selectedTime: Date = {
+        var comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+        comps.hour = 1; comps.minute = 0
+        return Calendar.current.date(from: comps) ?? Date()
+    }()
+    @State private var selectedPortCode: String = "ALL"
+    @State private var turnOn: Bool = false
+
+    private var activeCount: Int { ble.clockSchedules.filter { $0.enabled }.count }
+
+    private var portOptions: [(String, String)] {
+        var opts: [(String, String)] = [("ALL", "Tất cả cổng")]
+        for p in ble.profile.ports { opts.append((p.shortLabel, p.label)) }
+        return opts
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("Lịch hẹn giờ thực (HH:mm)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    Spacer()
+                    Text("\(activeCount) lịch bật")
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(activeCount > 0 ? ble.accentColor.opacity(0.2) : UITheme.surface2))
+                        .foregroundColor(activeCount > 0 ? ble.accentColor : UITheme.muted)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(UITheme.muted)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                Divider().overlay(UITheme.line)
+
+                // Quick 1-tap schedule templates
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        quickSchedulePill("01:00 Tắt hết") { ble.addClockSchedule(hour: 1, minute: 0, portCode: "ALL", turnOn: false) }
+                        quickSchedulePill("05:30 Bật hết") { ble.addClockSchedule(hour: 5, minute: 30, portCode: "ALL", turnOn: true) }
+                        quickSchedulePill("23:30 Tắt C1") { ble.addClockSchedule(hour: 23, minute: 30, portCode: "C1", turnOn: false) }
+                    }
+                }
+
+                // Custom Schedule Builder
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        DatePicker("", selection: $selectedTime, displayedComponents: .hourAndMinute)
+                            .labelsHidden()
+                            .colorScheme(.dark)
+
+                        Menu {
+                            ForEach(portOptions, id: \.0) { code, title in
+                                Button(title) { selectedPortCode = code }
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(selectedPortCode == "ALL" ? "Tất cả" : selectedPortCode)
+                                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9))
+                            }
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+                        }
+
+                        Button(turnOn ? "Bật" : "Tắt") { turnOn.toggle() }
+                            .font(.system(size: 12, weight: .bold))
+                            .padding(.horizontal, 11).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(turnOn ? UITheme.ok.opacity(0.18) : UITheme.bad.opacity(0.18))
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(turnOn ? UITheme.ok.opacity(0.5) : UITheme.bad.opacity(0.5), lineWidth: 1)))
+                            .foregroundColor(turnOn ? UITheme.ok : Color(red: 0.99, green: 0.65, blue: 0.65))
+                            .buttonStyle(.plain)
+
+                        Spacer()
+
+                        Button("+ Thêm") {
+                            let comps = Calendar.current.dateComponents([.hour, .minute], from: selectedTime)
+                            ble.addClockSchedule(hour: comps.hour ?? 1, minute: comps.minute ?? 0, portCode: selectedPortCode, turnOn: turnOn)
+                        }
+                        .font(.system(size: 12, weight: .bold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(ble.accentColor))
+                        .foregroundColor(UITheme.goldInk)
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(9)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.32)).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+
+                if ble.clockSchedules.isEmpty {
+                    Text("Chưa có lịch hẹn nào. Lịch chạy khi app đang kết nối củ sạc.")
+                        .font(.system(size: 11.5)).foregroundColor(UITheme.dim).padding(.vertical, 2)
+                } else {
+                    VStack(spacing: 7) {
+                        ForEach(ble.clockSchedules) { rule in
+                            HStack(spacing: 10) {
+                                Text(rule.timeLabel)
+                                    .font(.system(size: 17, weight: .black, design: .monospaced))
+                                    .foregroundColor(rule.enabled ? ble.accentColor : UITheme.dim)
+
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(rule.actionLabel)
+                                        .font(.system(size: 12.5, weight: .bold))
+                                        .foregroundColor(rule.enabled ? (rule.turnOn ? UITheme.ok : Color(red: 0.99, green: 0.65, blue: 0.65)) : UITheme.muted)
+                                    Text(rule.portLabel)
+                                        .font(.system(size: 11)).foregroundColor(UITheme.muted)
+                                }
+
+                                Spacer()
+
+                                Toggle("", isOn: Binding(
+                                    get: { rule.enabled },
+                                    set: { ble.toggleClockSchedule(id: rule.id, enabled: $0) }
+                                ))
+                                .labelsHidden()
+                                .tint(ble.accentColor)
+
+                                Button { ble.deleteClockSchedule(id: rule.id) } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 12.5))
+                                        .foregroundColor(UITheme.bad.opacity(0.85))
+                                        .padding(6)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 11).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+                        }
+                    }
+                }
+            }
+        }
+        .instrumentCard()
+    }
+
+    private func quickSchedulePill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(ble.accentColor.opacity(0.4), lineWidth: 1)))
+            .foregroundColor(ble.accentColor)
+            .buttonStyle(.plain)
+    }
+}
+
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
 struct DeviceInfoCardView: View {
     let info: DeviceHardwareInfo
@@ -672,6 +958,29 @@ struct SettingsSheetView: View {
                     )) {
                         Text("170W · AOC-C024 (3 cổng)").tag(ChargerModelProfile.c024)
                         Text("240W · AOC-C025 (4 cổng)").tag(ChargerModelProfile.c025)
+                    }
+                }
+
+                Section("Kết nối & Màn chờ StandBy") {
+                    Toggle(isOn: $ble.autoConnectEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Tự động kết nối củ sạc đã lưu")
+                            Text(ble.savedChargerName.isEmpty ? "Tự nối lại củ sạc gần nhất khi mở app" : "Đã nhớ: \(ble.savedChargerName)")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+
+                    if !ble.savedChargerName.isEmpty {
+                        Button(role: .destructive) { ble.forgetSavedCharger() } label: {
+                            Label("Quên củ sạc đã lưu (\(ble.savedChargerName))", systemImage: "trash")
+                        }
+                    }
+
+                    Picker("Tự vào màn chờ OLED khi rảnh", selection: $ble.autoStandbySec) {
+                        Text("Tắt").tag(0)
+                        Text("Sau 30 giây").tag(30)
+                        Text("Sau 60 giây").tag(60)
+                        Text("Sau 2 phút").tag(120)
                     }
                 }
 

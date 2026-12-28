@@ -124,6 +124,14 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var accentHex: String {
         didSet { UserDefaults.standard.set(accentHex, forKey: "aohi_accent") }
     }
+    @Published var autoConnectEnabled: Bool {
+        didSet { UserDefaults.standard.set(autoConnectEnabled, forKey: "aohi_auto_connect") }
+    }
+    @Published var autoStandbySec: Int {
+        didSet { UserDefaults.standard.set(autoStandbySec, forKey: "aohi_auto_standby_sec") }
+    }
+    @Published var savedChargerName: String = ""
+    @Published var clockSchedules: [ClockScheduleRule] = []
 
     var accentColor: Color {
         switch accentHex {
@@ -216,6 +224,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var lastDailySaveDate = Date.distantPast
     private var benchSamples: [(w: Double, v: Double, a: Double)] = []
     private var benchEndDate: Date? = nil
+    private var didAttemptAutoConnect = false
+    private var lastInteractionDate = Date()
 
     private let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f
@@ -248,6 +258,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.keepScreenAwake = d.object(forKey: "aohi_awake") == nil ? true : d.bool(forKey: "aohi_awake")
         self.deskTheme = DeskOLEDTheme(rawValue: d.string(forKey: "aohi_desk_theme") ?? "gold") ?? .gold
         self.accentHex = d.string(forKey: "aohi_accent") ?? "#FFB800"
+        self.autoConnectEnabled = d.object(forKey: "aohi_auto_connect") == nil ? true : d.bool(forKey: "aohi_auto_connect")
+        self.autoStandbySec = d.integer(forKey: "aohi_auto_standby_sec")
+        self.savedChargerName = d.string(forKey: "aohi_last_name") ?? ""
 
         super.init()
 
@@ -260,6 +273,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         }
         loadSavedSessions()
         loadDailyEnergy()
+        loadClockSchedules()
 
         parser.onFrame = { [weak self] cmd, payload, _ in
             self?.handleParsedFrame(cmd: cmd, payload: payload)
@@ -270,6 +284,10 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
         central = CBCentralManager(delegate: self, queue: .main)
         startCountdownLoop()
+    }
+
+    func markUserActivity() {
+        lastInteractionDate = Date()
     }
 
     // MARK: - Countdown Loop
@@ -294,6 +312,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                     self.finishCableBench()
                 } else {
                     self.benchRemainingSec = rem
+                }
+            }
+            self.evaluateClockSchedules(now: now)
+            if self.autoStandbySec > 0 && !self.isDeskModeActive && (self.connectionState.isConnected || self.connectionState == .demo) {
+                if now.timeIntervalSince(self.lastInteractionDate) >= Double(self.autoStandbySec) {
+                    self.isDeskModeActive = true
                 }
             }
         }
@@ -479,6 +503,183 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         showToast(String(format: "Đo xong Cáp %@: TB %.1fW · ΔV %.2fV (%d/100)", slot, avgW, rippleV, score))
     }
 
+    // MARK: - Clock Schedules (HH:mm)
+    private func portID(forCode code: String) -> PortID? {
+        switch code {
+        case "C1": return .c1
+        case "C2": return .c2
+        case "C3": return .c3
+        case "A":  return .a
+        default:   return nil
+        }
+    }
+
+    func addClockSchedule(hour: Int, minute: Int, portCode: String, turnOn: Bool) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let h = max(0, min(23, hour))
+        let m = max(0, min(59, minute))
+        let rule = ClockScheduleRule(id: UUID(), enabled: true, hour: h, minute: m, portCode: portCode, turnOn: turnOn, lastFiredDay: "")
+        clockSchedules.append(rule)
+        clockSchedules.sort { ($0.hour * 60 + $0.minute) < ($1.hour * 60 + $1.minute) }
+        persistClockSchedules()
+        requestNotificationPermission()
+        showToast("Đã đặt lịch \(rule.timeLabel): \(rule.actionLabel) \(rule.portLabel)")
+    }
+
+    func toggleClockSchedule(id: UUID, enabled: Bool) {
+        guard let idx = clockSchedules.firstIndex(where: { $0.id == id }) else { return }
+        clockSchedules[idx].enabled = enabled
+        persistClockSchedules()
+    }
+
+    func deleteClockSchedule(id: UUID) {
+        clockSchedules.removeAll { $0.id == id }
+        persistClockSchedules()
+        showToast("Đã xóa lịch hẹn giờ.")
+    }
+
+    private func evaluateClockSchedules(now: Date) {
+        guard !clockSchedules.isEmpty, (connectionState.isConnected || connectionState == .demo) else { return }
+        let cal = Calendar.current
+        let h = cal.component(.hour, from: now)
+        let m = cal.component(.minute, from: now)
+        let todayKey = dayKeyFormatter.string(from: now)
+        var dirty = false
+
+        for idx in clockSchedules.indices {
+            let rule = clockSchedules[idx]
+            guard rule.enabled, rule.hour == h, rule.minute == m, rule.lastFiredDay != todayKey else { continue }
+            clockSchedules[idx].lastFiredDay = todayKey
+            dirty = true
+            if rule.portCode == "ALL" {
+                if !rule.turnOn { saveCurrentSession(reason: "Lịch \(rule.timeLabel) tắt hết") }
+                setAllPortsPower(enabled: rule.turnOn)
+            } else if let pid = portID(forCode: rule.portCode), profile.ports.contains(pid) {
+                if !rule.turnOn { saveCurrentSession(reason: "Lịch \(rule.timeLabel) tắt \(rule.portCode)", portFilter: pid) }
+                setPortPower(pid, enabled: rule.turnOn, customToast: "Lịch \(rule.timeLabel): Đã \(rule.turnOn ? "bật" : "tắt") \(pid.label)!")
+            }
+            sendLocalNotification(
+                title: "Lịch sạc \(rule.timeLabel)",
+                body: "AOHI Monitor đã tự \(rule.turnOn ? "bật nguồn" : "tắt nguồn") \(rule.portLabel)."
+            )
+        }
+        if dirty { persistClockSchedules() }
+    }
+
+    private func persistClockSchedules() {
+        if let data = try? JSONEncoder().encode(clockSchedules) {
+            UserDefaults.standard.set(data, forKey: "aohi_clock_scheds_v1")
+        }
+    }
+
+    private func loadClockSchedules() {
+        if let data = UserDefaults.standard.data(forKey: "aohi_clock_scheds_v1"),
+           let decoded = try? JSONDecoder().decode([ClockScheduleRule].self, from: data) {
+            clockSchedules = decoded
+        }
+    }
+
+    // MARK: - Session Curve Analytics & Shareable Report
+    func computeSessionReport() -> SessionReportSummary {
+        let active = history.filter { $0.totalW > 0.5 }
+        guard !active.isEmpty else {
+            return SessionReportSummary(
+                sampleCount: 0, avgWatts: 0, peakWatts: peakWatts,
+                avgTempC: nil, maxTempC: nil,
+                fastPct: 0, mediumPct: 0, tricklePct: 0,
+                grade: "--", gradeNote: "Cắm thiết bị để phân tích đường cong sạc"
+            )
+        }
+        let avgW = active.reduce(0.0) { $0 + $1.totalW } / Double(active.count)
+        let pkW = max(peakWatts, active.map { $0.totalW }.max() ?? 0)
+        let temps = active.compactMap { $0.tempC }
+        let avgTemp: Double? = temps.isEmpty ? nil : Double(temps.reduce(0, +)) / Double(temps.count)
+        let maxTemp: Int? = temps.max()
+
+        let fastCount = active.filter { $0.totalW >= 40.0 }.count
+        let medCount = active.filter { $0.totalW >= 15.0 && $0.totalW < 40.0 }.count
+        let fastPct = Int((Double(fastCount) * 100.0 / Double(active.count)).rounded())
+        let medPct = Int((Double(medCount) * 100.0 / Double(active.count)).rounded())
+        let tricklePct = max(0, 100 - fastPct - medPct)
+
+        let grade: String
+        let note: String
+        if let mt = maxTemp, mt >= hotThresholdC {
+            grade = "C"
+            note = "Nhiệt cao (\(mt)°C) — nên đặt nơi thoáng khí"
+        } else if fastPct >= 50 && (maxTemp ?? 0) < (hotThresholdC - 5) {
+            grade = "A+"
+            note = "Sạc nhanh mạnh & tản nhiệt rất mát"
+        } else if avgW >= 25.0 {
+            grade = "A"
+            note = "Hiệu suất sạc cao & ổn định"
+        } else if avgW >= 10.0 {
+            grade = "B"
+            note = "Sạc ổn định ở mức trung bình"
+        } else {
+            grade = "B"
+            note = "Sạc duy trì / công suất nhỏ"
+        }
+
+        return SessionReportSummary(
+            sampleCount: active.count, avgWatts: avgW, peakWatts: pkW,
+            avgTempC: avgTemp, maxTempC: maxTemp,
+            fastPct: fastPct, mediumPct: medPct, tricklePct: tricklePct,
+            grade: grade, gradeNote: note
+        )
+    }
+
+    func buildShareableReportText() -> String {
+        let rep = computeSessionReport()
+        let tempStr = rep.maxTempC != nil ? "\(rep.maxTempC!)°C (TB \(String(format: "%.1f", rep.avgTempC ?? 0))°C)" : "–"
+        var lines: [String] = [
+            "⚡ BÁO CÁO PHIÊN SẠC AOHI MONITOR",
+            "────────────────────────",
+            "• Thiết bị: \(profile.title)\(deviceInfo.firmware.isEmpty ? "" : " (FW \(deviceInfo.firmware))")",
+            "• Thời điểm: \(sessionDateFormatter.string(from: Date()))",
+            "• Xếp hạng: \(rep.grade) — \(rep.gradeNote)",
+            String(format: "• Công suất: TB %.1f W · Đỉnh %.1f W", rep.avgWatts, rep.peakWatts),
+            "• Điện năng: \(String(format: "%.2f Wh", totalWh)) (~\(formattedCost(wh: totalWh))) · \(UITheme.formatDuration(activeSeconds))",
+            "• Nhiệt độ tối đa: \(tempStr)",
+            "• Phân bổ tải: Nhanh (≥40W) \(rep.fastPct)% | Vừa \(rep.mediumPct)% | Nhỏ giọt \(rep.tricklePct)%"
+        ]
+        let usedPorts = profile.ports.filter { (ports[$0]?.energyWh ?? 0) > 0.01 || (ports[$0]?.peakW ?? 0) > 0.5 }
+        if !usedPorts.isEmpty {
+            lines.append("• Chi tiết cổng:")
+            for p in usedPorts {
+                let r = ports[p] ?? PortReading(id: p)
+                let lbl = (portLabels[p]?.isEmpty == false) ? " (\(portLabels[p]!))" : ""
+                lines.append(String(format: "  - %@%@: %.2f Wh · Đỉnh %.1fW · %@", p.shortLabel, lbl, r.energyWh, r.peakW, r.protocolBadge))
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    // MARK: - Auto-Connect & Saved Charger
+    func tryAutoConnectSavedCharger() {
+        guard central.state == .poweredOn else { return }
+        guard let savedId = UserDefaults.standard.string(forKey: "aohi_last_uuid"),
+              let uuid = UUID(uuidString: savedId) else { return }
+        guard let p = central.retrievePeripherals(withIdentifiers: [uuid]).first else { return }
+        let displayName = p.name ?? (savedChargerName.isEmpty ? "AOHI Charger" : savedChargerName)
+        stopDemo()
+        central.stopScan()
+        wantReconnect = true
+        activePeripheral = p
+        activePeripheral?.delegate = self
+        connectionState = .connecting
+        statusMessage = "Đang tự kết nối lại \(displayName)…"
+        syncModeBadge = "Tự nối lại"
+        central.connect(p, options: nil)
+    }
+
+    func forgetSavedCharger() {
+        UserDefaults.standard.removeObject(forKey: "aohi_last_uuid")
+        UserDefaults.standard.removeObject(forKey: "aohi_last_name")
+        savedChargerName = ""
+        showToast("Đã quên củ sạc AOHI đã lưu.")
+    }
+
     func startScan() {
         stopDemo()
         guard central.state == .poweredOn else {
@@ -520,6 +721,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         activePeripheral = item.peripheral
         activePeripheral?.delegate = self
         UserDefaults.standard.set(item.id.uuidString, forKey: "aohi_last_uuid")
+        UserDefaults.standard.set(item.name, forKey: "aohi_last_name")
+        savedChargerName = item.name
         connectionState = .connecting
         statusMessage = "Đang kết nối tới \(item.name)…"
         syncModeBadge = "Đang nối"
@@ -1140,6 +1343,10 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
             if case .bluetoothUnavailable = connectionState {
                 connectionState = .idle
                 statusMessage = "Bluetooth đã sẵn sàng. Bấm Kết nối để tìm củ sạc."
+            }
+            if autoConnectEnabled && !didAttemptAutoConnect && connectionState == .idle {
+                didAttemptAutoConnect = true
+                tryAutoConnectSavedCharger()
             }
         case .poweredOff:
             connectionState = .bluetoothUnavailable("Bluetooth đang tắt")

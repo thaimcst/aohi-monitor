@@ -402,6 +402,33 @@ struct QuickDevicePreset: Identifiable {
     ]
 }
 
+struct ClockScheduleRule: Identifiable, Codable {
+    let id: UUID
+    var enabled: Bool
+    var hour: Int
+    var minute: Int
+    var portCode: String // "ALL", "C1", "C2", "C3", "A"
+    var turnOn: Bool
+    var lastFiredDay: String
+
+    var timeLabel: String { String(format: "%02d:%02d", hour, minute) }
+    var portLabel: String { portCode == "ALL" ? "Tất cả cổng" : "Cổng \(portCode)" }
+    var actionLabel: String { turnOn ? "Bật nguồn" : "Tắt nguồn" }
+}
+
+struct SessionReportSummary {
+    let sampleCount: Int
+    let avgWatts: Double
+    let peakWatts: Double
+    let avgTempC: Double?
+    let maxTempC: Int?
+    let fastPct: Int
+    let mediumPct: Int
+    let tricklePct: Int
+    let grade: String
+    let gradeNote: String
+}
+
 final class AOHIFrameParser {
     private var buffer: [UInt8] = []
     var onFrame: ((UInt8, Data, UInt8) -> Void)?

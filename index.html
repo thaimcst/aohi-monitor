@@ -770,6 +770,55 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <div class="daily-bars" id="dailyBars"></div>
       </section>
 
+      <!-- Session Curve Analytics & Shareable Report -->
+      <section class="card" id="reportCard">
+        <div class="card-head">
+          <span class="card-title">Báo cáo phân tích phiên sạc</span>
+          <span class="t-pill" id="repGrade">–</span>
+        </div>
+        <div id="repNote" style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Chưa có dữ liệu sạc</div>
+        <div class="daily-kpis">
+          <div class="daily-kpi"><small>TB Công suất</small><b id="repAvgW">0.0 W</b></div>
+          <div class="daily-kpi"><small>Đỉnh phiên</small><b id="repPeakW">0.0 W</b></div>
+          <div class="daily-kpi"><small>Đỉnh nhiệt</small><b id="repMaxT">–</b></div>
+        </div>
+        <div style="display:flex;height:9px;border-radius:999px;overflow:hidden;background:var(--card-2);margin-bottom:6px">
+          <div id="repBarFast" style="width:0%;background:var(--gold)"></div>
+          <div id="repBarMed" style="width:0%;background:#22d3ee"></div>
+          <div id="repBarTrickle" style="width:0%;background:var(--ok)"></div>
+        </div>
+        <div id="repDist" style="display:flex;justify-content:space-between;font:600 10px var(--mono);color:var(--muted);margin-bottom:10px">
+          <span>Nhanh 0%</span><span>Vừa 0%</span><span>Nhỏ giọt 0%</span>
+        </div>
+        <button class="tool-btn" id="btnCopyReport" style="width:100%;background:rgba(255,184,0,.14);border-color:rgba(255,184,0,.45);color:var(--gold)">Sao chép báo cáo đẹp</button>
+      </section>
+
+      <!-- Real-Time Clock Schedule (HH:mm) -->
+      <details class="card" id="schedDetails">
+        <summary>
+          <span>Lịch bật/tắt theo khung giờ (HH:mm)</span>
+          <span class="t-pill" id="schedCount">0 lịch</span>
+        </summary>
+        <div class="acc-body" style="padding-top:10px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="mini-btn" data-qsched="01:00:ALL:0">+ 01:00 Tắt hết</button>
+            <button class="mini-btn" data-qsched="05:30:ALL:1">+ 05:30 Bật hết</button>
+            <button class="mini-btn" data-qsched="23:30:C1:0">+ 23:30 Tắt C1</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <input type="time" id="schedTimeInput" value="05:30" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 12px var(--mono)">
+            <select id="schedPortSel" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 11px var(--mono)">
+              <option value="ALL">Tất cả cổng</option><option value="C1">USB-C1</option><option value="C2">USB-C2</option><option value="C3">USB-C3</option><option value="A">USB-A</option>
+            </select>
+            <select id="schedActSel" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 11px var(--sans)">
+              <option value="0">Tắt nguồn</option><option value="1">Bật nguồn</option>
+            </select>
+            <button class="mini-btn" id="btnAddSched" style="background:var(--gold);color:#140d00;border-color:var(--gold)">Thêm</button>
+          </div>
+          <div class="sess-list" id="schedList"><div style="font-size:12px;color:var(--dim)">Chưa có lịch hẹn giờ nào.</div></div>
+        </div>
+      </details>
+
       <!-- Hardware Info (CMD 1-3) + Tools -->
       <section class="card" id="settingsAnchor">
         <div class="card-head">
@@ -799,6 +848,12 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
         </summary>
         <div class="acc-body">
+          <div class="opt-row">
+            <label for="autoStandbySel" style="font-size:12.5px"><b>Màn hình chờ tự động (Auto StandBy)</b><br><small style="color:var(--muted)">Tự mở Desk OLED chống burn-in khi không chạm</small></label>
+            <select id="autoStandbySel">
+              <option value="0" selected>Tắt</option><option value="30">30 giây</option><option value="60">1 phút</option><option value="120">2 phút</option>
+            </select>
+          </div>
           <div class="opt-row">
             <label for="optThermalGuard" style="font-size:12.5px"><b>Bảo vệ quá nhiệt chủ động</b><br><small style="color:var(--muted)">Vượt ngưỡng tự hạ Turbo → Smart Mode</small></label>
             <input class="ios-switch" type="checkbox" id="optThermalGuard" checked>
@@ -875,19 +930,25 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
 <div class="desk-overlay" id="deskOverlay" aria-hidden="true">
   <div class="desk-top">
     <span class="desk-clock" id="deskClock">00:00:00</span>
-    <div style="display:flex;align-items:center;gap:8px">
+    <div style="display:flex;align-items:center;gap:6px">
       <span class="t-pill" id="deskTemp">--°C</span>
+      <button class="mini-btn" id="btnDeskStandbyToggle">Màn chờ</button>
       <button class="pill-act pill-gold" id="btnExitDesk">Thoát</button>
     </div>
   </div>
-  <div class="desk-center">
+  <div class="desk-center" id="deskCenter">
     <div class="desk-themes" id="deskThemes">
       <button class="desk-tbtn on" data-dtheme="gold">AOHI Gold</button>
       <button class="desk-tbtn" data-dtheme="gauge">Đồng hồ tốc độ</button>
       <button class="desk-tbtn" data-dtheme="red">Đêm đỏ dịu mắt</button>
     </div>
-    <div class="desk-watts"><strong id="deskW">0.0</strong><span>W</span></div>
-    <div class="desk-bar"><i id="deskBarFill"></i></div>
+    <div id="deskStandbyBox" style="display:none;text-align:center">
+      <div id="deskBigClock" style="font:800 clamp(68px,20vw,120px)/1 var(--mono);color:#fff;letter-spacing:-.04em;opacity:.9">00:00</div>
+      <div id="deskBigDate" style="margin-top:8px;font:600 15px var(--sans);color:var(--gold)">–</div>
+      <div style="margin-top:6px;font:500 11.5px var(--sans);color:var(--muted)">Chống burn-in OLED · Cắm thiết bị để tự bừng sáng</div>
+    </div>
+    <div class="desk-watts" id="deskWattsBox"><strong id="deskW">0.0</strong><span>W</span></div>
+    <div class="desk-bar" id="deskBarBox"><i id="deskBarFill"></i></div>
     <div class="desk-gauge-wrap" id="deskGaugeWrap">
       <svg viewBox="0 0 220 220" aria-hidden="true">
         <circle cx="110" cy="110" r="92" fill="none" stroke="#1b1b20" stroke-width="14" stroke-linecap="round" stroke-dasharray="434 578" transform="rotate(135 110 110)"/>
@@ -1256,10 +1317,48 @@ function applyDeskTheme(theme) {
 document.querySelectorAll('#deskThemes [data-dtheme]').forEach(b => b.addEventListener('click', () => applyDeskTheme(b.dataset.dtheme)));
 applyDeskTheme(deskTheme);
 
+let forceDeskStandby = false;
+let lastUserInteractMs = Date.now();
+let autoStandbySec = Number(store.get('aohi_autostandby', 0)) || 0;
+$('autoStandbySel').value = String(autoStandbySec);
+$('autoStandbySel').addEventListener('change', e => {
+  autoStandbySec = Number(e.target.value) || 0;
+  store.set('aohi_autostandby', autoStandbySec);
+  lastUserInteractMs = Date.now();
+  showToast(autoStandbySec > 0 ? `Tự bật màn hình chờ StandBy sau ${autoStandbySec}s` : 'Đã tắt tự động vào màn hình chờ');
+});
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { lastUserInteractMs = Date.now(); }, { passive: true }));
+
+const BURN_SHIFTS = [[0,0],[5,-4],[6,3],[2,7],[-4,6],[-6,1],[-5,-5],[1,-7]];
+function applyDeskStandbyView(totW, hasAny) {
+  if (totW >= 0.5) forceDeskStandby = false;
+  const showStandby = forceDeskStandby || (totW < 0.5 && hasAny);
+  $('deskStandbyBox').style.display = showStandby ? 'block' : 'none';
+  $('deskWattsBox').style.display = showStandby ? 'none' : '';
+  $('deskBarBox').style.display = showStandby ? 'none' : '';
+  $('deskGaugeWrap').style.display = showStandby ? 'none' : '';
+  $('btnDeskStandbyToggle').textContent = showStandby ? 'Công suất' : 'Màn chờ';
+}
+$('btnDeskStandbyToggle').addEventListener('click', () => {
+  forceDeskStandby = !forceDeskStandby;
+  renderTelemetry(false);
+});
+
 function updateDeskClock() {
+  const now = new Date();
   if ($('deskOverlay').classList.contains('open')) {
-    $('deskClock').textContent = new Date().toLocaleTimeString('vi-VN');
+    $('deskClock').textContent = now.toLocaleTimeString('vi-VN');
+    $('deskBigClock').textContent = now.toTimeString().slice(0, 5);
+    $('deskBigDate').textContent = now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const [dx, dy] = BURN_SHIFTS[Math.floor(Date.now() / 60000) % BURN_SHIFTS.length];
+    $('deskCenter').style.transform = `translate(${dx}px, ${dy}px)`;
+  } else if (autoStandbySec > 0 && (isOnline || demoTimer) && Date.now() - lastUserInteractMs >= autoStandbySec * 1000) {
+    $('deskOverlay').classList.add('open');
+    $('deskOverlay').setAttribute('aria-hidden', 'false');
+    syncWakeLock();
+    renderTelemetry(false);
   }
+  checkClockSchedules(now);
 }
 $('btnDeskMode').addEventListener('click', () => {
   $('deskOverlay').classList.add('open');
@@ -1271,9 +1370,122 @@ $('btnDeskMode').addEventListener('click', () => {
 $('btnExitDesk').addEventListener('click', () => {
   $('deskOverlay').classList.remove('open');
   $('deskOverlay').setAttribute('aria-hidden', 'true');
+  lastUserInteractMs = Date.now();
   syncWakeLock();
 });
 setInterval(updateDeskClock, 1000);
+
+/* ==================== REAL-TIME CLOCK SCHEDULE (HH:mm) ==================== */
+let CLOCK_SCHEDS = store.get('aohi_clock_scheds_v1', []);
+function saveClockScheds() { store.set('aohi_clock_scheds_v1', CLOCK_SCHEDS); }
+function renderClockScheds() {
+  $('schedCount').textContent = `${CLOCK_SCHEDS.length} lịch`;
+  $('schedList').innerHTML = CLOCK_SCHEDS.length
+    ? CLOCK_SCHEDS.map(r => `
+        <div class="sess-item">
+          <div class="sess-left">
+            <b>${r.time} · ${r.turnOn ? 'Bật nguồn' : 'Tắt nguồn'} (${r.port === 'ALL' ? 'Tất cả cổng' : r.port})</b>
+            <small>${r.lastFired ? 'Đã chạy: ' + r.lastFired : 'Lặp lại mỗi ngày'}</small>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <input class="ios-switch" type="checkbox" ${r.en ? 'checked' : ''} data-stog="${r.id}">
+            <button class="mini-btn danger" data-sdel="${r.id}">Xóa</button>
+          </div>
+        </div>`).join('')
+    : '<div style="font-size:12px;color:var(--dim)">Chưa có lịch hẹn giờ nào.</div>';
+  $('schedList').querySelectorAll('[data-stog]').forEach(el => el.addEventListener('change', e => {
+    const item = CLOCK_SCHEDS.find(x => x.id === el.dataset.stog);
+    if (item) { item.en = e.target.checked; item.lastFired = ''; saveClockScheds(); }
+  }));
+  $('schedList').querySelectorAll('[data-sdel]').forEach(el => el.addEventListener('click', () => {
+    CLOCK_SCHEDS = CLOCK_SCHEDS.filter(x => x.id !== el.dataset.sdel);
+    saveClockScheds(); renderClockScheds(); showToast('Đã xóa lịch hẹn giờ.');
+  }));
+}
+function addClockSched(timeStr, port, turnOn) {
+  if (!/^\d{2}:\d{2}$/.test(timeStr)) return;
+  CLOCK_SCHEDS.push({ id: String(Date.now()) + Math.random().toString(16).slice(2, 5), en: true, time: timeStr, port, turnOn: !!turnOn, lastFired: '' });
+  CLOCK_SCHEDS.sort((a, b) => a.time.localeCompare(b.time));
+  saveClockScheds(); renderClockScheds();
+  showToast(`Đã thêm lịch ${timeStr}: ${turnOn ? 'Bật' : 'Tắt'} ${port === 'ALL' ? 'tất cả cổng' : port}`);
+}
+function checkClockSchedules(now) {
+  if (!CLOCK_SCHEDS.length || (!isOnline && !demoTimer)) return;
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const todayK = dateKeyLocal(now);
+  let changed = false;
+  CLOCK_SCHEDS.forEach(r => {
+    if (r.en && r.time === hhmm && r.lastFired !== todayK) {
+      r.lastFired = todayK; changed = true;
+      if (r.port === 'ALL') {
+        if (!r.turnOn) saveChargingSession(`Lịch ${r.time}`);
+        activeProfile.ports.forEach(p => sendPortPower(p, r.turnOn, `Lịch ${r.time}: Đã tự ${r.turnOn ? 'bật' : 'tắt'} tất cả cổng!`));
+      } else {
+        const p = activeProfile.ports.find(x => x.id === r.port);
+        if (p) {
+          if (!r.turnOn) saveChargingSession(`Lịch ${r.time} ${p.id}`, p.id);
+          sendPortPower(p, r.turnOn, `Lịch ${r.time}: Đã tự ${r.turnOn ? 'bật' : 'tắt'} ${p.label}!`);
+        }
+      }
+      nativeNotify(`Lịch sạc ${r.time}`, `Đã tự ${r.turnOn ? 'bật' : 'tắt'} ${r.port === 'ALL' ? 'tất cả cổng' : r.port}.`);
+      playChime();
+    }
+  });
+  if (changed) { saveClockScheds(); renderClockScheds(); }
+}
+document.querySelectorAll('[data-qsched]').forEach(b => b.addEventListener('click', () => {
+  const [h, m, port, on] = b.dataset.qsched.split(':');
+  addClockSched(`${h}:${m}`, port, on === '1');
+}));
+$('btnAddSched').addEventListener('click', () => addClockSched($('schedTimeInput').value, $('schedPortSel').value, $('schedActSel').value === '1'));
+renderClockScheds();
+
+/* ==================== SESSION CURVE ANALYTICS & REPORT ==================== */
+function computeSessionReport() {
+  const active = HISTORY.filter(x => x.tot > 0.5);
+  if (!active.length) return { n: 0, avgW: 0, peakW, avgT: null, maxT: null, fast: 0, med: 0, trickle: 0, grade: '–', note: 'Chưa có dữ liệu sạc' };
+  const avgW = active.reduce((a, b) => a + b.tot, 0) / active.length;
+  const temps = active.map(x => x.temp).filter(t => t != null);
+  const avgT = temps.length ? temps.reduce((a, b) => a + b, 0) / temps.length : null;
+  const maxT = temps.length ? Math.max(...temps) : null;
+  const fast = Math.round((active.filter(x => x.tot >= 15).length / active.length) * 100);
+  const med = Math.round((active.filter(x => x.tot >= 3 && x.tot < 15).length / active.length) * 100);
+  const trickle = Math.max(0, 100 - fast - med);
+  let grade = 'B', note = 'Ổn định, củ sạc hơi ấm khi tải cao';
+  if ((maxT ?? 40) < 52 && avgW >= 30) { grade = 'A+'; note = 'Sạc nhanh cực mát & ổn định'; }
+  else if ((maxT ?? 40) < 58 && avgW >= 15) { grade = 'A'; note = 'Hiệu suất tốt, nhiệt độ an toàn'; }
+  else if ((maxT ?? 40) >= 64) { grade = 'C'; note = 'Nhiệt độ cao — nên bật Bảo vệ nhiệt'; }
+  return { n: active.length, avgW, peakW: Math.max(peakW, ...active.map(x => x.tot)), avgT, maxT, fast, med, trickle, grade, note };
+}
+function renderSessionReport() {
+  const r = computeSessionReport();
+  $('repGrade').textContent = r.grade;
+  $('repGrade').className = 't-pill ' + (r.grade === 'A+' ? 'ok' : r.grade === 'A' ? 'warm' : r.grade === 'C' ? 'hot' : '');
+  $('repNote').textContent = r.note;
+  $('repAvgW').textContent = `${r.avgW.toFixed(1)} W`;
+  $('repPeakW').textContent = `${r.peakW.toFixed(1)} W`;
+  $('repMaxT').textContent = r.maxT != null ? `${r.maxT} °C` : '–';
+  $('repBarFast').style.width = `${r.fast}%`;
+  $('repBarMed').style.width = `${r.med}%`;
+  $('repBarTrickle').style.width = `${r.trickle}%`;
+  $('repDist').innerHTML = `<span>Nhanh ${r.fast}%</span><span>Vừa ${r.med}%</span><span>Nhỏ giọt ${r.trickle}%</span>`;
+}
+$('btnCopyReport').addEventListener('click', async () => {
+  const r = computeSessionReport();
+  const lines = [
+    '⚡ BÁO CÁO PHIÊN SẠC AOHI MONITOR',
+    `Thiết bị: ${DEV.model || activeProfile.title} (${MODE_NAME[S[1]] || '–'})`,
+    `Xếp hạng: ${r.grade} — ${r.note}`,
+    '────────────────────',
+    `• Tổng năng lượng: ${totalWh.toFixed(2)} Wh (${fmtVnd(totalWh)})`,
+    `• Công suất TB / Đỉnh: ${r.avgW.toFixed(1)} W / ${r.peakW.toFixed(1)} W`,
+    `• Thời gian sạc: ${fmtDur(activeSec)}`,
+    ...(r.maxT != null ? [`• Nhiệt độ TB / Đỉnh: ${Math.round(r.avgT)}°C / ${r.maxT}°C`] : []),
+    `• Phân bổ: Sạc nhanh ${r.fast}% · Vừa ${r.med}% · Nhỏ giọt ${r.trickle}%`
+  ].join('\n');
+  try { await navigator.clipboard.writeText(lines); showToast('Đã sao chép báo cáo đẹp vào bộ nhớ tạm!'); }
+  catch { showToast('Không thể chép tự động trên trình duyệt này.'); }
+});
 
 // Tag 0x1A Probe & Custom CMD 5 Sender
 function sendCustomTlv(tagByte, valByte) {
@@ -1948,6 +2160,7 @@ function renderTelemetry(record = true) {
 
   // Sync Desk OLED Full-Screen Overlay if open
   if ($('deskOverlay').classList.contains('open')) {
+    applyDeskStandbyView(totW, hasAny);
     const wTxt = hasAny ? totW.toFixed(1) : '0.0';
     $('deskW').textContent = wTxt;
     $('deskBarFill').style.width = `${(pct * 100).toFixed(1)}%`;
@@ -1969,6 +2182,7 @@ function renderTelemetry(record = true) {
   }
 
   renderDailyEnergy();
+  renderSessionReport();
   renderSelectedPortPanel();
   drawMainChart();
   if ($('diagDetails').open) renderLogs();

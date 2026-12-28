@@ -5,7 +5,6 @@ struct ContentView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var selectedPort: PortID = .c1
     @State private var showSettings = false
-    @State private var showDeskMode = false
     @State private var draftPortName = ""
 
     private var activePorts: [PortID] { ble.profile.ports }
@@ -44,6 +43,8 @@ struct ContentView: View {
                     SessionHistoryCardView()
                     CableBenchmarkCardView()
                     DailyEnergyCardView()
+                    SessionReportCardView()
+                    ClockScheduleCardView()
                     DeviceInfoCardView(info: ble.deviceInfo, profile: ble.profile)
                     DiagnosticsCardView()
                 }
@@ -69,15 +70,19 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .simultaneousGesture(TapGesture().onEnded { ble.markUserActivity() })
         .animation(.easeInOut(duration: 0.24), value: ble.toastMessage)
-        .onAppear { draftPortName = ble.portLabels[selectedPort] ?? "" }
+        .onAppear {
+            draftPortName = ble.portLabels[selectedPort] ?? ""
+            ble.markUserActivity()
+        }
         .onChange(of: selectedPort) { newPort in draftPortName = ble.portLabels[newPort] ?? "" }
         .onChange(of: ble.profile) { newProf in
             if !newProf.ports.contains(selectedPort) { selectedPort = .c1 }
         }
         .sheet(isPresented: $ble.showScannerSheet) { ScannerSheetView().environmentObject(ble) }
         .sheet(isPresented: $showSettings) { SettingsSheetView().environmentObject(ble) }
-        .fullScreenCover(isPresented: $showDeskMode) { DeskModeView().environmentObject(ble) }
+        .fullScreenCover(isPresented: $ble.isDeskModeActive) { DeskModeView().environmentObject(ble) }
     }
 
     // MARK: - Top Nav Bar
@@ -117,7 +122,10 @@ struct ContentView: View {
             Spacer()
 
             HStack(spacing: 6) {
-                Button { showDeskMode = true } label: {
+                Button {
+                    ble.markUserActivity()
+                    ble.isDeskModeActive = true
+                } label: {
                     Image(systemName: "desktopcomputer")
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 36, height: 36)
@@ -772,16 +780,34 @@ struct ContentView: View {
     }
 }
 
-// MARK: - Desk OLED Power Meter Mode (Full-Screen Always-On · 3 Watch Faces)
+// MARK: - Desk OLED Power Meter & Auto StandBy Mode (Full-Screen Always-On · 3 Watch Faces + Burn-in Shift)
 struct DeskModeView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
+    @State private var forceStandbyClock = false
 
     private static let clockFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         return f
     }()
+
+    private static let bigClockFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f
+    }()
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "vi_VN")
+        f.dateFormat = "EEEE, dd/MM"
+        return f
+    }()
+
+    private static let burnInOffsets: [(CGFloat, CGFloat)] = [
+        (0, 0), (4, -3), (-4, 3), (3, 4), (-3, -4), (5, 0)
+    ]
 
     var body: some View {
         let maxW = ble.profile.maxWatts
@@ -791,6 +817,11 @@ struct DeskModeView: View {
         let primaryTint: Color = isRed ? Color(red: 1.0, green: 0.27, blue: 0.23) : ble.accentColor
         let mainText: Color = isRed ? Color(red: 1.0, green: 0.27, blue: 0.23) : .white
         let subText: Color = isRed ? Color(red: 0.60, green: 0.12, blue: 0.12) : UITheme.muted
+
+        let hasLiveConn = ble.connectionState.isConnected || ble.connectionState == .demo
+        let isStandbyClock = forceStandbyClock || (ble.totalWatts < 0.5 && hasLiveConn)
+        let minuteSlot = Int(ble.timerTickNow.timeIntervalSince1970 / 60.0) % Self.burnInOffsets.count
+        let shift = Self.burnInOffsets[minuteSlot]
 
         ZStack {
             Color.black.ignoresSafeArea()
@@ -819,7 +850,10 @@ struct DeskModeView: View {
                         .background(Capsule().fill(Color(white: 0.06)).overlay(Capsule().stroke(isRed ? Color(red: 0.35, green: 0.08, blue: 0.08) : UITheme.line, lineWidth: 1)))
                     }
 
-                    Button { dismiss() } label: {
+                    Button {
+                        ble.isDeskModeActive = false
+                        dismiss()
+                    } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "xmark")
                                 .font(.system(size: 11, weight: .bold))
@@ -834,15 +868,18 @@ struct DeskModeView: View {
                     .buttonStyle(.plain)
                 }
 
-                // 3-Theme Watch Face Picker
+                // 3-Theme Watch Face Picker + StandBy Clock Toggle
                 HStack(spacing: 6) {
                     ForEach(DeskOLEDTheme.allCases) { theme in
-                        let on = (ble.deskTheme == theme)
+                        let on = (ble.deskTheme == theme && !forceStandbyClock)
                         Button(theme.title) {
-                            withAnimation(.easeInOut(duration: 0.2)) { ble.deskTheme = theme }
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                forceStandbyClock = false
+                                ble.deskTheme = theme
+                            }
                         }
                         .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 11).padding(.vertical, 5)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
                         .background(
                             Capsule()
                                 .fill(on ? primaryTint.opacity(0.18) : Color(white: 0.07))
@@ -851,12 +888,52 @@ struct DeskModeView: View {
                         .foregroundColor(on ? primaryTint : subText)
                         .buttonStyle(.plain)
                     }
+
+                    Button(isStandbyClock ? "Công suất" : "Màn chờ") {
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            forceStandbyClock.toggle()
+                        }
+                    }
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(
+                        Capsule()
+                            .fill(isStandbyClock ? primaryTint.opacity(0.22) : Color(white: 0.07))
+                            .overlay(Capsule().stroke(isStandbyClock ? primaryTint.opacity(0.65) : UITheme.line, lineWidth: 1))
+                    )
+                    .foregroundColor(isStandbyClock ? primaryTint : subText)
+                    .buttonStyle(.plain)
                 }
 
                 Spacer(minLength: 4)
 
-                // Center Display: Speed Gauge OR Giant Digital Wattage
-                if ble.deskTheme == .gauge {
+                // Center Display: Auto StandBy Idle Clock OR Speed Gauge OR Giant Digital Wattage
+                if isStandbyClock {
+                    VStack(spacing: 10) {
+                        Text("STANDBY OLED · 0W")
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .tracking(2.2)
+                            .foregroundColor(primaryTint.opacity(0.75))
+
+                        Text(Self.bigClockFormatter.string(from: ble.timerTickNow))
+                            .font(.system(size: 86, weight: .black, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundColor(mainText.opacity(0.82))
+                            .minimumScaleFactor(0.55)
+                            .lineLimit(1)
+
+                        Text(Self.dateFormatter.string(from: ble.timerTickNow).capitalized)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(subText)
+
+                        Text("Chống burn-in OLED · Cắm thiết bị (≥0.5W) để tự bừng sáng")
+                            .font(.system(size: 11))
+                            .foregroundColor(subText.opacity(0.7))
+                            .multilineTextAlignment(.center)
+                            .padding(.top, 4)
+                    }
+                    .padding(.horizontal, 12)
+                } else if ble.deskTheme == .gauge {
                     VStack(spacing: 10) {
                         ZStack {
                             Circle()
@@ -976,13 +1053,19 @@ struct DeskModeView: View {
                         )
                     }
                 }
+                .opacity(isStandbyClock ? 0.45 : 1.0)
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 16)
+            .offset(x: shift.0, y: shift.1)
+            .animation(.easeInOut(duration: 0.8), value: minuteSlot)
         }
         .statusBar(hidden: true)
         .onAppear { ble.isDeskModeActive = true }
-        .onDisappear { ble.isDeskModeActive = false }
+        .onDisappear {
+            ble.isDeskModeActive = false
+            ble.markUserActivity()
+        }
     }
 }
 
