@@ -39,35 +39,32 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 object AohiColors {
-    // v5.0 Titanium & Obsidian Glass palette
-    val Bg = Color(0xFF030406)
-    val Surface = Color(0xFF121419)
-    val Surface2 = Color(0xFF1A1D24)
-    val GlassTop = Color(0xCC191C23)
-    val GlassBottom = Color(0xE60D0F14)
-    val Line = Color(0xFF262A33)
-    val LineHi = Color(0xFF3B404C)
-    val Gold = Color(0xFFFFB800)
-    val GoldHi = Color(0xFFFFD966)
-    val GoldDeep = Color(0xFFD99000)
-    val GoldInk = Color(0xFF140D00)
-    val Cyan = Color(0xFF38BDF8)
-    val Ok = Color(0xFF34D399)
-    val Warn = Color(0xFFFB923C)
-    val Bad = Color(0xFFF87171)
-    val Text = Color(0xFFF5F5F7)
-    val Muted = Color(0xFF9CA3AF)
-    val Dim = Color(0xFF6B7280)
+    // v5.1 Luxury Minimal palette — matte black, hairlines, champagne gold
+    val Bg = Color(0xFF000000)
+    val Surface = Color(0xFF0B0B0C)
+    val Surface2 = Color(0xFF121214)
+    val GlassTop = Color(0xFF0B0B0C)
+    val GlassBottom = Color(0xFF0B0B0C)
+    val Line = Color(0x16FFFFFF)
+    val LineHi = Color(0x29FFFFFF)
+    val Gold = Color(0xFFC9A96E)
+    val GoldHi = Color(0xFFDCC28F)
+    val GoldDeep = Color(0xFF9C7F4C)
+    val GoldInk = Color(0xFF0B0905)
+    val Cyan = Color(0xFF9DB4C8)
+    val Ok = Color(0xFF8FBF9A)
+    val Warn = Color(0xFFD6A35C)
+    val Bad = Color(0xFFD77A72)
+    val Text = Color(0xFFECECEC)
+    val Muted = Color(0xFF8C8C8C)
+    val Dim = Color(0xFF5C5C5C)
     val NightRed = Color(0xFFFF453A)
     val NightRedDim = Color(0xFF991B1B)
 
-    /** Thin metallic rim: brighter on top edge, fading down (fake specular). */
     val RimBrush: Brush
-        get() = Brush.verticalGradient(
-            listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.03f))
-        )
+        get() = Brush.verticalGradient(listOf(Line, Line))
     val GoldBrush: Brush
-        get() = Brush.verticalGradient(listOf(GoldHi, Gold, GoldDeep))
+        get() = Brush.verticalGradient(listOf(Gold, Gold))
 }
 
 @Composable
@@ -86,7 +83,7 @@ fun AohiTheme(content: @Composable () -> Unit) {
     )
 }
 
-/** Obsidian glass card — translucent gradient (no real blur needed, works on Android 7+). */
+/** Matte card with a single hairline border — no glow, no gradients. */
 @Composable
 fun AohiCard(
     modifier: Modifier = Modifier,
@@ -94,24 +91,19 @@ fun AohiCard(
     border: Color = AohiColors.Line,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    val fill = if (bg == AohiColors.Surface) {
-        Brush.verticalGradient(listOf(AohiColors.GlassTop, AohiColors.GlassBottom))
-    } else {
-        Brush.verticalGradient(listOf(bg.copy(alpha = 0.92f), bg.copy(alpha = 0.78f)))
-    }
-    val rim = if (border == AohiColors.Line) AohiColors.RimBrush else Brush.verticalGradient(listOf(border, border.copy(alpha = 0.4f)))
+    val shape = RoundedCornerShape(14.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(fill)
-            .border(1.dp, rim, shape)
-            .padding(15.dp),
+            .background(bg)
+            .border(1.dp, border, shape)
+            .padding(18.dp),
         content = content
     )
 }
 
+/** Outline pill: champagne hairline + faint tint when selected. */
 @Composable
 fun PillButton(
     text: String,
@@ -121,17 +113,12 @@ fun PillButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bgBrush = if (selected) {
-        if (accent == AohiColors.Gold) AohiColors.GoldBrush
-        else Brush.verticalGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.75f)))
-    } else {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.025f)))
-    }
+    val shape = RoundedCornerShape(9.dp)
     Box(
         modifier = modifier
-            .clip(CircleShape)
-            .background(bgBrush)
-            .border(1.dp, if (selected) Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), accent.copy(alpha = 0.6f))) else AohiColors.RimBrush, CircleShape)
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.08f) else Color.Transparent)
+            .border(1.dp, if (selected) accent else AohiColors.Line, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
@@ -139,9 +126,10 @@ fun PillButton(
         Text(
             text = text,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 0.6.sp,
             fontFamily = FontFamily.Monospace,
-            color = if (selected) selectedText else AohiColors.Muted,
+            color = if (selected) accent else AohiColors.Muted,
             maxLines = 1
         )
     }
@@ -245,236 +233,114 @@ fun MultiPortPowerChartCanvas(
 fun HeroChargerStage(state: AohiUiState) {
     val maxW = state.profile.maxWatts
     val pct = min(1.0, max(0.0, state.totalWatts / maxW)).toFloat()
-    val animPct by animateFloatAsState(targetValue = pct, animationSpec = tween(450), label = "chronoPct")
+    val animPct by animateFloatAsState(targetValue = pct, animationSpec = tween(600), label = "dialPct")
     val ports = state.profile.ports
     val live = state.totalWatts > 0.5
-    val shape = RoundedCornerShape(26.dp)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xD61F222B), Color(0xEB0E1015), Color(0xF708090C))
-                )
-            )
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(AohiColors.Gold.copy(alpha = 0.11f), Color.Transparent),
-                    radius = 700f
-                )
-            )
-            .border(1.dp, AohiColors.RimBrush, shape)
-            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .padding(top = 6.dp, bottom = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Live status dot (top-left)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .size(9.dp)
-                .clip(CircleShape)
-                .background(if (live) AohiColors.Gold else Color.White.copy(alpha = 0.15f))
-        )
-        // Max watt badge (top-right)
-        Text(
-            text = "${maxW.toInt()}W",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.ExtraBold,
-            fontFamily = FontFamily.Monospace,
-            color = Color(0xFFD4D8E2).copy(alpha = 0.6f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.045f))
-                .border(1.dp, Color.White.copy(alpha = 0.09f), CircleShape)
-                .padding(horizontal = 9.dp, vertical = 4.dp)
-        )
-
-        Column(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Apple Watch Ultra–style luminous chrono ring
-            Box(modifier = Modifier.size(224.dp), contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    val rBezel = size.minDimension / 2f - 2.dp.toPx()
-                    val rTick = rBezel - 7.dp.toPx()
-                    val rArc = rBezel - 22.dp.toPx()
-                    val arcW = 12.dp.toPx()
-
-                    // Titanium bezel
-                    drawCircle(
-                        brush = Brush.verticalGradient(listOf(Color(0xFF8A909C), Color(0xFF3A3E48), Color(0xFF1A1C22))),
-                        radius = rBezel,
-                        center = c,
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    // Minute ticks (60) + hour ticks (12)
-                    for (i in 0 until 60) {
-                        val a = Math.toRadians(i * 6.0 - 90.0)
-                        val major = i % 5 == 0
-                        val len = if (major) 8.dp.toPx() else 4.dp.toPx()
-                        val cosA = kotlin.math.cos(a).toFloat()
-                        val sinA = kotlin.math.sin(a).toFloat()
-                        drawLine(
-                            color = Color.White.copy(alpha = if (major) 0.45f else 0.18f),
-                            start = Offset(c.x + cosA * (rTick + len / 2), c.y + sinA * (rTick + len / 2)),
-                            end = Offset(c.x + cosA * (rTick - len / 2), c.y + sinA * (rTick - len / 2)),
-                            strokeWidth = if (major) 2.dp.toPx() else 1.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                    val tl = Offset(c.x - rArc, c.y - rArc)
-                    val sz = Size(rArc * 2, rArc * 2)
-                    // Track (270°, gap at bottom)
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.07f),
-                        startAngle = 135f, sweepAngle = 270f, useCenter = false,
-                        topLeft = tl, size = sz,
-                        style = Stroke(width = arcW, cap = StrokeCap.Round)
-                    )
-                    if (animPct > 0.003f) {
-                        val sweep = 270f * animPct
-                        // Glow layers (wide, low alpha) — fake bloom without RenderEffect
-                        for ((w, a) in listOf(30.dp.toPx() to 0.07f, 22.dp.toPx() to 0.12f, 16.dp.toPx() to 0.2f)) {
-                            drawArc(
-                                color = AohiColors.Gold.copy(alpha = a),
-                                startAngle = 135f, sweepAngle = sweep, useCenter = false,
-                                topLeft = tl, size = sz,
-                                style = Stroke(width = w, cap = StrokeCap.Round)
-                            )
-                        }
-                        drawArc(
-                            brush = Brush.sweepGradient(
-                                0.0f to AohiColors.GoldHi,
-                                0.375f to AohiColors.GoldDeep,
-                                0.6f to AohiColors.Gold,
-                                1.0f to AohiColors.GoldHi,
-                                center = c
-                            ),
-                            startAngle = 135f, sweepAngle = sweep, useCenter = false,
-                            topLeft = tl, size = sz,
-                            style = Stroke(width = arcW, cap = StrokeCap.Round)
-                        )
-                    }
-                }
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(top = 10.dp)
-                ) {
-                    Text(
-                        text = "TOTAL OUTPUT",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        letterSpacing = 1.5.sp,
-                        color = AohiColors.Muted
-                    )
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = if (state.hasAnyTelemetry) "${state.totalWatts.roundToInt()}" else "0",
-                            fontSize = 44.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = FontFamily.Monospace,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "W",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace,
-                            color = AohiColors.GoldHi,
-                            modifier = Modifier.padding(bottom = 7.dp, start = 2.dp)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(top = 6.dp)) {
-                        ports.forEach { p ->
-                            val on = state.ports[p]?.status == PortStatus.CHARGING
-                            Text(
-                                text = p.code,
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = if (on) AohiColors.GoldHi else AohiColors.Dim,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (on) AohiColors.Gold.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                    .border(1.dp, if (on) AohiColors.Gold.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f), CircleShape)
-                                    .padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Machined titanium port strip
             Box(
                 modifier = Modifier
-                    .width(248.dp)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF525763), Color(0xFF252830), Color(0xFF181A20))))
-                    .padding(4.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Brush.verticalGradient(listOf(Color(0xFFFFD65A), AohiColors.GoldDeep)))
-                        .padding(2.5.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Brush.verticalGradient(listOf(Color(0xFF23262E), Color(0xFF14161B))))
-                            .padding(horizontal = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ports.forEach { p ->
-                            val active = state.ports[p]?.status == PortStatus.CHARGING
-                            val slotShape = RoundedCornerShape(if (p.isUsbA) 3.dp else 99.dp)
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (p.isUsbA) 11.dp else 8.dp)
-                                        .height(19.dp)
-                                        .clip(slotShape)
-                                        .background(Color(0xFF08090C))
-                                        .border(1.5.dp, if (active) AohiColors.GoldHi else Color(0xFF484D59), slotShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(if (p.isUsbA) 3.dp else 2.5.dp)
-                                            .height(11.dp)
-                                            .background(AohiColors.Gold, RoundedCornerShape(1.dp))
-                                    )
-                                }
-                                Text(
-                                    text = p.code,
-                                    fontSize = 7.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = if (active) AohiColors.GoldHi else Color(0xFF9AA1B2)
-                                )
-                            }
-                        }
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (live) AohiColors.Gold else AohiColors.Dim)
+            )
+            Text(
+                text = "${maxW.toInt()}W",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 2.sp,
+                color = AohiColors.Muted
+            )
+        }
+
+        // Hairline dial — Porsche Design style
+        Box(modifier = Modifier.size(280.dp), contentAlignment = Alignment.Center) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val c = Offset(size.width / 2f, size.height / 2f)
+                val rOuter = size.minDimension / 2f - 1.dp.toPx()
+                val rTick = rOuter - 8.dp.toPx()
+                val rArc = rOuter - 22.dp.toPx()
+
+                drawCircle(color = Color.White.copy(alpha = 0.09f), radius = rOuter, center = c, style = Stroke(width = 1.dp.toPx()))
+                for (i in 0 until 60) {
+                    val a = Math.toRadians(i * 6.0 - 90.0)
+                    val major = i % 5 == 0
+                    val len = if (major) 7.dp.toPx() else 3.dp.toPx()
+                    val cosA = kotlin.math.cos(a).toFloat()
+                    val sinA = kotlin.math.sin(a).toFloat()
+                    drawLine(
+                        color = if (major) AohiColors.Gold.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.16f),
+                        start = Offset(c.x + cosA * rTick, c.y + sinA * rTick),
+                        end = Offset(c.x + cosA * (rTick - len), c.y + sinA * (rTick - len)),
+                        strokeWidth = if (major) 1.2.dp.toPx() else 0.8.dp.toPx()
+                    )
+                }
+                drawCircle(color = Color.White.copy(alpha = 0.06f), radius = rArc, center = c, style = Stroke(width = 1.5.dp.toPx()))
+                if (animPct > 0.002f) {
+                    drawArc(
+                        color = AohiColors.Gold,
+                        startAngle = -90f, sweepAngle = 360f * animPct, useCenter = false,
+                        topLeft = Offset(c.x - rArc, c.y - rArc), size = Size(rArc * 2, rArc * 2),
+                        style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = if (state.hasAnyTelemetry) "${state.totalWatts.roundToInt()}" else "0",
+                        fontSize = 84.sp,
+                        fontWeight = FontWeight.ExtraLight,
+                        letterSpacing = (-2).sp,
+                        color = AohiColors.Gold
+                    )
+                    Text(
+                        text = "W",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.Light,
+                        color = AohiColors.Gold,
+                        modifier = Modifier.padding(bottom = 16.dp, start = 4.dp)
+                    )
+                }
+                Text(
+                    text = "CURRENT OUTPUT",
+                    fontSize = 10.sp,
+                    letterSpacing = 2.4.sp,
+                    color = AohiColors.Muted
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 12.dp)) {
+                    ports.forEach { p ->
+                        val on = state.ports[p]?.status == PortStatus.CHARGING
+                        Text(
+                            text = p.code,
+                            fontSize = 10.sp,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.sp,
+                            color = if (on) AohiColors.Gold else AohiColors.Dim
+                        )
                     }
                 }
             }
+        }
 
+        // Hairline footer
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(AohiColors.Line))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(Color.Black.copy(alpha = 0.36f))
-                    .border(1.dp, Color.White.copy(alpha = 0.065f), RoundedCornerShape(13.dp))
-                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                    .padding(horizontal = 2.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -490,17 +356,12 @@ fun HeroChargerStage(state: AohiUiState) {
                 )
                 Text(
                     text = "${(pct * 100).roundToInt()}% / ${maxW.toInt()}W",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    color = AohiColors.Text,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.065f))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
-                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                    color = AohiColors.Gold
                 )
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(AohiColors.Line))
         }
     }
 }

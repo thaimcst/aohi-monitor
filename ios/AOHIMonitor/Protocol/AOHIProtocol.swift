@@ -91,10 +91,10 @@ enum PortID: String, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .c1: return Color(red: 1.000, green: 0.722, blue: 0.000) // #FFB800 AOHI Gold
-        case .c2: return Color(red: 0.133, green: 0.827, blue: 0.933) // #22D3EE Cyan
-        case .c3: return Color(red: 0.984, green: 0.573, blue: 0.235) // #FB923C Orange
-        case .a:  return Color(red: 0.204, green: 0.827, blue: 0.600) // #34D399 Emerald
+        case .c1: return Color(red: 0.788, green: 0.663, blue: 0.431) // #C9A96E Champagne
+        case .c2: return Color(red: 0.616, green: 0.706, blue: 0.784) // #9DB4C8 Steel
+        case .c3: return Color(red: 0.784, green: 0.608, blue: 0.482) // #C89B7B Copper
+        case .a:  return Color(red: 0.624, green: 0.749, blue: 0.647) // #9FBFA5 Sage
         }
     }
 

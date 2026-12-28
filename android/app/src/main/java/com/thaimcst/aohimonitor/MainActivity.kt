@@ -236,7 +236,7 @@ private fun AohiNativeRoot(
             .background(AohiColors.Bg)
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    listOf(Color(0xFF16130A), Color(0xFF07080B), AohiColors.Bg)
+                    listOf(AohiColors.Bg, AohiColors.Bg)
                 )
             )
     ) {
@@ -249,13 +249,13 @@ private fun AohiNativeRoot(
                 NavigationBar(
                     modifier = Modifier.drawBehind {
                         drawLine(
-                            color = Color.White.copy(alpha = 0.1f),
+                            color = Color.White.copy(alpha = 0.085f),
                             start = androidx.compose.ui.geometry.Offset(0f, 0f),
                             end = androidx.compose.ui.geometry.Offset(size.width, 0f),
                             strokeWidth = 1f
                         )
                     },
-                    containerColor = Color(0xF20B0D12),
+                    containerColor = Color(0xFF000000),
                     contentColor = AohiColors.Text,
                     tonalElevation = 0.dp
                 ) {
@@ -277,7 +277,7 @@ private fun AohiNativeRoot(
                                 selectedTextColor = AohiColors.Gold,
                                 unselectedIconColor = AohiColors.Muted,
                                 unselectedTextColor = AohiColors.Muted,
-                                indicatorColor = AohiColors.Gold.copy(alpha = 0.18f)
+                                indicatorColor = Color.Transparent
                             )
                         )
                     }
