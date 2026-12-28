@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.thaimcst.aohimonitor.ble.AohiBleViewModel
 import com.thaimcst.aohimonitor.ble.AohiUiState
+import com.thaimcst.aohimonitor.ble.ConnState
 import com.thaimcst.aohimonitor.protocol.*
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -369,6 +370,63 @@ fun AnalyticsScreen(
             }
         }
 
+        // PD Protocol & Charging Event Timeline
+        AohiCard {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Nhật ký sự kiện PD & Sạc (${state.pdEvents.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                if (state.pdEvents.isNotEmpty()) {
+                    Text("Xóa", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AohiColors.Bad, modifier = Modifier.clickable { vm.clearPdEvents() })
+                }
+            }
+            Text("Tự ghi lại khi đổi giao thức PD/PPS, cắm/rút máy, bảo vệ nhiệt, Power Cap và lịch hẹn.", fontSize = 10.5.sp, color = AohiColors.Muted)
+            Spacer(Modifier.height(8.dp))
+            if (state.pdEvents.isEmpty()) {
+                Text("Chưa có sự kiện nào — cắm thiết bị hoặc đổi chế độ để xem mốc thời gian.", fontSize = 11.5.sp, color = AohiColors.Dim)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    state.pdEvents.take(16).forEach { ev ->
+                        val badgeColor = when (ev.severity) {
+                            "ok" -> AohiColors.Ok
+                            "warn" -> AohiColors.Warn
+                            "bad" -> AohiColors.Bad
+                            else -> AohiColors.Gold
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AohiColors.Surface2)
+                                .border(1.dp, AohiColors.Line, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Text(ev.timeText, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Dim)
+                            Text(
+                                ev.tag,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FontFamily.Monospace,
+                                color = badgeColor,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(badgeColor.copy(alpha = 0.16f))
+                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                ev.message,
+                                fontSize = 11.sp,
+                                color = Color.White,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
     }
 }
@@ -447,13 +505,20 @@ private fun ReportMetricTile(title: String, value: String, modifier: Modifier = 
 
 // ==================== TAB 4: SETTINGS & DIAGNOSTICS ====================
 @Composable
-fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
+fun SettingsScreen(
+    state: AohiUiState,
+    vm: AohiBleViewModel,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
+) {
     var customTag by remember { mutableStateOf("1A") }
     var customVal by remember { mutableStateOf("01") }
     var schedHour by remember { mutableIntStateOf(5) }
     var schedMin by remember { mutableIntStateOf(30) }
     var schedPort by remember { mutableStateOf("ALL") }
     var schedTurnOn by remember { mutableStateOf(false) }
+    var editingChargerAddr by remember { mutableStateOf<String?>(null) }
+    var editingNickname by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -499,6 +564,73 @@ fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
                 listOf(0 to "Tắt", 30 to "30s", 60 to "1 phút", 120 to "2 phút").forEach { (sec, lbl) ->
                     PillButton(lbl, selected = state.autoStandbySec == sec, modifier = Modifier.weight(1f)) {
                         vm.setAutoStandbySec(sec)
+                    }
+                }
+            }
+        }
+
+        // Multi-Charger Profile Manager
+        AohiCard {
+            Text("Quản lý nhiều củ sạc AOHI (${state.savedChargers.size})", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Tự lưu các củ sạc từng kết nối — đặt tên riêng (vd: Bàn làm việc, Balo du lịch) và chuyển nhanh 1 chạm.", fontSize = 10.5.sp, color = AohiColors.Muted)
+            Spacer(Modifier.height(8.dp))
+            if (state.savedChargers.isEmpty()) {
+                Text("Chưa có củ sạc nào trong danh sách. Hãy kết nối 1 lần để tự lưu.", fontSize = 11.5.sp, color = AohiColors.Dim)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    state.savedChargers.forEach { ch ->
+                        val isCurrent = state.connState == ConnState.CONNECTED && state.savedChargerMac == ch.address
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isCurrent) AohiColors.Gold.copy(alpha = 0.08f) else AohiColors.Surface2)
+                                .border(1.dp, if (isCurrent) AohiColors.Gold.copy(alpha = 0.55f) else AohiColors.Line, RoundedCornerShape(12.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ch.displayName, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${ch.defaultName} · ${ch.address}", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted, maxLines = 1)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    PillButton(if (isCurrent) "Đang nối" else "Kết nối", selected = isCurrent) {
+                                        if (!isCurrent) vm.connectSavedCharger(ch.address)
+                                    }
+                                    Icon(
+                                        Icons.Default.Edit,
+                                        contentDescription = "Đặt tên",
+                                        tint = AohiColors.Gold,
+                                        modifier = Modifier.size(18.dp).clickable {
+                                            editingChargerAddr = if (editingChargerAddr == ch.address) null else ch.address
+                                            editingNickname = ch.nickname
+                                        }
+                                    )
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Xóa",
+                                        tint = AohiColors.Bad,
+                                        modifier = Modifier.size(18.dp).clickable { vm.removeSavedCharger(ch.address) }
+                                    )
+                                }
+                            }
+                            if (editingChargerAddr == ch.address) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = editingNickname,
+                                        onValueChange = { editingNickname = it.take(24) },
+                                        placeholder = { Text("Tên riêng (vd: Bàn làm việc)", fontSize = 11.sp) },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    PillButton("Lưu", selected = true) {
+                                        vm.renameSavedCharger(ch.address, editingNickname)
+                                        editingChargerAddr = null
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -610,13 +742,23 @@ fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
             }
         }
 
-        // Smart Protection Settings
+        // Smart Protection Settings + Power Cap + Quiet Hours
         AohiCard {
             Text("Bảo vệ thông minh & Tùy chọn", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
             Spacer(Modifier.height(10.dp))
 
             SettingSwitchRow("Bảo vệ quá nhiệt chủ động", "Vượt ngưỡng tự hạ Turbo → Smart Mode", state.thermalAutoProtect) {
                 vm.setThermalAutoProtect(it)
+            }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+
+            Text("Giới hạn công suất tổng (Power Cap Guard)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("Tiện cho UPS, ổ điện du lịch, máy bay — tự cảnh báo & hạ Turbo → Smart khi vượt.", fontSize = 10.5.sp, color = AohiColors.Muted)
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf(0 to "Tắt", 65 to "65W", 100 to "100W", 140 to "140W", 170 to "170W").forEach { (w, lbl) ->
+                    PillButton(lbl, selected = state.powerCapWatts == w, modifier = Modifier.weight(1f)) { vm.setPowerCapWatts(w) }
+                }
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
@@ -635,6 +777,11 @@ fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
                 listOf(1, 3, 5, 10).forEach { m ->
                     PillButton("${m}p", selected = state.cutoffDelayMinutes == m, modifier = Modifier.weight(1f)) { vm.setCutoffDelay(m) }
                 }
+            }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingSwitchRow("Giờ yên lặng ban đêm (22:00 – 07:00)", "Tắt chuông thông báo đêm nhưng Auto Cut-off & Lịch vẫn chạy ngầm", state.quietHoursEnabled) {
+                vm.setQuietHours(it)
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
@@ -677,6 +824,27 @@ fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
                     vm.switchDemoProfile(ChargerProfile.C025)
                 }
             }
+        }
+
+        // JSON Backup & Restore + Android Widget / Quick Settings Tile Guide
+        AohiCard {
+            Text("Sao lưu dữ liệu JSON & Tiện ích Android", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(
+                "Sao lưu toàn bộ thống kê điện 30 ngày, lịch hẹn giờ, tên cổng và danh sách củ sạc sang file .json.",
+                fontSize = 10.5.sp,
+                color = AohiColors.Muted
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Xuất sao lưu JSON", selected = true, modifier = Modifier.weight(1f)) { onExportBackup() }
+                PillButton("Khôi phục JSON", selected = false, modifier = Modifier.weight(1f)) { onImportBackup() }
+            }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 10.dp))
+            Text(
+                "💡 Tiện ích ngoài app: Nhấn giữ màn hình chính → Tiện ích (Widget) → thêm \"AOHI Monitor Live\"; hoặc kéo thanh thông báo trên cùng → Sửa ô nhanh → thêm ô \"AOHI Monitor\".",
+                fontSize = 11.sp,
+                color = AohiColors.Gold
+            )
         }
 
         // Hardware Info (CMD 1-3)

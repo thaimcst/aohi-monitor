@@ -63,6 +63,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val importBackupLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            try {
+                val raw = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                if (!raw.isNullOrBlank()) {
+                    vm.importBackupJson(raw)
+                } else {
+                    vm.showToast("File sao lưu rỗng.")
+                }
+            } catch (e: Exception) {
+                vm.showToast("Không đọc được file sao lưu: ${e.message ?: ""}")
+            }
+        }
+
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
         vm.onUserInteraction()
         return super.dispatchTouchEvent(ev)
@@ -94,7 +109,9 @@ class MainActivity : ComponentActivity() {
                     vm = vm,
                     onRequestScan = { requestPermissionsAndScan() },
                     onShareCsv = { shareCsvFile() },
-                    onShareReport = { shareTextReport() }
+                    onShareReport = { shareTextReport() },
+                    onExportBackup = { shareBackupJsonFile() },
+                    onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
                 )
             }
         }
@@ -173,6 +190,25 @@ class MainActivity : ComponentActivity() {
         }
         startActivity(Intent.createChooser(intent, "Chia sẻ báo cáo phiên sạc"))
     }
+
+    private fun shareBackupJsonFile() {
+        try {
+            val fname = "aohi-monitor-backup-${System.currentTimeMillis()}.json"
+            val dir = File(cacheDir, "exports").apply { mkdirs() }
+            val out = File(dir, fname)
+            out.writeText(vm.exportBackupJson(), Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", out)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, fname)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Lưu / Chia sẻ sao lưu JSON"))
+        } catch (e: Exception) {
+            vm.showToast("Không xuất được sao lưu: ${e.message ?: ""}")
+        }
+    }
 }
 
 @Composable
@@ -181,7 +217,9 @@ private fun AohiNativeRoot(
     vm: AohiBleViewModel,
     onRequestScan: () -> Unit,
     onShareCsv: () -> Unit,
-    onShareReport: () -> Unit
+    onShareReport: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
 
@@ -249,7 +287,12 @@ private fun AohiNativeRoot(
                     )
                     1 -> PortControlScreen(state = state, vm = vm)
                     2 -> AnalyticsScreen(state = state, vm = vm, onShareCsv = onShareCsv, onShareReport = onShareReport)
-                    else -> SettingsScreen(state = state, vm = vm)
+                    else -> SettingsScreen(
+                        state = state,
+                        vm = vm,
+                        onExportBackup = onExportBackup,
+                        onImportBackup = onImportBackup
+                    )
                 }
             }
         }

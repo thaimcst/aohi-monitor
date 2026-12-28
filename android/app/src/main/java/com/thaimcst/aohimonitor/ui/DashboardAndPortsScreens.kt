@@ -113,6 +113,28 @@ fun DashboardScreen(
             }
         }
 
+        // Power Cap Exceeded Banner
+        if (state.powerCapExceeded && state.powerCapWatts > 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF422006))
+                    .border(1.dp, AohiColors.Gold.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                    .padding(11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Bolt, contentDescription = null, tint = AohiColors.Gold, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Vượt Power Cap ${state.powerCapWatts}W: Đang kéo %.1fW!".format(state.totalWatts),
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFFEF08A)
+                )
+            }
+        }
+
         // Animated OLED Charger Hero
         HeroChargerStage(state)
 

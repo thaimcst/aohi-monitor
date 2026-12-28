@@ -225,6 +225,23 @@ data class SessionReportSummary(
     val gradeNote: String
 )
 
+data class PdEventEntry(
+    val id: Long,
+    val timeText: String,
+    val tag: String,
+    val message: String,
+    val severity: String // "info", "ok", "warn", "bad"
+)
+
+data class SavedChargerProfile(
+    val address: String,
+    val defaultName: String,
+    val nickname: String,
+    val modelCode: String
+) {
+    val displayName: String get() = nickname.ifBlank { defaultName }
+}
+
 object AohiProtocol {
     fun buildFrame(seq: Int, cmd: Int, data: ByteArray = ByteArray(0)): ByteArray {
         val out = ByteArray(9 + data.size)
