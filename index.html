@@ -464,6 +464,10 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
     <span id="heatMsg">Cảnh báo: Nhiệt độ củ sạc cao!</span>
     <span id="heatVal" style="font-family:var(--mono)"></span>
   </div>
+  <div class="banner" id="capBanner" role="alert" style="background:rgba(255,184,0,.14);border-color:rgba(255,184,0,.5);color:#fef08a">
+    <span id="capMsg">Vượt giới hạn công suất Power Cap!</span>
+    <span id="capVal" style="font-family:var(--mono)"></span>
+  </div>
 
   <div class="desktop-grid">
     <div>
@@ -819,6 +823,21 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </div>
       </details>
 
+      <!-- PD Protocol & Charging Event Timeline -->
+      <details class="card" id="pdTimelineDetails">
+        <summary>
+          <span>Nhật ký sự kiện PD &amp; Sạc</span>
+          <span class="t-pill" id="pdEventCount">0 sự kiện</span>
+        </summary>
+        <div class="acc-body" style="padding-top:10px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <small style="color:var(--muted)">Đổi giao thức PD/PPS, cắm/rút máy, Power Cap &amp; nhiệt độ</small>
+            <button class="mini-btn" id="btnClearPdEvents" style="color:var(--bad)">Xóa</button>
+          </div>
+          <div class="sess-list" id="pdEventList"><div style="font-size:12px;color:var(--dim)">Chưa có sự kiện nào.</div></div>
+        </div>
+      </details>
+
       <!-- Hardware Info (CMD 1-3) + Tools -->
       <section class="card" id="settingsAnchor">
         <div class="card-head">
@@ -844,7 +863,7 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       <!-- Advanced Protection, Settings & .pklg Replay -->
       <details class="card" id="diagDetails">
         <summary>
-          <span>Bảo vệ nhiệt, Giá điện &amp; Chẩn đoán (.pklg)</span>
+          <span>Bảo vệ nhiệt, Power Cap, Sao lưu &amp; Chẩn đoán</span>
           <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
         </summary>
         <div class="acc-body">
@@ -852,6 +871,12 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <label for="autoStandbySel" style="font-size:12.5px"><b>Màn hình chờ tự động (Auto StandBy)</b><br><small style="color:var(--muted)">Tự mở Desk OLED chống burn-in khi không chạm</small></label>
             <select id="autoStandbySel">
               <option value="0" selected>Tắt</option><option value="30">30 giây</option><option value="60">1 phút</option><option value="120">2 phút</option>
+            </select>
+          </div>
+          <div class="opt-row">
+            <label for="powerCapSel" style="font-size:12.5px"><b>Giới hạn công suất tổng (Power Cap)</b><br><small style="color:var(--muted)">Tiện cho UPS / ổ điện yếu — vượt mức tự hạ Turbo → Smart</small></label>
+            <select id="powerCapSel">
+              <option value="0" selected>Tắt</option><option value="65">65 W</option><option value="100">100 W</option><option value="140">140 W</option><option value="170">170 W</option>
             </select>
           </div>
           <div class="opt-row">
@@ -882,12 +907,21 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             </select>
           </div>
           <div class="opt-row">
+            <label for="optQuietHours" style="font-size:12.5px"><b>Giờ yên lặng ban đêm (22:00 – 07:00)</b><br><small style="color:var(--muted)">Tắt chuông thông báo đêm nhưng Auto Cut-off vẫn chạy</small></label>
+            <input class="ios-switch" type="checkbox" id="optQuietHours">
+          </div>
+          <div class="opt-row">
             <label for="optUnplugAlert" style="font-size:12.5px"><b>Cảnh báo lỏng cáp / rớt sạc đột ngột</b><br><small style="color:var(--muted)">Báo ngay khi đang sạc &gt; 10W tụt đột ngột về 0W</small></label>
             <input class="ios-switch" type="checkbox" id="optUnplugAlert" checked>
           </div>
           <div class="opt-row">
             <label for="optBell" style="font-size:12.5px">Âm thanh báo gần đầy / ngắt điện</label>
             <input class="ios-switch" type="checkbox" id="optBell" checked>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button class="tool-btn" id="btnExportJson" style="flex:1">Xuất sao lưu JSON</button>
+            <button class="tool-btn" id="btnImportJson" style="flex:1">Khôi phục JSON</button>
+            <input type="file" id="jsonRestoreInput" accept=".json,application/json" style="display:none">
           </div>
           <div class="opt-row">
             <label for="optEco" style="font-size:12.5px">Tiết kiệm pin (nhịp 2,5 giây)</label>
@@ -1131,8 +1165,13 @@ function showToast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4500);
 }
+function isQuietHoursNow() {
+  if (!$('optQuietHours') || !$('optQuietHours').checked) return false;
+  const h = new Date().getHours();
+  return h >= 22 || h < 7;
+}
 function playChime() {
-  if (!audioCtx || !$('optBell').checked) return;
+  if (!audioCtx || !$('optBell').checked || isQuietHoursNow()) return;
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
     [0, 0.16, 0.32].forEach((off, i) => {
@@ -1326,6 +1365,84 @@ $('autoStandbySel').addEventListener('change', e => {
   store.set('aohi_autostandby', autoStandbySec);
   lastUserInteractMs = Date.now();
   showToast(autoStandbySec > 0 ? `Tự bật màn hình chờ StandBy sau ${autoStandbySec}s` : 'Đã tắt tự động vào màn hình chờ');
+});
+
+let powerCapWatts = Number(store.get('aohi_power_cap_w', 0)) || 0;
+let powerCapOverSinceMs = 0, lastPowerCapActionMs = 0;
+$('powerCapSel').value = String(powerCapWatts);
+$('powerCapSel').addEventListener('change', e => {
+  powerCapWatts = Number(e.target.value) || 0;
+  powerCapOverSinceMs = 0;
+  store.set('aohi_power_cap_w', powerCapWatts);
+  showToast(powerCapWatts > 0 ? `Giới hạn Power Cap: ${powerCapWatts}W` : 'Đã tắt giới hạn Power Cap');
+});
+
+$('optQuietHours').checked = store.get('aohi_quiet_hours', '0') === '1';
+$('optQuietHours').addEventListener('change', e => {
+  store.set('aohi_quiet_hours', e.target.checked ? '1' : '0');
+  showToast(e.target.checked ? 'Đã bật Giờ yên lặng (22:00–07:00)' : 'Đã tắt Giờ yên lặng');
+});
+
+const PD_EVENTS = [];
+const LAST_PORT_PROTO = {};
+function addPdEvent(tag, message, sev = 'info') {
+  const t = new Date().toTimeString().slice(0, 8);
+  PD_EVENTS.unshift({ t, tag, message, sev });
+  if (PD_EVENTS.length > 60) PD_EVENTS.pop();
+  renderPdTimeline();
+}
+function renderPdTimeline() {
+  $('pdEventCount').textContent = `${PD_EVENTS.length} sự kiện`;
+  const box = $('pdEventList');
+  if (!PD_EVENTS.length) {
+    box.innerHTML = '<div style="font-size:12px;color:var(--dim)">Chưa có sự kiện nào.</div>';
+    return;
+  }
+  const colorMap = { ok: 'var(--ok)', warn: 'var(--warn)', bad: 'var(--bad)', info: 'var(--gold)' };
+  box.innerHTML = PD_EVENTS.slice(0, 20).map(ev => {
+    const c = colorMap[ev.sev] || 'var(--gold)';
+    return `<div class="sess-item" style="padding:6px 9px;gap:7px">
+      <span style="font:600 10px var(--mono);color:var(--dim)">${ev.t}</span>
+      <span style="font:800 9.5px var(--mono);color:${c};background:rgba(255,255,255,.06);padding:2px 6px;border-radius:5px">${ev.tag}</span>
+      <span style="font-size:11.5px;color:#fff;flex:1">${ev.message.replace(/[<>&]/g, '')}</span>
+    </div>`;
+  }).join('');
+}
+$('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
+
+$('btnExportJson').addEventListener('click', () => {
+  const dump = { app: 'AOHI Monitor', version: '4.0.0', exportedAt: Date.now(), storage: {} };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('aohi_')) dump.storage[k] = localStorage.getItem(k);
+    }
+  } catch {}
+  const blob = new Blob([JSON.stringify(dump, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `aohi-monitor-backup-${Date.now()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  showToast('Đã tải xuống file sao lưu JSON!');
+});
+$('btnImportJson').addEventListener('click', () => $('jsonRestoreInput').click());
+$('jsonRestoreInput').addEventListener('change', async e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const obj = JSON.parse(await file.text());
+    if (obj && obj.storage && typeof obj.storage === 'object') {
+      Object.entries(obj.storage).forEach(([k, v]) => { if (k.startsWith('aohi_')) store.set(k, v); });
+      showToast('Khôi phục JSON thành công — đang tải lại trang…');
+      setTimeout(() => location.reload(), 900);
+    } else {
+      showToast('File JSON sao lưu không hợp lệ.');
+    }
+  } catch {
+    showToast('Không đọc được file sao lưu JSON.');
+  }
+  e.target.value = '';
 });
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { lastUserInteractMs = Date.now(); }, { passive: true }));
 
@@ -2126,6 +2243,7 @@ function renderTelemetry(record = true) {
         if (demoTimer) { S[1] = 2; }
         else if (isOnline && txChar) { sendFrame(5, [0x01, 0x01, 0x02]); }
         showToast(`Bảo vệ nhiệt (${temp}°C): Đã tự hạ từ Turbo → Smart Mode!`);
+        addPdEvent('BẢO VỆ', `Quá nhiệt ${temp}°C — tự hạ Turbo → Smart`, 'warn');
         playChime();
       }
     } else if (temp >= hotLim - 10) {
@@ -2135,6 +2253,44 @@ function renderTelemetry(record = true) {
       $('tempPill').textContent = 'Mát'; $('tempPill').className = 't-pill ok';
       $('heatBanner').classList.remove('show');
     }
+  }
+
+  // Power Cap / Wattage Budget Guard
+  if (powerCapWatts > 0 && totW > powerCapWatts) {
+    $('capMsg').textContent = `Vượt Power Cap ${powerCapWatts}W!`;
+    $('capVal').textContent = `${totW.toFixed(1)} W`;
+    $('capBanner').classList.add('show');
+    if (!powerCapOverSinceMs) powerCapOverSinceMs = now;
+    if (now - powerCapOverSinceMs >= 4000 && now - lastPowerCapActionMs > 45000) {
+      lastPowerCapActionMs = now;
+      addPdEvent('CAP', `Vượt giới hạn ${powerCapWatts}W (đang ${totW.toFixed(1)}W)`, 'warn');
+      playChime();
+      if (S[1] === 1) {
+        lastManualControlMs = now;
+        if (demoTimer) { S[1] = 2; }
+        else if (isOnline && txChar) { sendFrame(5, [0x01, 0x01, 0x02]); }
+        showToast(`Power Cap ${powerCapWatts}W: Tự hạ Turbo → Smart Mode!`);
+      } else {
+        showToast(`Cảnh báo Power Cap: Đang dùng ${totW.toFixed(1)}W > ${powerCapWatts}W!`);
+      }
+    }
+  } else {
+    powerCapOverSinceMs = 0;
+    $('capBanner').classList.remove('show');
+  }
+
+  // Track PD protocol shifts per port
+  if (record && hasAny) {
+    ports.forEach(p => {
+      const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, w = (S[p.pTag] ?? 0) / 10;
+      const proto = detectProtocol(p.id, mV, mA, w);
+      const prev = LAST_PORT_PROTO[p.id];
+      if (prev && prev !== proto && proto !== '–') {
+        if (w > 0.5) addPdEvent('PD', `${p.short}: ${prev} → ${proto} (${w.toFixed(1)}W)`, 'ok');
+        else if (proto === 'Trống' && prev !== 'Trống') addPdEvent('RÚT', `${p.short} đã ngắt tải (${prev})`, 'info');
+      }
+      if (proto !== '–') LAST_PORT_PROTO[p.id] = proto;
+    });
   }
 
   if (record && hasAny) {

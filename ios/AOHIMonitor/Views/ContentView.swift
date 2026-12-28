@@ -32,6 +32,7 @@ struct ContentView: View {
                     topNavBar
                     connectionStrip
                     if ble.isOverheated { thermalAlertBanner }
+                    if ble.powerCapExceeded && ble.powerCapWatts > 0 { powerCapAlertBanner }
                     heroChargerStage
                     modeTileGrid
                     presetsRow
@@ -45,6 +46,7 @@ struct ContentView: View {
                     DailyEnergyCardView()
                     SessionReportCardView()
                     ClockScheduleCardView()
+                    PdEventTimelineCardView()
                     DeviceInfoCardView(info: ble.deviceInfo, profile: ble.profile)
                     DiagnosticsCardView()
                 }
@@ -211,6 +213,18 @@ struct ContentView: View {
         }
         .padding(11)
         .background(RoundedRectangle(cornerRadius: 14).fill(Color(red: 0.6, green: 0.1, blue: 0.1).opacity(0.45)).overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.bad.opacity(0.45), lineWidth: 1)))
+    }
+
+    private var powerCapAlertBanner: some View {
+        HStack {
+            Image(systemName: "bolt.trianglebadge.exclamationmark.fill").foregroundColor(ble.accentColor)
+            Text(String(format: "Vượt Power Cap %dW: Đang kéo %.1fW!", ble.powerCapWatts, ble.totalWatts))
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(Color(red: 0.996, green: 0.94, blue: 0.65))
+            Spacer()
+        }
+        .padding(11)
+        .background(RoundedRectangle(cornerRadius: 14).fill(ble.accentColor.opacity(0.18)).overlay(RoundedRectangle(cornerRadius: 14).stroke(ble.accentColor.opacity(0.55), lineWidth: 1)))
     }
 
     // MARK: - Hero Charger Stage (Dynamic 170W 3-port / 240W 4-port)

@@ -131,7 +131,20 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(autoStandbySec, forKey: "aohi_auto_standby_sec") }
     }
     @Published var savedChargerName: String = ""
+    @Published var savedChargers: [SavedChargerProfile] = []
     @Published var clockSchedules: [ClockScheduleRule] = []
+    @Published var powerCapWatts: Int {
+        didSet {
+            UserDefaults.standard.set(powerCapWatts, forKey: "aohi_power_cap_w")
+            powerCapOverSince = nil
+            powerCapExceeded = false
+        }
+    }
+    @Published var powerCapExceeded: Bool = false
+    @Published var quietHoursEnabled: Bool {
+        didSet { UserDefaults.standard.set(quietHoursEnabled, forKey: "aohi_quiet_hours") }
+    }
+    @Published var pdEvents: [PdEventEntry] = []
 
     var accentColor: Color {
         switch accentHex {
@@ -226,6 +239,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var benchEndDate: Date? = nil
     private var didAttemptAutoConnect = false
     private var lastInteractionDate = Date()
+    private var powerCapOverSince: Date? = nil
+    private var lastPowerCapActionDate = Date.distantPast
+    private var lastPortProto: [PortID: String] = [:]
 
     private let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f
@@ -261,6 +277,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.autoConnectEnabled = d.object(forKey: "aohi_auto_connect") == nil ? true : d.bool(forKey: "aohi_auto_connect")
         self.autoStandbySec = d.integer(forKey: "aohi_auto_standby_sec")
         self.savedChargerName = d.string(forKey: "aohi_last_name") ?? ""
+        self.powerCapWatts = d.integer(forKey: "aohi_power_cap_w")
+        self.quietHoursEnabled = d.bool(forKey: "aohi_quiet_hours")
 
         super.init()
 
@@ -274,6 +292,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         loadSavedSessions()
         loadDailyEnergy()
         loadClockSchedules()
+        loadSavedChargers()
 
         parser.onFrame = { [weak self] cmd, payload, _ in
             self?.handleParsedFrame(cmd: cmd, payload: payload)
@@ -655,13 +674,202 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         return lines.joined(separator: "\n")
     }
 
+    // MARK: - PD Event Timeline & Multi-Charger & JSON Backup
+    func addPdEvent(tag: String, message: String, severity: String = "info") {
+        let entry = PdEventEntry(timeText: csvTimeFormatter.string(from: Date()), tag: tag, message: message, severity: severity)
+        pdEvents.insert(entry, at: 0)
+        if pdEvents.count > 60 { pdEvents.removeLast() }
+    }
+
+    func clearPdEvents() {
+        pdEvents.removeAll()
+        showToast("Đã xóa nhật ký sự kiện PD.")
+    }
+
+    private func upsertSavedCharger(uuidString: String, defaultName: String) {
+        let existingNick = savedChargers.first(where: { $0.uuidString == uuidString })?.nickname ?? ""
+        let item = SavedChargerProfile(uuidString: uuidString, defaultName: defaultName, nickname: existingNick, modelCode: profile.rawValue)
+        savedChargers.removeAll { $0.uuidString == uuidString }
+        savedChargers.insert(item, at: 0)
+        if savedChargers.count > 10 { savedChargers.removeLast() }
+        persistSavedChargers()
+    }
+
+    func connectSavedCharger(uuidString: String) {
+        guard central.state == .poweredOn else {
+            showToast("Hãy bật Bluetooth trên iPhone trước.")
+            return
+        }
+        guard let uuid = UUID(uuidString: uuidString),
+              let p = central.retrievePeripherals(withIdentifiers: [uuid]).first else {
+            showToast("Không tìm thấy củ sạc đã lưu — hãy bấm Kết nối để quét lại.")
+            return
+        }
+        let item = savedChargers.first(where: { $0.uuidString == uuidString })
+        let displayName = item?.displayName ?? p.name ?? "AOHI Charger"
+        stopDemo()
+        central.stopScan()
+        wantReconnect = true
+        activePeripheral = p
+        activePeripheral?.delegate = self
+        UserDefaults.standard.set(uuidString, forKey: "aohi_last_uuid")
+        UserDefaults.standard.set(displayName, forKey: "aohi_last_name")
+        savedChargerName = displayName
+        connectionState = .connecting
+        statusMessage = "Đang kết nối tới \(displayName)…"
+        syncModeBadge = "Đang nối"
+        addPdEvent(tag: "BLE", message: "Kết nối nhanh \(displayName)", severity: "info")
+        central.connect(p, options: nil)
+    }
+
+    func renameSavedCharger(uuidString: String, nickname: String) {
+        let clean = String(nickname.trimmingCharacters(in: .whitespacesAndNewlines).prefix(24))
+        guard let idx = savedChargers.firstIndex(where: { $0.uuidString == uuidString }) else { return }
+        savedChargers[idx].nickname = clean
+        persistSavedChargers()
+        showToast(clean.isEmpty ? "Đã xóa tên riêng củ sạc." : "Đã đặt tên củ sạc: \(clean)")
+    }
+
+    func removeSavedCharger(uuidString: String) {
+        savedChargers.removeAll { $0.uuidString == uuidString }
+        persistSavedChargers()
+        if UserDefaults.standard.string(forKey: "aohi_last_uuid") == uuidString {
+            UserDefaults.standard.removeObject(forKey: "aohi_last_uuid")
+            UserDefaults.standard.removeObject(forKey: "aohi_last_name")
+            savedChargerName = ""
+        }
+        showToast("Đã xóa củ sạc khỏi danh sách.")
+    }
+
+    private func persistSavedChargers() {
+        if let data = try? JSONEncoder().encode(savedChargers) {
+            UserDefaults.standard.set(data, forKey: "aohi_saved_chargers_v1")
+        }
+    }
+
+    private func loadSavedChargers() {
+        if let data = UserDefaults.standard.data(forKey: "aohi_saved_chargers_v1"),
+           let decoded = try? JSONDecoder().decode([SavedChargerProfile].self, from: data) {
+            savedChargers = decoded
+        }
+    }
+
+    func exportBackupJSON() -> String {
+        var portNames: [String: String] = [:]
+        var portBats: [String: Double] = [:]
+        for p in PortID.allCases {
+            portNames[p.shortLabel] = portLabels[p] ?? ""
+            portBats[p.shortLabel] = portBatteryWh[p] ?? 72.0
+        }
+        let settings: [String: Any] = [
+            "hotThresholdC": hotThresholdC,
+            "thermalAutoProtect": thermalAutoProtect,
+            "cutoffDelayMinutes": cutoffDelayMinutes,
+            "kwhPriceVnd": kwhPriceVND,
+            "notifyNearFull": notifyNearFull,
+            "unplugAlertEnabled": unplugAlertEnabled,
+            "ecoMode": ecoMode,
+            "keepScreenAwake": keepScreenAwake,
+            "autoStandbySec": autoStandbySec,
+            "autoConnectEnabled": autoConnectEnabled,
+            "powerCapWatts": powerCapWatts,
+            "quietHoursEnabled": quietHoursEnabled,
+            "deskTheme": deskTheme.rawValue
+        ]
+        var dailyObj: [String: Any] = [:]
+        for (k, v) in dailyEnergy {
+            dailyObj[k] = ["wh": v.wh, "pk": v.peakW, "sec": v.sec]
+        }
+        let schedArr: [[String: Any]] = clockSchedules.map {
+            ["id": $0.id.uuidString, "en": $0.enabled, "h": $0.hour, "m": $0.minute, "p": $0.portCode, "on": $0.turnOn, "fired": $0.lastFiredDay]
+        }
+        let sessArr: [[String: Any]] = savedSessions.map {
+            ["id": $0.id.uuidString, "date": $0.dateText, "title": $0.title, "reason": $0.reason, "wh": $0.energyWh, "pk": $0.peakW, "dur": $0.durationSec, "cost": $0.costText]
+        }
+        let root: [String: Any] = [
+            "app": "AOHI Monitor",
+            "version": "4.0.0",
+            "exportedAt": Int(Date().timeIntervalSince1970 * 1000),
+            "settings": settings,
+            "portLabels": portNames,
+            "portBatteryWh": portBats,
+            "dailyEnergy": dailyObj,
+            "clockSchedules": schedArr,
+            "savedSessions": sessArr
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys]),
+           let str = String(data: data, encoding: .utf8) {
+            return str
+        }
+        return "{}"
+    }
+
+    @discardableResult
+    func importBackupJSON(_ raw: String) -> Bool {
+        guard let data = raw.data(using: .utf8),
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            showToast("File sao lưu JSON không hợp lệ.")
+            return false
+        }
+        if let s = root["settings"] as? [String: Any] {
+            if let v = s["hotThresholdC"] as? Int { hotThresholdC = v }
+            if let v = s["thermalAutoProtect"] as? Bool { thermalAutoProtect = v }
+            if let v = s["cutoffDelayMinutes"] as? Int { cutoffDelayMinutes = v }
+            if let v = s["kwhPriceVnd"] as? Int { kwhPriceVND = v }
+            if let v = s["notifyNearFull"] as? Bool { notifyNearFull = v }
+            if let v = s["unplugAlertEnabled"] as? Bool { unplugAlertEnabled = v }
+            if let v = s["ecoMode"] as? Bool { ecoMode = v }
+            if let v = s["keepScreenAwake"] as? Bool { keepScreenAwake = v }
+            if let v = s["autoStandbySec"] as? Int { autoStandbySec = v }
+            if let v = s["autoConnectEnabled"] as? Bool { autoConnectEnabled = v }
+            if let v = s["powerCapWatts"] as? Int { powerCapWatts = v }
+            if let v = s["quietHoursEnabled"] as? Bool { quietHoursEnabled = v }
+            if let t = s["deskTheme"] as? String, let dt = DeskOLEDTheme(rawValue: t) { deskTheme = dt }
+        }
+        if let pl = root["portLabels"] as? [String: String] {
+            for p in PortID.allCases {
+                if let name = pl[p.shortLabel] { setPortLabel(p, text: name) }
+            }
+        }
+        if let pb = root["portBatteryWh"] as? [String: Double] {
+            for p in PortID.allCases {
+                if let wh = pb[p.shortLabel], wh >= 5 { setPortBatteryCapacity(p, wh: wh) }
+            }
+        }
+        if let de = root["dailyEnergy"] as? [String: [String: Any]] {
+            var restored: [String: DailyEnergyRecord] = [:]
+            for (k, o) in de {
+                restored[k] = DailyEnergyRecord(wh: o["wh"] as? Double ?? 0, peakW: o["pk"] as? Double ?? 0, sec: o["sec"] as? Double ?? 0)
+            }
+            dailyEnergy = restored
+            persistDailyEnergy()
+        }
+        if let arr = root["clockSchedules"] as? [[String: Any]] {
+            clockSchedules = arr.map { o in
+                ClockScheduleRule(
+                    id: UUID(uuidString: o["id"] as? String ?? "") ?? UUID(),
+                    enabled: o["en"] as? Bool ?? true,
+                    hour: o["h"] as? Int ?? 0,
+                    minute: o["m"] as? Int ?? 0,
+                    portCode: o["p"] as? String ?? "ALL",
+                    turnOn: o["on"] as? Bool ?? false,
+                    lastFiredDay: o["fired"] as? String ?? ""
+                )
+            }
+            persistClockSchedules()
+        }
+        showToast("Đã khôi phục sao lưu JSON thành công!")
+        return true
+    }
+
     // MARK: - Auto-Connect & Saved Charger
     func tryAutoConnectSavedCharger() {
         guard central.state == .poweredOn else { return }
         guard let savedId = UserDefaults.standard.string(forKey: "aohi_last_uuid"),
               let uuid = UUID(uuidString: savedId) else { return }
         guard let p = central.retrievePeripherals(withIdentifiers: [uuid]).first else { return }
-        let displayName = p.name ?? (savedChargerName.isEmpty ? "AOHI Charger" : savedChargerName)
+        let displayName = savedChargers.first(where: { $0.uuidString == savedId })?.displayName
+            ?? p.name ?? (savedChargerName.isEmpty ? "AOHI Charger" : savedChargerName)
         stopDemo()
         central.stopScan()
         wantReconnect = true
@@ -723,9 +931,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         UserDefaults.standard.set(item.id.uuidString, forKey: "aohi_last_uuid")
         UserDefaults.standard.set(item.name, forKey: "aohi_last_name")
         savedChargerName = item.name
+        upsertSavedCharger(uuidString: item.id.uuidString, defaultName: item.name)
         connectionState = .connecting
         statusMessage = "Đang kết nối tới \(item.name)…"
         syncModeBadge = "Đang nối"
+        addPdEvent(tag: "BLE", message: "Đang kết nối tới \(item.name)", severity: "info")
         central.connect(item.peripheral, options: nil)
     }
 
@@ -737,8 +947,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         if let p = activePeripheral { central.cancelPeripheralConnection(p) }
         activePeripheral = nil; rxCharacteristic = nil; txCharacteristic = nil
         parser.reset()
+        lastPortProto.removeAll()
+        powerCapOverSince = nil
+        powerCapExceeded = false
         connectionState = .idle
         syncModeBadge = "Đã ngắt"
+        addPdEvent(tag: "BLE", message: "Đã ngắt kết nối củ sạc", severity: "info")
         updateRateHz = 0
         statusMessage = "Đã ngắt kết nối. Có thể mở lại app AOHI."
         updateIdleTimer()
@@ -1247,6 +1461,18 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             reading.sparkline.append(w)
             if reading.sparkline.count > 60 { reading.sparkline.removeFirst() }
             ports[p] = reading
+
+            // Track PD protocol transitions per port
+            let proto = reading.protocolBadge
+            if let prevProto = lastPortProto[p], prevProto != proto, proto != "–" {
+                let pLbl = (portLabels[p]?.isEmpty == false) ? " (\(portLabels[p]!))" : ""
+                if status == .charging {
+                    addPdEvent(tag: "PD", message: "\(p.shortLabel)\(pLbl): \(prevProto) → \(proto) (\(String(format: "%.1fW", w)))", severity: "ok")
+                } else if proto == "Trống" && prevProto != "Trống" {
+                    addPdEvent(tag: "RÚT", message: "\(p.shortLabel)\(pLbl) đã ngắt tải (\(prevProto))", severity: "info")
+                }
+            }
+            if proto != "–" { lastPortProto[p] = proto }
         }
 
         if dt > 0 {
@@ -1268,14 +1494,37 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             if t >= hotThresholdC {
                 if now.timeIntervalSince(lastHeatAlertDate) > 120 {
                     lastHeatAlertDate = now
+                    addPdEvent(tag: "NHIỆT", message: "Cảnh báo quá nhiệt: \(t)°C (ngưỡng \(hotThresholdC)°C)", severity: "bad")
                     sendLocalNotification(title: "Cảnh báo nhiệt độ củ sạc", body: "Củ sạc AOHI đang ở \(t) °C (ngưỡng \(hotThresholdC) °C).")
                 }
                 if thermalAutoProtect && currentMode == .turbo && now.timeIntervalSince(lastThermalStepdownDate) > 60 {
                     lastThermalStepdownDate = now
                     switchMode(.smart)
+                    addPdEvent(tag: "BẢO VỆ", message: "Quá nhiệt \(t)°C — tự hạ Turbo → Smart", severity: "warn")
                     showToast("Bảo vệ nhiệt (\(t)°C): Đã tự hạ Turbo → Smart Mode!")
                 }
             }
+        }
+
+        // Power Cap / Wattage Budget Guard
+        if powerCapWatts > 0 && sumW > Double(powerCapWatts) {
+            powerCapExceeded = true
+            let start = powerCapOverSince ?? now
+            powerCapOverSince = start
+            if now.timeIntervalSince(start) >= 4.0 && now.timeIntervalSince(lastPowerCapActionDate) > 45.0 {
+                lastPowerCapActionDate = now
+                addPdEvent(tag: "CAP", message: String(format: "Vượt giới hạn %dW (đang %.1fW)", powerCapWatts, sumW), severity: "warn")
+                sendLocalNotification(title: "Vượt giới hạn công suất \(powerCapWatts)W", body: String(format: "Tổng công suất đang là %.1fW.", sumW))
+                if currentMode == .turbo {
+                    switchMode(.smart)
+                    showToast("Power Cap \(powerCapWatts)W: Tự hạ Turbo → Smart Mode!")
+                } else {
+                    showToast(String(format: "Cảnh báo Power Cap: Đang dùng %.1fW > %dW!", sumW, powerCapWatts))
+                }
+            }
+        } else {
+            powerCapOverSince = nil
+            powerCapExceeded = false
         }
 
         let hasAny = profile.ports.contains { registers[$0.vTag(for: profile)] != nil }
@@ -1285,6 +1534,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         }
 
         if let rawMode = registers[1], let m = ChargerMode(rawValue: Int(rawMode)) {
+            if let oldM = currentMode, oldM != m {
+                addPdEvent(tag: "MODE", message: "Chuyển sang \(m.title)", severity: "info")
+            }
             currentMode = m
             if pendingMode == m { pendingMode = nil; pendingModeWorkItem?.cancel() }
         }
@@ -1329,6 +1581,10 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     private func sendLocalNotification(title: String, body: String) {
+        if quietHoursEnabled {
+            let h = Calendar.current.component(.hour, from: Date())
+            if h >= 22 || h < 7 { return }
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
         let content = UNMutableNotificationContent()
         content.title = title; content.body = body; content.sound = .default

@@ -429,6 +429,24 @@ struct SessionReportSummary {
     let gradeNote: String
 }
 
+struct PdEventEntry: Identifiable {
+    let id = UUID()
+    let timeText: String
+    let tag: String
+    let message: String
+    let severity: String // "info", "ok", "warn", "bad"
+}
+
+struct SavedChargerProfile: Identifiable, Codable {
+    var id: String { uuidString }
+    let uuidString: String
+    var defaultName: String
+    var nickname: String
+    var modelCode: String
+
+    var displayName: String { nickname.trimmingCharacters(in: .whitespaces).isEmpty ? defaultName : nickname }
+}
+
 final class AOHIFrameParser {
     private var buffer: [UInt8] = []
     var onFrame: ((UInt8, Data, UInt8) -> Void)?

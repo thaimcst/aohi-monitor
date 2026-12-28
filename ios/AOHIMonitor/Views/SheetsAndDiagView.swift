@@ -607,6 +607,88 @@ struct ClockScheduleCardView: View {
     }
 }
 
+// MARK: - PD Protocol & Charging Event Timeline Card
+struct PdEventTimelineCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var expanded = false
+
+    private func badgeColor(_ sev: String) -> Color {
+        switch sev {
+        case "ok": return UITheme.ok
+        case "warn": return UITheme.warn
+        case "bad": return UITheme.bad
+        default: return ble.accentColor
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("Nhật ký sự kiện PD & Sạc")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    Spacer()
+                    Text("\(ble.pdEvents.count) sự kiện")
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(ble.pdEvents.isEmpty ? UITheme.surface2 : ble.accentColor.opacity(0.18)))
+                        .foregroundColor(ble.pdEvents.isEmpty ? UITheme.muted : ble.accentColor)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(UITheme.muted)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                Divider().overlay(UITheme.line)
+                HStack {
+                    Text("Đổi PD/PPS, cắm/rút máy, Power Cap, nhiệt & lịch")
+                        .font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                    Spacer()
+                    if !ble.pdEvents.isEmpty {
+                        Button("Xóa") { ble.clearPdEvents() }
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(UITheme.bad)
+                    }
+                }
+
+                if ble.pdEvents.isEmpty {
+                    Text("Chưa có sự kiện nào.")
+                        .font(.system(size: 12)).foregroundColor(UITheme.dim).padding(.vertical, 4)
+                } else {
+                    VStack(spacing: 6) {
+                        ForEach(ble.pdEvents.prefix(16)) { ev in
+                            let col = badgeColor(ev.severity)
+                            HStack(spacing: 7) {
+                                Text(ev.timeText)
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundColor(UITheme.dim)
+                                Text(ev.tag)
+                                    .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                                    .foregroundColor(col)
+                                    .padding(.horizontal, 5).padding(.vertical, 2)
+                                    .background(RoundedRectangle(cornerRadius: 5).fill(col.opacity(0.16)))
+                                Text(ev.message)
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white)
+                                    .lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1)))
+                        }
+                    }
+                }
+            }
+        }
+        .instrumentCard()
+    }
+}
+
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
 struct DeviceInfoCardView: View {
     let info: DeviceHardwareInfo
@@ -921,6 +1003,14 @@ struct SettingsSheetView: View {
                         }
                     }
 
+                    Picker("Giới hạn công suất tổng (Power Cap)", selection: $ble.powerCapWatts) {
+                        Text("Tắt").tag(0)
+                        Text("65 W").tag(65)
+                        Text("100 W").tag(100)
+                        Text("140 W").tag(140)
+                        Text("170 W").tag(170)
+                    }
+
                     Picker("Ngưỡng nhiệt độ cảnh báo", selection: $ble.hotThresholdC) {
                         ForEach([50, 55, 60, 65, 70], id: \.self) { t in Text("\(t) °C").tag(t) }
                     }
@@ -930,6 +1020,14 @@ struct SettingsSheetView: View {
                         Text("3 phút").tag(3)
                         Text("5 phút").tag(5)
                         Text("10 phút").tag(10)
+                    }
+
+                    Toggle(isOn: $ble.quietHoursEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Giờ yên lặng ban đêm (22:00 – 07:00)")
+                            Text("Tắt thông báo đêm nhưng Auto Cut-off & Lịch vẫn chạy")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
                     }
 
                     Toggle(isOn: $ble.notifyNearFull) {
@@ -945,6 +1043,32 @@ struct SettingsSheetView: View {
                             Text("Cảnh báo lỏng cáp / rớt sạc đột ngột")
                             Text("Báo ngay khi đang sạc ≥ 10 W tụt đột ngột về 0 W")
                                 .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+                }
+
+                if !ble.savedChargers.isEmpty {
+                    Section("Quản lý nhiều củ sạc AOHI (\(ble.savedChargers.count))") {
+                        ForEach(ble.savedChargers) { ch in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(ch.displayName).font(.system(size: 14, weight: .semibold))
+                                    Text("\(ch.defaultName) · \(ch.modelCode)")
+                                        .font(.caption).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                Button("Kết nối") {
+                                    ble.connectSavedCharger(uuidString: ch.uuidString)
+                                    dismiss()
+                                }
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(ble.accentColor)
+                            }
+                        }
+                        .onDelete { offsets in
+                            for idx in offsets {
+                                ble.removeSavedCharger(uuidString: ble.savedChargers[idx].uuidString)
+                            }
                         }
                     }
                 }
@@ -1007,7 +1131,7 @@ struct SettingsSheetView: View {
                     .padding(.vertical, 4)
                 }
 
-                Section("Dữ liệu phiên (\(ble.history.count) mẫu)") {
+                Section("Dữ liệu phiên (\(ble.history.count) mẫu) & Sao lưu JSON") {
                     Button { ble.saveCurrentSession() } label: {
                         Label("Lưu phiên sạc hiện tại", systemImage: "bookmark")
                     }
@@ -1016,6 +1140,20 @@ struct SettingsSheetView: View {
                         Button { exportCSVFile() } label: {
                             Label("Chia sẻ / Lưu tệp CSV", systemImage: "square.and.arrow.up")
                         }
+                    }
+
+                    Button { exportBackupFile() } label: {
+                        Label("Xuất sao lưu toàn bộ (.json)", systemImage: "externaldrive.badge.plus")
+                    }
+
+                    Button {
+                        if let clip = UIPasteboard.general.string, !clip.isEmpty {
+                            ble.importBackupJSON(clip)
+                        } else {
+                            ble.showToast("Hãy sao chép nội dung file JSON vào Clipboard rồi bấm lại.")
+                        }
+                    } label: {
+                        Label("Khôi phục JSON từ Clipboard", systemImage: "arrow.down.doc")
                     }
 
                     Button(role: .destructive) { ble.resetSession() } label: {
@@ -1045,6 +1183,17 @@ struct SettingsSheetView: View {
             showShareSheet = true
         } catch {
             ble.showToast("Không tạo được tệp CSV: \(error.localizedDescription)")
+        }
+    }
+
+    private func exportBackupFile() {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("aohi-monitor-backup.json")
+        do {
+            try ble.exportBackupJSON().write(to: tmp, atomically: true, encoding: .utf8)
+            csvShareURL = tmp
+            showShareSheet = true
+        } catch {
+            ble.showToast("Không tạo được file sao lưu JSON: \(error.localizedDescription)")
         }
     }
 }
