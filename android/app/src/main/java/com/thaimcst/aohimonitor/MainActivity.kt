@@ -246,10 +246,10 @@ private fun AohiNativeRoot(
                     tonalElevation = 0.dp
                 ) {
                     val items = listOf(
-                        Triple(0, "Tổng quan", Icons.Default.Speed),
-                        Triple(1, "Cổng sạc", Icons.Default.PowerSettingsNew),
-                        Triple(2, "Thống kê", Icons.Default.Analytics),
-                        Triple(3, "Cài đặt", Icons.Default.Settings)
+                        Triple(0, state.tr("Tổng quan", "Overview"), Icons.Default.Speed),
+                        Triple(1, state.tr("Cổng sạc", "Ports"), Icons.Default.PowerSettingsNew),
+                        Triple(2, state.tr("Thống kê", "Analytics"), Icons.Default.Analytics),
+                        Triple(3, state.tr("Cài đặt", "Settings"), Icons.Default.Settings)
                     )
                     items.forEach { (idx, label, icon) ->
                         val sel = activeTab == idx

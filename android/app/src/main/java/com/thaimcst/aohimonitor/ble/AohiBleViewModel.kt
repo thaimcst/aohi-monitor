@@ -29,6 +29,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.thaimcst.aohimonitor.R
 import com.thaimcst.aohimonitor.protocol.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,8 +38,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Calendar
@@ -125,6 +129,13 @@ data class AohiUiState(
     val quietHoursEnabled: Boolean = false, // 22:00 - 07:00 silent alerts
     val pdEvents: List<PdEventEntry> = emptyList(),
 
+    val language: String = "vi", // "vi" or "en"
+    val telegramBotToken: String = "",
+    val telegramChatId: String = "",
+    val webhookUrl: String = "",
+    val webhookPushEnabled: Boolean = false,
+    val lastWebhookStatus: String = "",
+
     val hotThresholdC: Int = 60,
     val thermalAutoProtect: Boolean = true,
     val cutoffDelayMinutes: Int = 5,
@@ -138,6 +149,8 @@ data class AohiUiState(
     val nowMs: Long = System.currentTimeMillis(),
     val toastMessage: String? = null
 ) {
+    val isEn: Boolean get() = language == "en"
+    fun tr(vi: String, en: String): String = if (isEn) en else vi
     val isOverheated: Boolean get() = (temperatureC ?: 0) >= hotThresholdC
     val hasAnyTelemetry: Boolean get() = profile.ports.any { registers.containsKey(it.vTag(profile)) }
     val shouldKeepAwake: Boolean get() = showDeskMode || (connState == ConnState.CONNECTED && keepScreenAwake && !ecoMode)
@@ -319,6 +332,11 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             autoStandbySec = prefs.getInt("auto_standby_sec", 0),
             powerCapWatts = prefs.getInt("power_cap_w", 0),
             quietHoursEnabled = prefs.getBoolean("quiet_hours", false),
+            language = prefs.getString("app_lang", "vi") ?: "vi",
+            telegramBotToken = prefs.getString("tg_token", "") ?: "",
+            telegramChatId = prefs.getString("tg_chat_id", "") ?: "",
+            webhookUrl = prefs.getString("webhook_url", "") ?: "",
+            webhookPushEnabled = prefs.getBoolean("webhook_en", false),
             hotThresholdC = prefs.getInt("hot_c", 60),
             thermalAutoProtect = prefs.getBoolean("tguard", true),
             cutoffDelayMinutes = prefs.getInt("cut_min", 5),
@@ -1410,6 +1428,130 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         showToast(if (enabled) "Đã bật Giờ yên lặng ban đêm (22:00–07:00)" else "Đã tắt Giờ yên lặng ban đêm")
     }
 
+    fun setLanguage(lang: String) {
+        val clean = if (lang == "en") "en" else "vi"
+        prefs.edit().putString("app_lang", clean).apply()
+        _uiState.update { it.copy(language = clean) }
+        showToast(if (clean == "en") "Switched interface to English" else "Đã chuyển giao diện sang Tiếng Việt")
+    }
+
+    fun setTelegramConfig(token: String, chatId: String) {
+        val t = token.trim()
+        val c = chatId.trim()
+        prefs.edit().putString("tg_token", t).putString("tg_chat_id", c).apply()
+        _uiState.update { it.copy(telegramBotToken = t, telegramChatId = c) }
+    }
+
+    fun setWebhookUrl(url: String) {
+        val u = url.trim()
+        prefs.edit().putString("webhook_url", u).apply()
+        _uiState.update { it.copy(webhookUrl = u) }
+    }
+
+    fun setWebhookPushEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("webhook_en", enabled).apply()
+        _uiState.update { it.copy(webhookPushEnabled = enabled) }
+        showToast(if (enabled) "Đã bật đẩy cảnh báo Telegram / Webhook" else "Đã tắt đẩy cảnh báo Telegram / Webhook")
+    }
+
+    fun sendTestWebhookAlert() {
+        val st = _uiState.value
+        if (st.telegramBotToken.isBlank() && st.webhookUrl.isBlank()) {
+            showToast(st.tr("Hãy nhập Telegram Bot Token + Chat ID hoặc Webhook URL trước.", "Enter Telegram Bot Token + Chat ID or a Webhook URL first."))
+            return
+        }
+        val body = "%.1fW · %.2f Wh · %s".format(
+            st.totalWatts,
+            st.totalWh,
+            st.temperatureC?.let { "${it}°C" } ?: "--°C"
+        )
+        dispatchExternalAlert(
+            title = "AOHI Monitor Test (${st.profile.code})",
+            body = "Kết nối thử nghiệm thành công! $body",
+            eventTag = "test",
+            force = true
+        )
+    }
+
+    private fun dispatchExternalAlert(title: String, body: String, eventTag: String, force: Boolean = false) {
+        val st = _uiState.value
+        if (!force && !st.webhookPushEnabled) return
+        val tgToken = st.telegramBotToken.trim()
+        val tgChat = st.telegramChatId.trim()
+        val whUrl = st.webhookUrl.trim()
+        if (tgToken.isBlank() && whUrl.isBlank()) return
+
+        viewModelScope.launch {
+            val results = mutableListOf<String>()
+            withContext(Dispatchers.IO) {
+                if (tgToken.isNotBlank() && tgChat.isNotBlank()) {
+                    try {
+                        val payload = JSONObject().apply {
+                            put("chat_id", tgChat)
+                            put("text", "⚡ $title\n$body")
+                        }.toString()
+                        val code = postJson("https://api.telegram.org/bot$tgToken/sendMessage", payload)
+                        results.add(if (code in 200..299) "Telegram OK ($code)" else "Telegram HTTP $code")
+                    } catch (e: Exception) {
+                        results.add("Telegram lỗi: ${e.javaClass.simpleName}")
+                    }
+                }
+                if (whUrl.startsWith("http://") || whUrl.startsWith("https://")) {
+                    try {
+                        val portsObj = JSONObject()
+                        st.profile.ports.forEach { p ->
+                            val r = st.ports[p]
+                            portsObj.put(p.code, JSONObject().apply {
+                                put("v", r?.voltageV ?: 0.0)
+                                put("a", r?.currentA ?: 0.0)
+                                put("w", r?.powerW ?: 0.0)
+                                put("wh", r?.energyWh ?: 0.0)
+                            })
+                        }
+                        val payload = JSONObject().apply {
+                            put("app", "AOHI Monitor")
+                            put("version", "4.5.0")
+                            put("event", eventTag)
+                            put("title", title)
+                            put("body", body)
+                            put("model", st.profile.code)
+                            put("totalWatts", st.totalWatts)
+                            put("totalWh", st.totalWh)
+                            put("tempC", st.temperatureC ?: JSONObject.NULL)
+                            put("ports", portsObj)
+                            put("timestamp", System.currentTimeMillis())
+                        }.toString()
+                        val code = postJson(whUrl, payload)
+                        results.add(if (code in 200..299) "Webhook OK ($code)" else "Webhook HTTP $code")
+                    } catch (e: Exception) {
+                        results.add("Webhook lỗi: ${e.javaClass.simpleName}")
+                    }
+                }
+            }
+            if (results.isNotEmpty()) {
+                val summary = results.joinToString(" · ")
+                _uiState.update { it.copy(lastWebhookStatus = "${csvTimeFmt.format(Date())} · $summary") }
+                if (force) showToast(summary)
+            }
+        }
+    }
+
+    private fun postJson(urlStr: String, jsonBody: String): Int {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 7000
+            readTimeout = 7000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        return try {
+            conn.outputStream.use { it.write(jsonBody.toByteArray(Charsets.UTF_8)) }
+            conn.responseCode
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun addPdEvent(tag: String, message: String, severity: String = "info") {
         val entry = PdEventEntry(
             id = ++eventSeq,
@@ -2054,6 +2196,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     private fun sendNotification(title: String, body: String) {
+        dispatchExternalAlert(title, body, "alert")
         if (_uiState.value.quietHoursEnabled) {
             val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             if (h >= 22 || h < 7) return

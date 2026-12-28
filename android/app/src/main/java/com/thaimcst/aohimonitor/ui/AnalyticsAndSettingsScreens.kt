@@ -16,8 +16,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontFamily
@@ -77,9 +79,9 @@ fun AnalyticsScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Biểu đồ công suất đa cổng", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(state.tr("Biểu đồ công suất đa cổng", "Multi-Port Power Chart"), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf(60 to "60s", 300 to "5p", 900 to "15p", 0 to "Tất cả").forEach { (sec, lbl) ->
+                    listOf(60 to "60s", 300 to "5p", 900 to "15p", 0 to state.tr("Tất cả", "All")).forEach { (sec, lbl) ->
                         PillButton(lbl, selected = windowSec == sec) { windowSec = sec }
                     }
                 }
@@ -97,10 +99,13 @@ fun AnalyticsScreen(
             )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                LegendDot("Tổng", Color.White)
+                LegendDot(state.tr("Tổng", "Total"), Color.White)
                 state.profile.ports.forEach { p -> LegendDot(p.code, p.color) }
             }
         }
+
+        // Per-Port 3-Layer Lab Waveform (V / A / W Oscilloscope)
+        PortLabWaveformCard(state = state, samples = filteredHistory)
 
         // Session Curve & Health Report Card
         AohiCard {
@@ -503,6 +508,107 @@ private fun ReportMetricTile(title: String, value: String, modifier: Modifier = 
     }
 }
 
+@Composable
+private fun PortLabWaveformCard(state: AohiUiState, samples: List<TelemetrySample>) {
+    var labPort by remember { mutableStateOf(PortId.C1) }
+    val activePort = if (state.profile.ports.contains(labPort)) labPort else PortId.C1
+
+    val vList = remember(samples, activePort) {
+        samples.map { s ->
+            when (activePort) {
+                PortId.C1 -> s.v1; PortId.C2 -> s.v2; PortId.C3 -> s.v3; PortId.A -> s.va
+            }
+        }
+    }
+    val aList = remember(samples, activePort) {
+        samples.map { s ->
+            when (activePort) {
+                PortId.C1 -> s.i1; PortId.C2 -> s.i2; PortId.C3 -> s.i3; PortId.A -> s.ia
+            }
+        }
+    }
+    val wList = remember(samples, activePort) {
+        samples.map { s ->
+            when (activePort) {
+                PortId.C1 -> s.c1W; PortId.C2 -> s.c2W; PortId.C3 -> s.c3W; PortId.A -> s.aW
+            }
+        }
+    }
+
+    val vActive = vList.filter { it > 0.5 }
+    val vMin = vActive.minOrNull() ?: 0.0
+    val vMax = vActive.maxOrNull() ?: 0.0
+    val aPeak = aList.maxOrNull() ?: 0.0
+    val wPeak = wList.maxOrNull() ?: 0.0
+
+    AohiCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(state.tr("Phòng Lab V / A / W từng cổng", "Per-Port V / A / W Lab Scope"), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                state.profile.ports.forEach { p ->
+                    PillButton(p.code, selected = activePort == p, accent = p.color) { labPort = p }
+                }
+            }
+        }
+        Text(
+            state.tr("Soi đồng thời Điện áp (V), Dòng điện (A) và Công suất (W) của cổng ${activePort.label}.", "Simultaneous Voltage (V), Current (A), and Power (W) curves for ${activePort.label}."),
+            fontSize = 10.5.sp,
+            color = AohiColors.Muted
+        )
+        Spacer(Modifier.height(8.dp))
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(135.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.Black.copy(alpha = 0.45f))
+                .border(1.dp, AohiColors.Line, RoundedCornerShape(12.dp))
+        ) {
+            val pad = 8.dp.toPx()
+            val w = size.width - pad * 2
+            val h = size.height - pad * 2
+            for (i in 0..4) {
+                val y = pad + h * i / 4f
+                drawLine(Color.White.copy(alpha = 0.07f), Offset(pad, y), Offset(pad + w, y), strokeWidth = 1f)
+            }
+            if (samples.size >= 2) {
+                fun drawSeries(vals: List<Double>, scaleMax: Double, color: Color, strokePx: Float) {
+                    val path = Path()
+                    val den = max(1.0, scaleMax)
+                    vals.forEachIndexed { idx, value ->
+                        val x = pad + w * idx / (vals.size - 1).toFloat()
+                        val y = pad + h - (min(1.0, max(0.0, value / den)).toFloat() * h)
+                        if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(path, color = color, style = Stroke(width = strokePx, cap = StrokeCap.Round))
+                }
+                val wScale = max(20.0, wPeak * 1.15)
+                val vScale = max(10.0, vMax * 1.15)
+                val aScale = max(2.0, aPeak * 1.2)
+                drawSeries(wList, wScale, AohiColors.Gold, 2.6.dp.toPx())
+                drawSeries(vList, vScale, AohiColors.Cyan, 2.0.dp.toPx())
+                drawSeries(aList, aScale, AohiColors.Ok, 2.0.dp.toPx())
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            LegendDot("W (%.1fW)".format(wList.lastOrNull() ?: 0.0), AohiColors.Gold)
+            LegendDot("V (%.2fV)".format(vList.lastOrNull() ?: 0.0), AohiColors.Cyan)
+            LegendDot("A (%.2fA)".format(aList.lastOrNull() ?: 0.0), AohiColors.Ok)
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ReportMetricTile("ΔV / Max V", "%.2fV / %.1fV".format(max(0.0, vMax - vMin), vMax), Modifier.weight(1f))
+            ReportMetricTile(state.tr("Đỉnh Dòng", "Peak Amp"), "%.2f A".format(aPeak), Modifier.weight(1f))
+            ReportMetricTile(state.tr("Đỉnh Công suất", "Peak Watt"), "%.1f W".format(wPeak), Modifier.weight(1f))
+        }
+    }
+}
+
 // ==================== TAB 4: SETTINGS & DIAGNOSTICS ====================
 @Composable
 fun SettingsScreen(
@@ -519,6 +625,9 @@ fun SettingsScreen(
     var schedTurnOn by remember { mutableStateOf(false) }
     var editingChargerAddr by remember { mutableStateOf<String?>(null) }
     var editingNickname by remember { mutableStateOf("") }
+    var tgTokenDraft by remember(state.telegramBotToken) { mutableStateOf(state.telegramBotToken) }
+    var tgChatDraft by remember(state.telegramChatId) { mutableStateOf(state.telegramChatId) }
+    var webhookDraft by remember(state.webhookUrl) { mutableStateOf(state.webhookUrl) }
 
     Column(
         modifier = Modifier
@@ -527,6 +636,87 @@ fun SettingsScreen(
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Bilingual Language Switcher (VI / EN)
+        AohiCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(state.tr("Ngôn ngữ giao diện (Language)", "App Language (Ngôn ngữ)"), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(state.tr("Chuyển nhanh Tiếng Việt / English", "Switch between Vietnamese and English"), fontSize = 10.5.sp, color = AohiColors.Muted)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillButton("Tiếng Việt", selected = !state.isEn) { vm.setLanguage("vi") }
+                    PillButton("English", selected = state.isEn) { vm.setLanguage("en") }
+                }
+            }
+        }
+
+        // Telegram Bot & Home Assistant / Webhook Push Alerts
+        AohiCard {
+            Text(state.tr("Telegram Bot & Home Assistant Webhook", "Telegram Bot & Home Assistant Webhook"), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(
+                state.tr(
+                    "Tự gửi cảnh báo quá nhiệt, lỏng cáp, Auto Cut-off, Power Cap và lịch hẹn tới Telegram hoặc Webhook nội bộ.",
+                    "Push overheat, unplug, Auto Cut-off, Power Cap, and schedule alerts to Telegram or Home Assistant Webhook."
+                ),
+                fontSize = 10.5.sp,
+                color = AohiColors.Muted
+            )
+            Spacer(Modifier.height(8.dp))
+            SettingSwitchRow(
+                state.tr("Bật đẩy cảnh báo ra ngoài", "Enable External Push Alerts"),
+                state.tr("Gửi tự động qua mạng khi có sự kiện cảnh báo", "Automatically POST alerts when events fire"),
+                state.webhookPushEnabled
+            ) { vm.setWebhookPushEnabled(it) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = tgTokenDraft,
+                onValueChange = { tgTokenDraft = it },
+                label = { Text("Telegram Bot Token", fontSize = 10.5.sp) },
+                placeholder = { Text("123456:ABC-DEF...", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = tgChatDraft,
+                onValueChange = { tgChatDraft = it },
+                label = { Text("Telegram Chat ID", fontSize = 10.5.sp) },
+                placeholder = { Text("-1001234567890 hoặc ID cá nhân", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = webhookDraft,
+                onValueChange = { webhookDraft = it },
+                label = { Text("Webhook / Home Assistant URL", fontSize = 10.5.sp) },
+                placeholder = { Text("http://192.168.1.10:8123/api/webhook/aohi", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(state.tr("Lưu cấu hình", "Save Config"), selected = true, modifier = Modifier.weight(1f)) {
+                    vm.setTelegramConfig(tgTokenDraft, tgChatDraft)
+                    vm.setWebhookUrl(webhookDraft)
+                    vm.showToast(state.tr("Đã lưu cấu hình Telegram / Webhook!", "Saved Telegram / Webhook settings!"))
+                }
+                PillButton(state.tr("Gửi thử (Test)", "Send Test"), selected = false, modifier = Modifier.weight(1f)) {
+                    vm.setTelegramConfig(tgTokenDraft, tgChatDraft)
+                    vm.setWebhookUrl(webhookDraft)
+                    vm.sendTestWebhookAlert()
+                }
+            }
+            if (state.lastWebhookStatus.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text(state.lastWebhookStatus, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Gold)
+            }
+        }
+
         // Background Live Notification + Auto-Connect + Auto StandBy
         AohiCard {
             Text("Chạy nền, Tự kết nối & Màn hình chờ", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
