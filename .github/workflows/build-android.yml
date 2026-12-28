@@ -1,0 +1,73 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android/**'
+      - 'index.html'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate signing keystore for installable Release APK
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/aohi-release.jks" \
+            -storetype PKCS12 \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias aohi \
+            -storepass aohi170w -keypass aohi170w \
+            -dname "CN=AOHI Monitor, OU=Mobile, O=thaimcst, C=VN"
+
+      - name: Build signed Android Release APK
+        working-directory: android
+        env:
+          AOHI_KEYSTORE_PATH: ${{ runner.temp }}/aohi-release.jks
+          AOHI_KEYSTORE_PASS: aohi170w
+          AOHI_KEY_ALIAS: aohi
+          AOHI_KEY_PASS: aohi170w
+        run: |
+          gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk AOHI-Monitor-Android.apk
+          ls -lh AOHI-Monitor-Android.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AOHI-Monitor-Android-APK
+          path: android/AOHI-Monitor-Android.apk
+          retention-days: 90
+
+      - name: Publish GitHub Release with direct .apk download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="android-latest"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" android/AOHI-Monitor-Android.apk --clobber
+          else
+            gh release create "$TAG" android/AOHI-Monitor-Android.apk \
+              --title "AOHI Monitor Android (.apk cài trực tiếp)" \
+              --notes "App Android bản cài trực tiếp (.apk) cho Android 8.0–15+. Kết nối trực tiếp củ sạc AOHI 170W (AOC-C024) & 240W (AOC-C025) bằng Bluetooth LE gốc của Android, hỗ trợ bật/tắt nguồn từng cổng, tự ngắt đầy pin / % mục tiêu, Desk OLED 3 giao diện, so sánh dây cáp A vs B và thông báo Android gốc."
+          fi

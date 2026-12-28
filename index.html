@@ -1050,7 +1050,8 @@ let peakW = 0, totalWh = 0, activeSec = 0, lastTickMs = 0;
 let lastThermalStepdownMs = 0;
 let chartWindowSec = 60, hoverIdx = -1;
 
-const canBT = !!navigator.bluetooth;
+const nativeAndroid = window.AohiAndroid || null;
+const canBT = !!navigator.bluetooth || !!nativeAndroid;
 let bleDevice = null, rxChar = null, txChar = null;
 let wantConnect = false, isOnline = false, connGen = 0, seq = 0, txQueue = Promise.resolve(), wakeLock = null;
 let pollInFlight = false, lastCmd4TxMs = 0, lastCmd6RxMs = 0, watchdogTimer = null;
@@ -1264,11 +1265,13 @@ $('btnDeskMode').addEventListener('click', () => {
   $('deskOverlay').classList.add('open');
   $('deskOverlay').setAttribute('aria-hidden', 'false');
   updateDeskClock();
+  syncWakeLock();
   renderTelemetry(false);
 });
 $('btnExitDesk').addEventListener('click', () => {
   $('deskOverlay').classList.remove('open');
   $('deskOverlay').setAttribute('aria-hidden', 'true');
+  syncWakeLock();
 });
 setInterval(updateDeskClock, 1000);
 
@@ -1820,6 +1823,7 @@ function renderTelemetry(record = true) {
         const nm = store.get('aohi_name_' + p.id, '') || p.label;
         saveChargingSession(`Đạt +${hit}% (${p.id})`, p.id);
         sendPortPower(p, false, `Đã nạp đủ +${hit}% pin — tự ngắt nguồn ${nm}!`);
+        nativeNotify(`Đạt mục tiêu +${hit}% (${nm})`, `AOHI Monitor đã tự ngắt nguồn ${p.label} để bảo vệ pin.`);
         playChime();
       }
     }
@@ -1827,7 +1831,9 @@ function renderTelemetry(record = true) {
     // Unplug / Unexpected PD Drop Watchdog (>10W -> <0.5W when port not manually toggled)
     if (record && $('optUnplugAlert').checked && PORT_ENABLED[p.id] && ps.prevW >= 10 && w < 0.5 && now - lastManualControlMs > 6000) {
       const nm = store.get('aohi_name_' + p.id, '') || p.label;
-      showToast(`⚠ Cảnh báo lỏng cáp: ${nm} vừa rớt đột ngột từ ${ps.prevW.toFixed(1)}W xuống 0W!`);
+      const msg = `${nm} vừa rớt đột ngột từ ${ps.prevW.toFixed(1)}W xuống 0W — kiểm tra lỏng cáp!`;
+      showToast(`⚠ Cảnh báo lỏng cáp: ${msg}`);
+      nativeNotify(`Cảnh báo lỏng cáp ${nm}!`, msg);
       playChime();
     }
     if (record) ps.prevW = w;
@@ -1843,9 +1849,11 @@ function renderTelemetry(record = true) {
           if (PORT_AUTOCUT[p.id]) {
             saveChargingSession(`Tự ngắt đầy pin (${p.id})`, p.id);
             sendPortPower(p, false, `Auto Cut-off: Đã tự ngắt nguồn ${nm} sau khi sạc đầy!`);
+            nativeNotify(`Đã tự ngắt nguồn ${nm}`, `Công suất duy trì < 2W nên cổng ${p.label} đã được ngắt an toàn.`);
             playChime();
           } else if ($('optBell').checked) {
             showToast(`${nm} có vẻ đã sạc gần đầy (${w.toFixed(1)} W)`);
+            nativeNotify(`Thiết bị sắp đầy pin`, `${nm} đang ở ${w.toFixed(1)} W.`);
             playChime();
           }
         }
@@ -2014,9 +2022,27 @@ const parser = new FrameParser((cmd, payload) => {
 
 /* ==================== BLE TRANSPORT ==================== */
 const isEco = () => $('optEco').checked;
+const nativeTxChar = nativeAndroid ? {
+  async writeValueWithoutResponse(pkt) {
+    const hex = Array.from(pkt).map(b => b.toString(16).padStart(2, '0')).join('');
+    nativeAndroid.writeHex(hex);
+  }
+} : null;
+
+function nativeNotify(title, body) {
+  if (nativeAndroid && typeof nativeAndroid.notify === 'function') {
+    try { nativeAndroid.notify(title, body); } catch {}
+  }
+}
+
 async function syncWakeLock() {
+  const deskOpen = $('deskOverlay').classList.contains('open');
+  const shouldKeepAwake = deskOpen || (wantConnect && $('optAwake').checked && !isEco() && !document.hidden);
+  if (nativeAndroid && typeof nativeAndroid.setKeepAwake === 'function') {
+    try { nativeAndroid.setKeepAwake(!!shouldKeepAwake); } catch {}
+  }
   try {
-    if (wantConnect && $('optAwake').checked && !isEco() && !document.hidden) {
+    if (shouldKeepAwake) {
       if (!wakeLock && navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen');
     } else if (wakeLock) { await wakeLock.release(); wakeLock = null; }
   } catch {}
@@ -2071,9 +2097,10 @@ async function establishLink(g) {
   startWatchdog();
 }
 
-function disconnectBLE(msg = 'Đã ngắt kết nối. Có thể mở lại app AOHI.') {
+function disconnectBLE(msg = 'Đã ngắt kết nối. Có thể mở lại app AOHI.', fromNative = false) {
   wantConnect = false; connGen++; isOnline = false;
   clearInterval(watchdogTimer); detachRx(); txChar = null; parser.reset();
+  if (nativeAndroid && !fromNative) { try { nativeAndroid.disconnect(); } catch {} }
   try { bleDevice?.gatt?.disconnect(); } catch {}
   syncWakeLock();
   $('btnConnect').textContent = canBT ? 'Kết nối' : 'Xem thử';
@@ -2102,10 +2129,57 @@ async function onLost() {
   disconnectBLE('Không nối lại được. Kiểm tra củ sạc rồi bấm Kết nối.');
 }
 
+// Native Android Kotlin -> WebView callbacks
+window.__aohiNative = {
+  onStatus(kind, msg, syncLabel) { setStatus(kind || '', msg || '', syncLabel || ''); },
+  onToast(msg) { if (msg) showToast(msg); },
+  onConnecting(name) {
+    stopDemo(); stopReplay();
+    wantConnect = true;
+    $('btnConnect').textContent = 'Ngắt kết nối';
+    $('btnConnect').className = 'pill-act pill-danger';
+    setStatus('busy', 'Đang kết nối ' + (name || 'AOHI') + '…', 'Đang nối');
+  },
+  async onConnected(name) {
+    parser.reset();
+    txChar = nativeTxChar; isOnline = true; wantConnect = true;
+    txQueue = Promise.resolve(); seq = 0; pollInFlight = false; lastTickMs = 0; lastCmd6RxMs = 0;
+    $('btnConnect').textContent = 'Ngắt kết nối';
+    $('btnConnect').className = 'pill-act pill-danger';
+    setStatus('live', 'Đã kết nối: ' + (name || 'AOHI Charger'), 'Đang đồng bộ');
+    syncWakeLock();
+    await sendFrame(1); await sendFrame(4); await sendFrame(2); await sendFrame(3);
+    startWatchdog();
+  },
+  onRxHex(hex) {
+    if (!hex || hex.length < 2) return;
+    const len = hex.length >> 1, bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+    parser.push(bytes);
+  },
+  onDisconnected(msg) {
+    disconnectBLE(msg || 'Đã ngắt kết nối. Có thể mở lại app AOHI.', true);
+  },
+  onBackPressed() {
+    if ($('deskOverlay').classList.contains('open')) {
+      $('deskOverlay').classList.remove('open');
+      $('deskOverlay').setAttribute('aria-hidden', 'true');
+      syncWakeLock();
+      return 'handled';
+    }
+    return 'exit';
+  }
+};
+
 $('btnConnect').addEventListener('click', async () => {
   if (!canBT) { startDemo(); return; }
   if (wantConnect) { disconnectBLE(); return; }
   stopDemo(); stopReplay();
+  if (nativeAndroid) {
+    setStatus('busy', 'Đang tìm củ sạc AOHI (AOC-*)…', 'Đang quét');
+    nativeAndroid.startScan();
+    return;
+  }
   try {
     setStatus('busy', 'Đang tìm củ sạc AOHI (AOC-*)…', 'Đang quét');
     const dev = await navigator.bluetooth.requestDevice({
@@ -2289,9 +2363,16 @@ function buildCsv() {
 }
 $('btnCsvDl').addEventListener('click', () => {
   if (!HISTORY.length) return showToast('Chưa có dữ liệu lịch sử.');
-  const blob = new Blob(['\uFEFF' + buildCsv()], { type: 'text/csv;charset=utf-8' });
+  const fname = `aohi-${activeProfile.code}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+  const csvData = '\uFEFF' + buildCsv();
+  if (nativeAndroid && typeof nativeAndroid.shareCsv === 'function') {
+    nativeAndroid.shareCsv(fname, csvData);
+    showToast(`Đang chia sẻ ${HISTORY.length} dòng CSV…`);
+    return;
+  }
+  const blob = new Blob([csvData], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob), a = document.createElement('a');
-  a.href = url; a.download = `aohi-${activeProfile.code}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+  a.href = url; a.download = fname;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast(`Đã tải ${HISTORY.length} dòng CSV.`);
 });
