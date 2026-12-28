@@ -160,6 +160,18 @@ struct DeviceInfoCardView: View {
 struct DiagnosticsCardView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var expanded = false
+    @State private var customTagHex = "1A"
+    @State private var customValHex = "01"
+
+    private func sendParsedCustom() {
+        let tClean = customTagHex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "0x", with: "").replacingOccurrences(of: "0X", with: "")
+        let vClean = customValHex.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "0x", with: "").replacingOccurrences(of: "0X", with: "")
+        guard let t = UInt8(tClean, radix: 16), let v = UInt8(vClean, radix: 16) else {
+            ble.showToast("Nhập mã hex hợp lệ (00–FF), ví dụ Tag: 1A, Giá trị: 01")
+            return
+        }
+        ble.sendCustomTlv(tag: t, value: v)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -206,6 +218,72 @@ struct DiagnosticsCardView: View {
                         }
                     }
                 }
+
+                // Tag 0x1A Probe & Custom CMD 5 Sender
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Thử nghiệm Tag 0x1A & Gửi CMD 5 tùy chỉnh")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(UITheme.text)
+                    Text("Dùng để kiểm tra tag 0x1A (nghi là màn hình OLED củ sạc) hoặc gửi 1-byte TLV CMD 5 bất kỳ.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(UITheme.muted)
+
+                    HStack(spacing: 8) {
+                        Button("Thử 0x1A = 1") { ble.sendCustomTlv(tag: 0x1A, value: 0x01) }
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(ble.accentColor.opacity(0.16)).overlay(RoundedRectangle(cornerRadius: 10).stroke(ble.accentColor.opacity(0.5), lineWidth: 1)))
+                            .foregroundColor(ble.accentColor)
+                            .buttonStyle(.plain)
+
+                        Button("Thử 0x1A = 0") { ble.sendCustomTlv(tag: 0x1A, value: 0x00) }
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1)))
+                            .foregroundColor(UITheme.text)
+                            .buttonStyle(.plain)
+                    }
+
+                    HStack(spacing: 6) {
+                        HStack(spacing: 3) {
+                            Text("0x").font(.system(size: 11.5, design: .monospaced)).foregroundColor(UITheme.muted)
+                            TextField("1A", text: $customTagHex)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                                .textInputAutocapitalization(.characters)
+                                .disableAutocorrection(true)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .frame(width: 74)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.bg).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+
+                        Text("=").font(.system(size: 12, design: .monospaced)).foregroundColor(UITheme.muted)
+
+                        HStack(spacing: 3) {
+                            Text("0x").font(.system(size: 11.5, design: .monospaced)).foregroundColor(UITheme.muted)
+                            TextField("01", text: $customValHex)
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(.white)
+                                .textInputAutocapitalization(.characters)
+                                .disableAutocorrection(true)
+                        }
+                        .padding(.horizontal, 8).padding(.vertical, 6)
+                        .frame(width: 74)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.bg).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+
+                        Button("Gửi CMD 5") { sendParsedCustom() }
+                            .font(.system(size: 11.5, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(ble.accentColor))
+                            .foregroundColor(UITheme.goldInk)
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.32)).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
 
                 HStack {
                     Text("30 khung BLE gần nhất").font(.system(size: 11.5)).foregroundColor(UITheme.muted)
@@ -350,6 +428,14 @@ struct SettingsSheetView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Báo khi thiết bị gần đầy")
                             Text("Gửi thông báo iOS khi công suất < 2 W")
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+
+                    Toggle(isOn: $ble.unplugAlertEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Cảnh báo lỏng cáp / rớt sạc đột ngột")
+                            Text("Báo ngay khi đang sạc ≥ 10 W tụt đột ngột về 0 W")
                                 .font(.caption).foregroundColor(.secondary)
                         }
                     }

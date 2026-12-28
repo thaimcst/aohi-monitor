@@ -150,6 +150,56 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 .mode-tile.pending{border-style:dashed;border-color:var(--gold)}
 .mode-tile.pending svg{color:var(--gold);animation:pulse 1s infinite}
 
+/* 1-Tap Charging Presets */
+.presets-row{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:14px}
+.preset-btn{
+  padding:8px 6px;border-radius:13px;background:var(--card);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;
+}
+.preset-btn:hover{background:var(--card-2);border-color:var(--line-hi)}
+.preset-btn strong{font-size:11.5px;font-weight:700;color:var(--text)}
+.preset-btn small{font-size:9.5px;color:var(--muted)}
+
+/* Cable Quality & Stability Box */
+.cable-box{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:8px 10px;border-radius:11px;background:rgba(0,0,0,.32);border:1px solid var(--line);
+  font-size:11px;color:var(--muted);
+}
+.cable-badge{font:700 11px var(--mono);color:var(--gold)}
+.ripple-badge{font:600 11px var(--mono);color:var(--text)}
+
+/* Full-screen Desk OLED Power Meter Mode */
+.desk-overlay{
+  position:fixed;inset:0;z-index:90;background:#000;color:#fff;
+  display:none;flex-direction:column;justify-content:space-between;
+  padding:calc(18px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));
+}
+.desk-overlay.open{display:flex}
+.desk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.desk-clock{font:700 22px/1 var(--mono);color:var(--muted);letter-spacing:.02em}
+.desk-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:auto 0;width:100%}
+.desk-watts{display:flex;align-items:baseline;justify-content:center;gap:8px}
+.desk-watts strong{font:800 clamp(64px,18vw,116px)/1 var(--mono);letter-spacing:-.05em;color:#fff}
+.desk-watts span{font:700 clamp(24px,6vw,42px)/1 var(--mono);color:var(--gold)}
+.desk-bar{width:min(540px,100%);height:10px;border-radius:999px;background:#19191d;overflow:hidden}
+.desk-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#f59e0b,#ffb800,#fde047);border-radius:999px;transition:width .35s ease}
+.desk-sub{font:500 13px var(--mono);color:var(--muted);text-align:center}
+.desk-ports{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(680px,100%);margin:0 auto}
+.desk-ports.cols-4{grid-template-columns:repeat(4,1fr)}
+.desk-p{
+  padding:12px 10px;border-radius:16px;background:#101013;border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+}
+.desk-p.live{border-color:color-mix(in srgb,var(--pcol) 55%,transparent)}
+.desk-p small{font:700 11px var(--mono);color:var(--pcol)}
+.desk-p b{font:800 24px/1.05 var(--mono);color:#fff}
+.desk-p span{font:500 10.5px var(--mono);color:var(--muted)}
+
+/* Probe row in diagnostics */
+.probe-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:6px}
+.probe-row input{background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:9px;padding:5px 8px;width:64px;font:600 12px var(--mono)}
+
 /* Compact Live Port Strip (3 or 4 cols dynamic!) */
 .port-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px;text-align:center}
 .port-strip.cols-4{grid-template-columns:repeat(4,1fr)}
@@ -321,6 +371,9 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mẫu AOC-C024 / C025" aria-label="Xem thử">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </button>
+      <button class="icon-btn" id="btnDeskMode" title="Chế độ Đồng hồ đo bàn làm việc (OLED toàn màn hình)" aria-label="Đồng hồ OLED">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
+      </button>
     </div>
     <div class="nav-title">
       <h1 id="navTitle">170W Smart Charger</h1>
@@ -408,6 +461,22 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </button>
       </section>
 
+      <!-- 1-Tap Charging Presets -->
+      <section class="presets-row" aria-label="Kịch bản sạc 1 chạm">
+        <button class="preset-btn" data-preset="day">
+          <strong>☀ Ban ngày</strong>
+          <small>Turbo · Bật hết</small>
+        </button>
+        <button class="preset-btn" data-preset="night">
+          <strong>☾ Qua đêm</strong>
+          <small>Smart · Auto Cut-off</small>
+        </button>
+        <button class="preset-btn" data-preset="laptop">
+          <strong>⚡ Ưu tiên C1</strong>
+          <small>Turbo · Tắt cổng phụ</small>
+        </button>
+      </section>
+
       <!-- Dynamic 3-col (170W) or 4-col (240W) Live Port Strip -->
       <section class="port-strip" id="portStrip" aria-label="Công suất từng cổng"></section>
 
@@ -483,7 +552,12 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
                 <option value="99">Pin dự phòng (~99 Wh)</option>
               </select>
             </label>
-            <span class="bat-pct" id="pdBatAdded">+0% pin</span>
+            <span class="bat-pct" id="pdBatAdded">+0% · ETA –</span>
+          </div>
+
+          <div class="cable-box">
+            <span>Cáp: <b class="cable-badge" id="pdCable">Chưa đo tải</b></span>
+            <span class="ripple-badge" id="pdRipple">Ổn định: –</span>
           </div>
 
           <svg class="spark-svg" id="pdSpark" viewBox="0 0 240 46" preserveAspectRatio="none"></svg>
@@ -619,12 +693,28 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             </select>
           </div>
           <div class="opt-row">
+            <label for="optUnplugAlert" style="font-size:12.5px"><b>Cảnh báo lỏng cáp / rớt sạc đột ngột</b><br><small style="color:var(--muted)">Báo ngay khi đang sạc &gt; 10W tụt đột ngột về 0W</small></label>
+            <input class="ios-switch" type="checkbox" id="optUnplugAlert" checked>
+          </div>
+          <div class="opt-row">
             <label for="optBell" style="font-size:12.5px">Âm thanh báo gần đầy / ngắt điện</label>
             <input class="ios-switch" type="checkbox" id="optBell" checked>
           </div>
           <div class="opt-row">
             <label for="optEco" style="font-size:12.5px">Tiết kiệm pin (nhịp 2,5 giây)</label>
             <input class="ios-switch" type="checkbox" id="optEco">
+          </div>
+
+          <div style="border-top:1px solid var(--line);padding-top:10px">
+            <div style="font-size:12px;font-weight:650;color:#fff;margin-bottom:4px">Thử nghiệm tag 0x1A &amp; Gửi lệnh CMD 5 tùy chỉnh</div>
+            <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Thử gửi <code>tag 0x1A</code> (chưa định danh trong PROTOCOL.md — có thể là Keep Screen On của màn hình củ sạc):</div>
+            <div class="probe-row">
+              <button class="mini-btn" id="btnProbe1A1">Thử 0x1A = 1</button>
+              <button class="mini-btn" id="btnProbe1A0">Thử 0x1A = 0</button>
+              <input id="customTagHex" value="1A" placeholder="Tag hex" aria-label="Tag hex">
+              <input id="customTagVal" type="number" value="1" min="0" max="255" aria-label="Giá trị">
+              <button class="mini-btn" id="btnSendCustom">Gửi CMD 5</button>
+            </div>
           </div>
 
           <div class="replay-row">
@@ -645,6 +735,23 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       </details>
     </div>
   </div>
+</div>
+
+<!-- Full-screen Desk OLED Power Meter Overlay -->
+<div class="desk-overlay" id="deskOverlay" aria-hidden="true">
+  <div class="desk-top">
+    <span class="desk-clock" id="deskClock">00:00:00</span>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span class="t-pill" id="deskTemp">--°C</span>
+      <button class="pill-act pill-gold" id="btnExitDesk">Thoát</button>
+    </div>
+  </div>
+  <div class="desk-center">
+    <div class="desk-watts"><strong id="deskW">0.0</strong><span>W</span></div>
+    <div class="desk-bar"><i id="deskBarFill"></i></div>
+    <div class="desk-sub" id="deskSub">0% / 170W · 0.00 Wh · 0 đ</div>
+  </div>
+  <div class="desk-ports" id="deskPorts"></div>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -756,14 +863,17 @@ const PORT_AUTOCUT = {};
 const PORT_TIMERS = {}; // { endMs: 0, mins: 0 }
 const PORT_BAT_WH = {};
 const SPARK = {};
+const V_RING = {};
 ALL_IDS.forEach(id => {
-  PSTATS[id] = { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 };
+  PSTATS[id] = { wh: 0, mah: 0, sec: 0, peak: 0, peakV: 0, peakA: 0, prevW: 0, wasCharging: false, lowSince: 0 };
   PORT_ENABLED[id] = true;
   PORT_AUTOCUT[id] = !!store.get('aohi_autocut_' + id, false);
   PORT_TIMERS[id] = { endMs: 0, mins: 0 };
   PORT_BAT_WH[id] = Number(store.get('aohi_batwh_' + id, id === 'C1' ? 72 : (id === 'C2' ? 18 : 20)));
   SPARK[id] = [];
+  V_RING[id] = [];
 });
+let lastManualControlMs = 0;
 
 const TOT_SPARK = [], TMP_SPARK = [], HISTORY = [], LOGS = [];
 let SESSIONS = store.get('aohi_saved_sessions_v1', []);
@@ -861,6 +971,17 @@ function applyProfile(code) {
     ports.map(p => `<span class="leg"><i style="background:${p.hex}"></i>${p.id}</span>`).join('') +
     `<span style="margin-left:auto;font-family:var(--mono);font-size:11px" id="chartMax">Đỉnh khung: 0 W</span>`;
 
+  // Desk OLED overlay ports
+  const dp = $('deskPorts');
+  dp.className = 'desk-ports' + (is4 ? ' cols-4' : '');
+  dp.innerHTML = ports.map(p => `
+    <div class="desk-p" id="desk_p_${p.id}" style="--pcol:${p.hex}">
+      <small>${p.label}</small>
+      <b id="desk_w_${p.id}">0.0W</b>
+      <span id="desk_vi_${p.id}">0.0V / 0.0A</span>
+    </div>
+  `).join('');
+
   document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.port)));
   document.querySelectorAll('.ftab').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.tab)));
 
@@ -889,6 +1010,7 @@ $('pdBatCap').addEventListener('change', e => {
 
 /* ==================== PORT HARDWARE POWER CONTROL (CMD 5) ==================== */
 function sendPortPower(port, wantOn, reason = '') {
+  lastManualControlMs = Date.now();
   if (demoTimer) {
     PORT_ENABLED[port.id] = wantOn;
     if (!wantOn) { S[port.vTag] = 0; S[port.iTag] = 0; S[port.pTag] = 0; S[port.stTag] = 0; }
@@ -917,10 +1039,79 @@ $('pdSwitch').addEventListener('change', e => {
 });
 
 $('btnAllOff').addEventListener('click', () => {
+  lastManualControlMs = Date.now();
   activeProfile.ports.forEach(p => sendPortPower(p, false, 'Đã gửi lệnh tắt khẩn cấp tất cả cổng!'));
 });
 $('btnAllOn').addEventListener('click', () => {
+  lastManualControlMs = Date.now();
   activeProfile.ports.forEach(p => sendPortPower(p, true, 'Đã gửi lệnh bật lại tất cả cổng!'));
+});
+
+// 1-Tap Charging Presets
+function applyChargingPreset(preset) {
+  lastManualControlMs = Date.now();
+  const sendMode = m => {
+    if (demoTimer) { S[1] = m; }
+    else if (isOnline && txChar) { pendingMode = m; sendFrame(5, [0x01, 0x01, m]); }
+  };
+  if (!demoTimer && (!isOnline || !txChar)) {
+    showToast('Hãy kết nối củ sạc (hoặc bật Xem thử) trước khi chạy kịch bản.');
+    return;
+  }
+  if (preset === 'day') {
+    sendMode(1);
+    activeProfile.ports.forEach(p => sendPortPower(p, true, 'Kịch bản Ban ngày: Turbo Mode · Bật tất cả cổng!'));
+    $('optEco').checked = false; document.body.classList.remove('eco'); store.set('aohi_eco', false);
+  } else if (preset === 'night') {
+    sendMode(2);
+    activeProfile.ports.forEach(p => { PORT_AUTOCUT[p.id] = true; store.set('aohi_autocut_' + p.id, true); });
+    $('optEco').checked = true; document.body.classList.add('eco'); store.set('aohi_eco', true);
+    renderTelemetry(false);
+    showToast('Kịch bản Qua đêm: Smart Mode · Tự ngắt đầy pin (Auto Cut-off) cho mọi cổng!');
+  } else if (preset === 'laptop') {
+    sendMode(1);
+    activeProfile.ports.forEach(p => sendPortPower(p, p.id === 'C1', 'Kịch bản Ưu tiên C1: Turbo · Bật C1, tắt các cổng phụ!'));
+  }
+  syncWakeLock();
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => applyChargingPreset(b.dataset.preset)));
+
+// Full-screen Desk OLED Power Meter Mode
+function updateDeskClock() {
+  if ($('deskOverlay').classList.contains('open')) {
+    $('deskClock').textContent = new Date().toLocaleTimeString('vi-VN');
+  }
+}
+$('btnDeskMode').addEventListener('click', () => {
+  $('deskOverlay').classList.add('open');
+  $('deskOverlay').setAttribute('aria-hidden', 'false');
+  updateDeskClock();
+  renderTelemetry(false);
+});
+$('btnExitDesk').addEventListener('click', () => {
+  $('deskOverlay').classList.remove('open');
+  $('deskOverlay').setAttribute('aria-hidden', 'true');
+});
+setInterval(updateDeskClock, 1000);
+
+// Tag 0x1A Probe & Custom CMD 5 Sender
+function sendCustomTlv(tagByte, valByte) {
+  lastManualControlMs = Date.now();
+  const hexTag = '0x' + tagByte.toString(16).toUpperCase().padStart(2, '0');
+  if (!isOnline || !txChar) {
+    showToast(`Cần kết nối củ sạc thật để thử gửi CMD 5 (${hexTag}=${valByte}).`);
+    return;
+  }
+  sendFrame(5, [tagByte & 255, 0x01, valByte & 255]);
+  showToast(`Đã gửi thử CMD 5 · ${hexTag} = ${valByte} — xem phản hồi ở nhật ký khung!`);
+}
+$('btnProbe1A1').addEventListener('click', () => sendCustomTlv(0x1A, 1));
+$('btnProbe1A0').addEventListener('click', () => sendCustomTlv(0x1A, 0));
+$('btnSendCustom').addEventListener('click', () => {
+  const tag = parseInt($('customTagHex').value.trim(), 16);
+  const val = Math.max(0, Math.min(255, Number($('customTagVal').value) || 0));
+  if (Number.isNaN(tag) || tag < 0 || tag > 255) { showToast('Tag hex không hợp lệ (00..FF).'); return; }
+  sendCustomTlv(tag, val);
 });
 
 $('pdAutoCut').addEventListener('change', e => {
@@ -1152,10 +1343,44 @@ function renderSelectedPortPanel() {
   $('pdPeak').textContent = ps.peak.toFixed(1) + ' W';
   $('pdDur').textContent = ps.sec >= 60 ? `${Math.floor(ps.sec / 60)} phút` : `${Math.floor(ps.sec)} giây`;
 
-  // Battery % added (85% real-world charging efficiency)
+  // Battery % added + Estimated Time to Full (ETA)
   const capWh = Math.max(5, PORT_BAT_WH[p.id] || 72);
-  const pctAdded = Math.min(100, Math.round((ps.wh * 0.85 / capWh) * 100));
-  $('pdBatAdded').textContent = `+${pctAdded}% pin (~85% hiệu suất)`;
+  const deliveredWh = ps.wh * 0.85;
+  const pctAdded = Math.min(100, Math.round((deliveredWh / capWh) * 100));
+  let etaTxt = 'ETA –';
+  if (live && w > 2) {
+    const remWh = Math.max(0, capWh - deliveredWh);
+    if (remWh <= 0.2) etaTxt = 'Đã đủ dung lượng';
+    else {
+      const mins = Math.round((remWh / (w * 0.85)) * 60);
+      etaTxt = mins >= 60 ? `Còn ~${Math.floor(mins / 60)}g${mins % 60}p` : `Còn ~${mins}p`;
+    }
+  }
+  $('pdBatAdded').textContent = `+${pctAdded}% · ${etaTxt}`;
+
+  // Cable Quality (E-Marker 5A/240W vs 3A) & Voltage Ripple
+  let cableLabel = 'Chưa đo tải';
+  if (p.usbA) {
+    cableLabel = ps.peak > 12 ? 'Cáp USB-A sạc nhanh' : (live ? 'Cáp USB-A tiêu chuẩn' : 'Chưa đo tải');
+  } else if (ps.peakV > 21 || ps.peak > 102) {
+    cableLabel = 'E-Marker EPR 240W';
+  } else if (ps.peakA >= 3.2 || ps.peak > 62) {
+    cableLabel = 'E-Marker 5A (100W+)';
+  } else if (ps.peak > 2 || live) {
+    cableLabel = 'Cáp 3A (≤60W)';
+  }
+  $('pdCable').textContent = cableLabel;
+
+  const vr = V_RING[p.id] || [];
+  if (vr.length >= 4) {
+    const dv = Math.max(...vr) - Math.min(...vr);
+    const stable = dv <= 0.12;
+    $('pdRipple').textContent = `${stable ? 'Ổn định' : 'Dao động'} · Δ${dv.toFixed(2)}V`;
+    $('pdRipple').style.color = stable ? 'var(--ok)' : 'var(--warn)';
+  } else {
+    $('pdRipple').textContent = 'Ổn định: –';
+    $('pdRipple').style.color = 'var(--muted)';
+  }
 
   drawPortSpark(SPARK[p.id], p.hex);
   updateTimersUI();
@@ -1215,6 +1440,20 @@ function renderTelemetry(record = true) {
       ps.wh += (w * dt) / 3600000; ps.mah += (mA * dt) / 3600000; ps.sec += dt / 1000;
     }
     if (w > ps.peak) ps.peak = w;
+    if (live && v > ps.peakV) ps.peakV = v;
+    if (live && a > ps.peakA) ps.peakA = a;
+    if (record && live) {
+      V_RING[p.id].push(v);
+      if (V_RING[p.id].length > 25) V_RING[p.id].shift();
+    }
+
+    // Unplug / Unexpected PD Drop Watchdog (>10W -> <0.5W when port not manually toggled)
+    if (record && $('optUnplugAlert').checked && PORT_ENABLED[p.id] && ps.prevW >= 10 && w < 0.5 && now - lastManualControlMs > 6000) {
+      const nm = store.get('aohi_name_' + p.id, '') || p.label;
+      showToast(`⚠ Cảnh báo lỏng cáp: ${nm} vừa rớt đột ngột từ ${ps.prevW.toFixed(1)}W xuống 0W!`);
+      playChime();
+    }
+    if (record) ps.prevW = w;
 
     // Near-full alert & Auto Cut-off hardware power switching!
     if (record) {
@@ -1282,6 +1521,7 @@ function renderTelemetry(record = true) {
       // Active Thermal Protection: auto step-down Turbo -> Smart
       if ($('optThermalGuard').checked && S[1] === 1 && now - lastThermalStepdownMs > 60000) {
         lastThermalStepdownMs = now;
+        lastManualControlMs = now;
         if (demoTimer) { S[1] = 2; }
         else if (isOnline && txChar) { sendFrame(5, [0x01, 0x01, 0x02]); }
         showToast(`Bảo vệ nhiệt (${temp}°C): Đã tự hạ từ Turbo → Smart Mode!`);
@@ -1316,6 +1556,24 @@ function renderTelemetry(record = true) {
     const m = Number(b.dataset.m);
     b.className = 'mode-tile' + (m === pendingMode ? ' pending' : m === curMode ? ' on' : '');
   });
+
+  // Sync Desk OLED Full-Screen Overlay if open
+  if ($('deskOverlay').classList.contains('open')) {
+    $('deskW').textContent = hasAny ? totW.toFixed(1) : '0.0';
+    $('deskBarFill').style.width = `${(pct * 100).toFixed(1)}%`;
+    $('deskSub').textContent = `${Math.round(pct * 100)}% / ${activeProfile.maxWatts}W · ${totalWh.toFixed(2)} Wh · ${fmtVnd(totalWh)}`;
+    $('deskTemp').textContent = temp == null ? '--°C' : `${temp}°C`;
+    $('deskTemp').className = $('tempPill').className;
+    ports.forEach(p => {
+      const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, w = (S[p.pTag] ?? 0) / 10;
+      const box = $('desk_p_' + p.id);
+      if (box) {
+        box.classList.toggle('live', w > 0.5);
+        $('desk_w_' + p.id).textContent = !PORT_ENABLED[p.id] && w <= 0.5 ? 'OFF' : `${w.toFixed(1)}W`;
+        $('desk_vi_' + p.id).textContent = `${(mV / 1000).toFixed(1)}V · ${(mA / 1000).toFixed(2)}A`;
+      }
+    });
+  }
 
   renderSelectedPortPanel();
   drawMainChart();
@@ -1483,6 +1741,7 @@ $('btnConnect').addEventListener('click', async () => {
 document.querySelectorAll('[data-m]').forEach(btn => {
   btn.addEventListener('click', () => {
     const m = Number(btn.dataset.m);
+    lastManualControlMs = Date.now();
     if (demoTimer) { S[1] = m; renderTelemetry(false); showToast(`Xem thử: ${MODE_NAME[m]}`); return; }
     if (!isOnline || !txChar) { showToast('Hãy kết nối với củ sạc trước khi đổi chế độ.'); return; }
     pendingMode = m; renderTelemetry(false);
@@ -1658,7 +1917,11 @@ $('btnCsvCopy').addEventListener('click', async () => {
 $('btnReset').addEventListener('click', () => {
   peakW = 0; totalWh = 0; activeSec = 0; lastTickMs = 0;
   HISTORY.length = 0; TOT_SPARK.length = 0; TMP_SPARK.length = 0;
-  ALL_IDS.forEach(id => { SPARK[id].length = 0; Object.assign(PSTATS[id], { wh: 0, mah: 0, sec: 0, peak: 0, wasCharging: false, lowSince: 0 }); });
+  ALL_IDS.forEach(id => {
+    SPARK[id].length = 0;
+    V_RING[id].length = 0;
+    Object.assign(PSTATS[id], { wh: 0, mah: 0, sec: 0, peak: 0, peakV: 0, peakA: 0, prevW: 0, wasCharging: false, lowSince: 0 });
+  });
   saveSession(true); renderTelemetry(false); showToast('Đã đặt lại số đo phiên.');
 });
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
@@ -1670,6 +1933,7 @@ $('optBell').addEventListener('change', e => syncBellUI(e.target.checked));
 $('optAwake').addEventListener('change', e => { store.set('aohi_awake', e.target.checked); syncWakeLock(); });
 $('optEco').addEventListener('change', e => { document.body.classList.toggle('eco', e.target.checked); store.set('aohi_eco', e.target.checked); syncWakeLock(); });
 $('optThermalGuard').addEventListener('change', e => store.set('aohi_tguard', e.target.checked));
+$('optUnplugAlert').addEventListener('change', e => store.set('aohi_unplug', e.target.checked));
 $('hotThreshold').addEventListener('change', e => { store.set('aohi_hot', e.target.value); renderTelemetry(false); });
 $('cutDelayMin').addEventListener('change', e => { store.set('aohi_cutmin', e.target.value); renderSelectedPortPanel(); });
 $('kwhPrice').addEventListener('change', e => { store.set('aohi_kwh', e.target.value); renderTelemetry(false); });
@@ -1690,7 +1954,7 @@ function loadSession() {
   if (Array.isArray(old.totSpark)) TOT_SPARK.push(...old.totSpark.slice(-40));
   if (Array.isArray(old.tmpSpark)) TMP_SPARK.push(...old.tmpSpark.slice(-40));
   ALL_IDS.forEach(id => {
-    if (old.ports?.[id]) Object.assign(PSTATS[id], old.ports[id], { wasCharging: false, lowSince: 0 });
+    if (old.ports?.[id]) Object.assign(PSTATS[id], old.ports[id], { wasCharging: false, lowSince: 0, prevW: 0 });
     if (Array.isArray(old.spark?.[id])) SPARK[id].push(...old.spark[id].slice(-60));
   });
 }
@@ -1702,6 +1966,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveS
 syncBellUI(store.get('aohi_bell', true) !== false);
 $('optAwake').checked = store.get('aohi_awake', true) !== false;
 $('optThermalGuard').checked = store.get('aohi_tguard', true) !== false;
+$('optUnplugAlert').checked = store.get('aohi_unplug', true) !== false;
 const ecoInit = !!store.get('aohi_eco', false);
 $('optEco').checked = ecoInit; document.body.classList.toggle('eco', ecoInit);
 $('hotThreshold').value = String(store.get('aohi_hot', '60'));

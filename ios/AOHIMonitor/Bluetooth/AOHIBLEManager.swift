@@ -89,6 +89,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             if notifyNearFull { requestNotificationPermission() }
         }
     }
+    @Published var unplugAlertEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(unplugAlertEnabled, forKey: "aohi_unplug")
+            if unplugAlertEnabled { requestNotificationPermission() }
+        }
+    }
     @Published var ecoMode: Bool {
         didSet {
             UserDefaults.standard.set(ecoMode, forKey: "aohi_eco")
@@ -100,6 +106,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             UserDefaults.standard.set(keepScreenAwake, forKey: "aohi_awake")
             updateIdleTimer()
         }
+    }
+    @Published var isDeskModeActive: Bool = false {
+        didSet { updateIdleTimer() }
     }
     @Published var accentHex: String {
         didSet { UserDefaults.standard.set(accentHex, forKey: "aohi_accent") }
@@ -131,6 +140,39 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         return min(100, Int(((wh * 0.85) / cap * 100.0).rounded()))
     }
 
+    func estimatedEtaText(for port: PortID) -> String {
+        let r = ports[port] ?? PortReading(id: port)
+        let cap = max(5.0, portBatteryWh[port] ?? 72.0)
+        guard r.powerW > 1.5 else { return "chờ tải" }
+        let remWh = max(0.0, cap - r.energyWh * 0.85)
+        let etaMin = Int(((remWh / (r.powerW * 0.85)) * 60.0).rounded())
+        if etaMin <= 0 { return "đã đầy ước tính" }
+        if etaMin >= 60 { return "còn ~\(etaMin / 60)g \(etaMin % 60)p" }
+        return "còn ~\(etaMin)p"
+    }
+
+    func cableRatingInfo(for port: PortID) -> (label: String, isEmarker: Bool) {
+        if port.isUSBA { return ("Cáp USB-A", false) }
+        let r = ports[port] ?? PortReading(id: port)
+        let pV = max(r.peakV, r.voltageV)
+        let pA = max(r.peakA, r.currentA)
+        let pW = max(r.peakW, r.powerW)
+        if pV > 21.0 || pW > 102.0 { return ("E-Marker EPR 240W", true) }
+        if pA >= 3.2 || pW > 62.0 { return ("E-Marker 5A (100W+)", true) }
+        if pW > 1.0 { return ("Cáp 3A (≤60W)", false) }
+        return ("Chờ đo tải…", false)
+    }
+
+    func voltageRippleInfo(for port: PortID) -> (text: String, isStable: Bool) {
+        let vr = ports[port]?.voltageRing ?? []
+        guard vr.count >= 4, let mx = vr.max(), let mn = vr.min() else {
+            return ("Đang đo độ ổn định…", true)
+        }
+        let dv = mx - mn
+        let stable = dv < 0.15
+        return (String(format: "ΔV %.2fV · %@", dv, stable ? "Ổn định" : "Dao động"), stable)
+    }
+
     func remainingTimerSeconds(for port: PortID) -> Int {
         guard let end = portTimerEnd[port] else { return 0 }
         return max(0, Int(ceil(end.timeIntervalSince(timerTickNow))))
@@ -152,6 +194,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var rxTimestamps: [Date] = []
     private var lastHeatAlertDate = Date.distantPast
     private var lastThermalStepdownDate = Date.distantPast
+    private var lastManualControlDate = Date.distantPast
 
     private var watchdogTimer: Timer?
     private var countdownTimer: Timer?
@@ -180,6 +223,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         let savedPrice = d.integer(forKey: "aohi_kwh_vnd")
         self.kwhPriceVND = savedPrice > 0 ? savedPrice : 3000
         self.notifyNearFull = d.object(forKey: "aohi_notify_full") == nil ? true : d.bool(forKey: "aohi_notify_full")
+        self.unplugAlertEnabled = d.object(forKey: "aohi_unplug") == nil ? true : d.bool(forKey: "aohi_unplug")
         self.ecoMode = d.bool(forKey: "aohi_eco")
         self.keepScreenAwake = d.object(forKey: "aohi_awake") == nil ? true : d.bool(forKey: "aohi_awake")
         self.accentHex = d.string(forKey: "aohi_accent") ?? "#FFB800"
@@ -322,6 +366,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     func switchMode(_ mode: ChargerMode) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        lastManualControlDate = Date()
         if connectionState == .demo {
             registers[1] = UInt64(mode.rawValue)
             currentMode = mode
@@ -344,6 +389,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     func setPortPower(_ port: PortID, enabled: Bool, customToast: String? = nil) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        lastManualControlDate = Date()
         let stTag = port.stTag(for: profile)
         if connectionState == .demo {
             portEnabled[port] = enabled
@@ -374,9 +420,68 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     func setAllPortsPower(enabled: Bool) {
         UINotificationFeedbackGenerator().notificationOccurred(enabled ? .success : .warning)
+        lastManualControlDate = Date()
         for p in profile.ports {
             setPortPower(p, enabled: enabled, customToast: enabled ? "Đã gửi lệnh bật lại tất cả cổng!" : "Đã gửi lệnh ngắt khẩn cấp tất cả cổng!")
         }
+    }
+
+    func applyPreset(_ preset: ChargingPreset) {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        lastManualControlDate = Date()
+        let canSend = (connectionState == .demo) || (connectionState.isConnected && txCharacteristic != nil)
+        switch preset {
+        case .day:
+            ecoMode = false
+            if canSend {
+                switchMode(.turbo)
+                for p in profile.ports {
+                    setPortPower(p, enabled: true, customToast: "Kịch bản Ban ngày: Turbo Mode · Bật tất cả cổng!")
+                }
+            } else {
+                showToast("Hãy kết nối với củ sạc hoặc bật Xem thử trước.")
+            }
+        case .night:
+            ecoMode = true
+            requestNotificationPermission()
+            for p in profile.ports {
+                portAutoCutoff[p] = true
+                UserDefaults.standard.set(true, forKey: "aohi_autocut_\(p.rawValue)")
+            }
+            if canSend {
+                switchMode(.smart)
+            }
+            showToast("Kịch bản Qua đêm: Smart Mode · Tự ngắt đầy pin & Eco!")
+        case .laptop:
+            ecoMode = false
+            if canSend {
+                switchMode(.turbo)
+                for p in profile.ports {
+                    setPortPower(p, enabled: p == .c1, customToast: "Kịch bản Ưu tiên C1: Turbo · Bật C1, tắt cổng phụ!")
+                }
+            } else {
+                showToast("Hãy kết nối với củ sạc hoặc bật Xem thử trước.")
+            }
+        }
+    }
+
+    func sendCustomTlv(tag: UInt8, value: UInt8) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        lastManualControlDate = Date()
+        let tHex = String(format: "%02X", tag)
+        let vHex = String(format: "%02X", value)
+        if connectionState == .demo {
+            registers[tag] = UInt64(value)
+            appendLog(isTX: true, cmd: 5, payload: Data([tag, 0x01, value]), note: "Demo 0x\(tHex)=\(value)")
+            showToast("Xem thử: Đã gửi CMD 5 · 0x\(tHex) = 0x\(vHex)")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước khi gửi lệnh thử nghiệm.")
+            return
+        }
+        sendFrame(cmd: 5, data: [tag, 0x01, value])
+        showToast("Đã gửi CMD 5 · Tag 0x\(tHex) = \(value) — xem phản hồi trong nhật ký!")
     }
 
     func resetSession() {
@@ -385,8 +490,10 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         history.removeAll(); totalSparkline.removeAll(); tempSparkline.removeAll()
         for p in PortID.allCases {
             var r = ports[p] ?? PortReading(id: p)
-            r.peakW = 0; r.energyWh = 0; r.chargeMah = 0; r.activeSec = 0
-            r.sparkline.removeAll(); r.wasCharging = false; r.lowPowerSince = nil
+            r.peakW = 0; r.peakV = 0; r.peakA = 0; r.prevW = 0
+            r.energyWh = 0; r.chargeMah = 0; r.activeSec = 0
+            r.sparkline.removeAll(); r.voltageRing.removeAll()
+            r.wasCharging = false; r.lowPowerSince = nil
             ports[p] = r
         }
         showToast("Đã đặt lại số đo phiên.")
@@ -693,6 +800,22 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             reading.voltageV = v; reading.currentA = a; reading.powerW = w; reading.status = status
             reading.protocolBadge = pRaw == nil ? "–" : AOHIProtocol.detectProtocol(port: p, mV: mV, mA: mA, watts: w)
             if w > reading.peakW { reading.peakW = w }
+            if v > reading.peakV { reading.peakV = v }
+            if a > reading.peakA { reading.peakA = a }
+
+            if status == .charging && v > 1.0 {
+                reading.voltageRing.append(v)
+                if reading.voltageRing.count > 25 { reading.voltageRing.removeFirst() }
+            }
+
+            // Unplug / Unexpected PD drop watchdog
+            if unplugAlertEnabled && (portEnabled[p] ?? true) && reading.prevW >= 10.0 && w < 0.5 && now.timeIntervalSince(lastManualControlDate) > 6.0 {
+                let name = (portLabels[p]?.isEmpty == false) ? portLabels[p]! : p.label
+                let msg = "Cảnh báo: \(name) rớt đột ngột từ \(String(format: "%.1f", reading.prevW))W xuống 0W — kiểm tra lỏng cáp!"
+                showToast(msg)
+                sendLocalNotification(title: "Cảnh báo lỏng cáp \(name)!", body: msg)
+            }
+            reading.prevW = w
 
             if dt > 0 && status == .charging {
                 reading.energyWh += (w * dt) / 3600.0
@@ -796,7 +919,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     private func updateIdleTimer() {
-        UIApplication.shared.isIdleTimerDisabled = (connectionState.isConnected && keepScreenAwake && !ecoMode)
+        UIApplication.shared.isIdleTimerDisabled = isDeskModeActive || (connectionState.isConnected && keepScreenAwake && !ecoMode)
     }
 
     private func requestNotificationPermission() {

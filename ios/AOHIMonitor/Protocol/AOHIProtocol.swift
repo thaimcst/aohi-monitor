@@ -140,6 +140,38 @@ enum PortStatus: Equatable {
     }
 }
 
+enum ChargingPreset: String, CaseIterable, Identifiable {
+    case day
+    case night
+    case laptop
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .day:    return "Ban ngày"
+        case .night:  return "Qua đêm"
+        case .laptop: return "Ưu tiên C1"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .day:    return "Turbo · Bật hết"
+        case .night:  return "Smart · Tự ngắt"
+        case .laptop: return "Turbo · Chỉ C1"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .day:    return "sun.max.fill"
+        case .night:  return "moon.stars.fill"
+        case .laptop: return "laptopcomputer"
+        }
+    }
+}
+
 struct PortReading: Identifiable {
     let id: PortID
     var voltageV: Double = 0
@@ -148,10 +180,14 @@ struct PortReading: Identifiable {
     var status: PortStatus = .empty
     var protocolBadge: String = "–"
     var peakW: Double = 0
+    var peakV: Double = 0
+    var peakA: Double = 0
+    var prevW: Double = 0
     var energyWh: Double = 0
     var chargeMah: Double = 0
     var activeSec: Double = 0
     var sparkline: [Double] = []
+    var voltageRing: [Double] = []
     var wasCharging: Bool = false
     var lowPowerSince: Date? = nil
 }
