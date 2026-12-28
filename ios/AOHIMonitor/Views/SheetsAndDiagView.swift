@@ -689,6 +689,119 @@ struct PdEventTimelineCardView: View {
     }
 }
 
+// MARK: - Per-Port 3-Layer Lab Oscilloscope Waveform Card (V / A / W)
+struct PortLabWaveformCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var labPort: PortID = .c1
+
+    private var activePort: PortID {
+        ble.profile.ports.contains(labPort) ? labPort : .c1
+    }
+
+    private func extractSeries(_ samples: [TelemetrySample], port: PortID) -> (v: [Double], a: [Double], w: [Double]) {
+        var vs: [Double] = []; var aVals: [Double] = []; var ws: [Double] = []
+        vs.reserveCapacity(samples.count); aVals.reserveCapacity(samples.count); ws.reserveCapacity(samples.count)
+        for s in samples {
+            switch port {
+            case .c1: vs.append(s.v1); aVals.append(s.i1); ws.append(s.c1W)
+            case .c2: vs.append(s.v2); aVals.append(s.i2); ws.append(s.c2W)
+            case .c3: vs.append(s.v3); aVals.append(s.i3); ws.append(s.c3W)
+            case .a:  vs.append(s.va); aVals.append(s.ia); ws.append(s.aW)
+            }
+        }
+        return (vs, aVals, ws)
+    }
+
+    var body: some View {
+        let tail = Array(ble.history.suffix(120))
+        let series = extractSeries(tail, port: activePort)
+        let vActive = series.v.filter { $0 > 0.5 }
+        let vMin = vActive.min() ?? 0
+        let vMax = vActive.max() ?? 0
+        let aPeak = series.a.max() ?? 0
+        let wPeak = series.w.max() ?? 0
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(ble.tr("Phòng Lab V / A / W từng cổng", "Per-Port V / A / W Lab Scope"))
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(UITheme.text)
+                Spacer()
+                HStack(spacing: 4) {
+                    ForEach(ble.profile.ports) { p in
+                        let on = (activePort == p)
+                        Button(p.shortLabel) { labPort = p }
+                            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(Capsule().fill(on ? p.color.opacity(0.22) : UITheme.surface2)
+                                .overlay(Capsule().stroke(on ? p.color : UITheme.line, lineWidth: 1)))
+                            .foregroundColor(on ? p.color : UITheme.muted)
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Canvas { ctx, size in
+                let pad: CGFloat = 8
+                let w = size.width - pad * 2
+                let h = size.height - pad * 2
+                for i in 0...4 {
+                    let y = pad + h * CGFloat(i) / 4.0
+                    var g = Path(); g.move(to: CGPoint(x: pad, y: y)); g.addLine(to: CGPoint(x: pad + w, y: y))
+                    ctx.stroke(g, with: .color(Color.white.opacity(0.07)), lineWidth: 1)
+                }
+                guard tail.count >= 2 else { return }
+                func drawLine(_ vals: [Double], scaleMax: Double, color: Color, lw: CGFloat) {
+                    let den = max(1.0, scaleMax)
+                    var path = Path()
+                    for (idx, val) in vals.enumerated() {
+                        let x = pad + w * CGFloat(idx) / CGFloat(vals.count - 1)
+                        let y = pad + h - CGFloat(min(1.0, max(0.0, val / den))) * h
+                        if idx == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: lw, lineCap: .round, lineJoin: .round))
+                }
+                drawLine(series.w, scaleMax: max(20.0, wPeak * 1.15), color: ble.accentColor, lw: 2.4)
+                drawLine(series.v, scaleMax: max(10.0, vMax * 1.15), color: PortID.c2.color, lw: 1.8)
+                drawLine(series.a, scaleMax: max(2.0, aPeak * 1.2), color: UITheme.ok, lw: 1.8)
+            }
+            .frame(height: 132)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.42)).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+
+            HStack {
+                labLegend(String(format: "W %.1fW", series.w.last ?? 0), ble.accentColor)
+                Spacer()
+                labLegend(String(format: "V %.2fV", series.v.last ?? 0), PortID.c2.color)
+                Spacer()
+                labLegend(String(format: "A %.2fA", series.a.last ?? 0), UITheme.ok)
+            }
+
+            HStack(spacing: 8) {
+                labStat("ΔV / Max V", String(format: "%.2fV / %.1fV", max(0, vMax - vMin), vMax))
+                labStat(ble.tr("Đỉnh Dòng", "Peak Amp"), String(format: "%.2f A", aPeak))
+                labStat(ble.tr("Đỉnh Công suất", "Peak Watt"), String(format: "%.1f W", wPeak))
+            }
+        }
+        .instrumentCard()
+    }
+
+    private func labLegend(_ text: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            Circle().fill(color).frame(width: 6.5, height: 6.5)
+            Text(text).font(.system(size: 10.5, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.muted)
+        }
+    }
+
+    private func labStat(_ title: String, _ val: String) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 9.5)).foregroundColor(UITheme.muted)
+            Text(val).font(.system(size: 11.5, weight: .bold, design: .monospaced)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 6).padding(.horizontal, 4)
+        .background(RoundedRectangle(cornerRadius: 10).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1)))
+    }
+}
+
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
 struct DeviceInfoCardView: View {
     let info: DeviceHardwareInfo
@@ -994,7 +1107,50 @@ struct SettingsSheetView: View {
     var body: some View {
         NavigationView {
             Form {
-                Section("Bảo vệ thông minh") {
+                Section(ble.tr("Ngôn ngữ (Language)", "Language (Ngôn ngữ)")) {
+                    Picker(ble.tr("Ngôn ngữ giao diện", "App Language"), selection: $ble.appLanguage) {
+                        Text("Tiếng Việt").tag("vi")
+                        Text("English").tag("en")
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                Section("Telegram Bot & Home Assistant Webhook") {
+                    Toggle(isOn: $ble.webhookPushEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(ble.tr("Bật đẩy cảnh báo ra ngoài", "Enable External Push Alerts"))
+                            Text(ble.tr("Tự gửi quá nhiệt, lỏng cáp, Auto Cut-off, Power Cap", "Push overheat, unplug, cut-off & cap alerts"))
+                                .font(.caption).foregroundColor(.secondary)
+                        }
+                    }
+
+                    TextField("Telegram Bot Token (123456:ABC...)", text: $ble.telegramBotToken)
+                        .font(.system(size: 13, design: .monospaced))
+                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+
+                    TextField("Telegram Chat ID", text: $ble.telegramChatId)
+                        .font(.system(size: 13, design: .monospaced))
+                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+
+                    TextField("Webhook / Home Assistant URL (http://...)", text: $ble.webhookUrl)
+                        .font(.system(size: 13, design: .monospaced))
+                        .disableAutocorrection(true)
+                        .textInputAutocapitalization(.never)
+
+                    Button { ble.sendTestWebhookAlert() } label: {
+                        Label(ble.tr("Gửi cảnh báo thử nghiệm (Test)", "Send Test Alert"), systemImage: "paperplane.fill")
+                    }
+
+                    if !ble.lastWebhookStatus.isEmpty {
+                        Text(ble.lastWebhookStatus)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(ble.accentColor)
+                    }
+                }
+
+                Section(ble.tr("Bảo vệ thông minh", "Smart Protection")) {
                     Toggle(isOn: $ble.thermalAutoProtect) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Bảo vệ quá nhiệt chủ động")

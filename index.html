@@ -418,6 +418,12 @@ details.card>summary::-webkit-details-marker{display:none}
 }
 #toast.show{transform:none;opacity:1}
 
+.lab-scope-box{position:relative;height:172px;background:#09090b;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:8px}
+.lab-scope-box canvas{width:100%;height:100%;display:block}
+.wh-box{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:7px}
+.wh-input{width:100%;background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:7px 9px;font:500 11.5px var(--mono);outline:none}
+.wh-input:focus{border-color:var(--gold)}
+.wh-status{font:500 11px var(--mono);color:var(--muted);line-height:1.35}
 @keyframes pulse{50%{opacity:.35}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transition:none!important}
@@ -707,6 +713,28 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <div class="legend" id="chartLegend"></div>
       </section>
 
+      <!-- Per-Port 3-Layer Lab Oscilloscope (V / A / W) -->
+      <section class="card" id="labScopeCard">
+        <div class="card-head">
+          <span class="card-title" id="labScopeTitle">Dao động ký Lab (V / A / W)</span>
+          <div class="seg-pills" id="labPortPills"></div>
+        </div>
+        <div class="lab-scope-box" id="labScopeBox">
+          <canvas id="labScopeCanvas"></canvas>
+        </div>
+        <div class="legend" style="margin-bottom:8px">
+          <span class="leg"><i style="background:#ffb800"></i>W</span>
+          <span class="leg"><i style="background:#22d3ee"></i>V</span>
+          <span class="leg"><i style="background:#22c55e"></i>A</span>
+          <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:#fff" id="labLiveVAW">0.00V · 0.00A · 0.0W</span>
+        </div>
+        <div class="daily-kpis" style="margin-bottom:0">
+          <div class="daily-kpi"><small id="lblLabDeltaV">ΔV / Max V</small><b id="labDeltaV">0.00V / 0.0V</b></div>
+          <div class="daily-kpi"><small id="lblLabPeakA">Peak Amp</small><b id="labPeakA">0.00 A</b></div>
+          <div class="daily-kpi"><small id="lblLabPeakW">Peak Watt</small><b id="labPeakW">0.0 W</b></div>
+        </div>
+      </section>
+
       <!-- Session History (Compare Cables & Devices) -->
       <details class="card" id="historyDetails">
         <summary>
@@ -863,10 +891,17 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       <!-- Advanced Protection, Settings & .pklg Replay -->
       <details class="card" id="diagDetails">
         <summary>
-          <span>Bảo vệ nhiệt, Power Cap, Sao lưu &amp; Chẩn đoán</span>
+          <span id="diagSummaryTitle">Bảo vệ nhiệt, Webhook, Ngôn ngữ &amp; Chẩn đoán</span>
           <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
         </summary>
         <div class="acc-body">
+          <div class="opt-row">
+            <label for="appLangSel" style="font-size:12.5px"><b id="lblAppLang">Ngôn ngữ giao diện (VI / EN)</b><br><small id="lblAppLangSub" style="color:var(--muted)">Chuyển đổi tức thì Tiếng Việt / English</small></label>
+            <select id="appLangSel">
+              <option value="vi" selected>Tiếng Việt</option>
+              <option value="en">English</option>
+            </select>
+          </div>
           <div class="opt-row">
             <label for="autoStandbySel" style="font-size:12.5px"><b>Màn hình chờ tự động (Auto StandBy)</b><br><small style="color:var(--muted)">Tự mở Desk OLED chống burn-in khi không chạm</small></label>
             <select id="autoStandbySel">
@@ -917,6 +952,19 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <div class="opt-row">
             <label for="optBell" style="font-size:12.5px">Âm thanh báo gần đầy / ngắt điện</label>
             <input class="ios-switch" type="checkbox" id="optBell" checked>
+          </div>
+          <div class="wh-box">
+            <div class="opt-row" style="padding:0">
+              <label for="optWebhookEn" style="font-size:12.5px"><b id="lblWhTitle">Telegram Bot &amp; Home Assistant Webhook</b><br><small id="lblWhSub" style="color:var(--muted)">Đẩy cảnh báo đầy pin, quá nhiệt, lỏng cáp, Power Cap</small></label>
+              <input class="ios-switch" type="checkbox" id="optWebhookEn">
+            </div>
+            <input class="wh-input" id="tgTokenInput" type="password" autocomplete="off" placeholder="Telegram Bot Token (vd: 123456:ABC-DEF…)">
+            <input class="wh-input" id="tgChatInput" type="text" autocomplete="off" placeholder="Telegram Chat ID (vd: -1001234567890 hoặc 987654321)">
+            <input class="wh-input" id="webhookUrlInput" type="url" autocomplete="off" placeholder="Home Assistant / Webhook URL (https:// hoặc http://LAN…)">
+            <div style="display:flex;align-items:center;gap:8px">
+              <button class="mini-btn" id="btnTestWebhook" style="background:rgba(255,184,0,.14);border-color:rgba(255,184,0,.45);color:var(--gold)">Gửi tin test</button>
+              <span class="wh-status" id="webhookStatus">Chưa cấu hình đích nhận.</span>
+            </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:6px">
             <button class="tool-btn" id="btnExportJson" style="flex:1">Xuất sao lưu JSON</button>
@@ -1139,7 +1187,10 @@ let lastDailySaveMs = 0;
 let deskTheme = store.get('aohi_desk_theme', 'gold');
 const BENCH = { slotA: null, slotB: null, running: null, portId: 'C1', endMs: 0, samples: [], timer: null };
 
-let selectedPort = 'C1';
+let selectedPort = 'C1', labScopePort = 'C1';
+let appLang = store.get('aohi_lang', 'vi') === 'en' ? 'en' : 'vi';
+const tr = (vi, en) => (appLang === 'en' ? en : vi);
+const lastWebhookPushMap = {};
 let pendingPortSwitch = null, pendingPortTimer = null;
 let peakW = 0, totalWh = 0, activeSec = 0, lastTickMs = 0;
 let lastThermalStepdownMs = 0;
@@ -1248,6 +1299,22 @@ function applyProfile(code) {
       <span id="desk_vi_${p.id}">0.0V / 0.0A</span>
     </div>
   `).join('');
+
+  // Lab Oscilloscope port selector pills
+  const labPills = $('labPortPills');
+  if (labPills) {
+    if (!ports.some(p => p.id === labScopePort)) labScopePort = ports[0].id;
+    labPills.innerHTML = ports.map(p =>
+      `<button class="seg-pill${p.id === labScopePort ? ' on' : ''}" data-labport="${p.id}">${p.id}</button>`
+    ).join('');
+    labPills.querySelectorAll('[data-labport]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        labScopePort = btn.dataset.labport;
+        labPills.querySelectorAll('[data-labport]').forEach(b => b.classList.toggle('on', b.dataset.labport === labScopePort));
+        drawPortLabScope();
+      });
+    });
+  }
 
   document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.port)));
   document.querySelectorAll('.ftab').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.tab)));
@@ -1411,7 +1478,7 @@ function renderPdTimeline() {
 $('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
 
 $('btnExportJson').addEventListener('click', () => {
-  const dump = { app: 'AOHI Monitor', version: '4.0.0', exportedAt: Date.now(), storage: {} };
+  const dump = { app: 'AOHI Monitor', version: '4.5.0', exportedAt: Date.now(), storage: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -1424,7 +1491,7 @@ $('btnExportJson').addEventListener('click', () => {
   a.download = `aohi-monitor-backup-${Date.now()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1500);
-  showToast('Đã tải xuống file sao lưu JSON!');
+  showToast(tr('Đã tải xuống file sao lưu JSON!', 'JSON backup downloaded!'));
 });
 $('btnImportJson').addEventListener('click', () => $('jsonRestoreInput').click());
 $('jsonRestoreInput').addEventListener('change', async e => {
@@ -1434,16 +1501,177 @@ $('jsonRestoreInput').addEventListener('change', async e => {
     const obj = JSON.parse(await file.text());
     if (obj && obj.storage && typeof obj.storage === 'object') {
       Object.entries(obj.storage).forEach(([k, v]) => { if (k.startsWith('aohi_')) store.set(k, v); });
-      showToast('Khôi phục JSON thành công — đang tải lại trang…');
+      showToast(tr('Khôi phục JSON thành công — đang tải lại trang…', 'JSON restored — reloading…'));
       setTimeout(() => location.reload(), 900);
     } else {
-      showToast('File JSON sao lưu không hợp lệ.');
+      showToast(tr('File JSON sao lưu không hợp lệ.', 'Invalid JSON backup file.'));
     }
   } catch {
-    showToast('Không đọc được file sao lưu JSON.');
+    showToast(tr('Không đọc được file sao lưu JSON.', 'Could not read JSON backup file.'));
   }
   e.target.value = '';
 });
+
+/* ==================== v4.5.0 BILINGUAL SWITCHER (VI / EN) ==================== */
+function applyWebLanguage(lang) {
+  appLang = lang === 'en' ? 'en' : 'vi';
+  store.set('aohi_lang', appLang);
+  document.documentElement.lang = appLang;
+  if ($('appLangSel')) $('appLangSel').value = appLang;
+  const setTxt = (id, vi, en) => { const el = $(id); if (el) el.textContent = tr(vi, en); };
+  setTxt('btnConnect', wantConnect ? 'Ngắt' : 'Kết nối', wantConnect ? 'Disconnect' : 'Connect');
+  setTxt('btnAllOn', 'Bật hết', 'All On');
+  setTxt('btnAllOff', 'Tắt hết', 'All Off');
+  setTxt('labScopeTitle', 'Dao động ký Lab (V / A / W)', 'Per-Port Lab Oscilloscope (V / A / W)');
+  setTxt('diagSummaryTitle', 'Bảo vệ nhiệt, Webhook, Ngôn ngữ & Chẩn đoán', 'Thermal Guard, Webhook, Language & Diagnostics');
+  setTxt('lblAppLang', 'Ngôn ngữ giao diện (VI / EN)', 'App Language (VI / EN)');
+  setTxt('lblAppLangSub', 'Chuyển đổi tức thì Tiếng Việt / English', 'Instant switch between Vietnamese & English');
+  setTxt('lblWhTitle', 'Telegram Bot & Home Assistant Webhook', 'Telegram Bot & Home Assistant Webhook');
+  setTxt('lblWhSub', 'Đẩy cảnh báo đầy pin, quá nhiệt, lỏng cáp, Power Cap', 'Push full-charge, overheat, unplug & Power Cap alerts');
+  setTxt('btnTestWebhook', 'Gửi tin test', 'Send Test Alert');
+  setTxt('btnExportJson', 'Xuất sao lưu JSON', 'Export JSON Backup');
+  setTxt('btnImportJson', 'Khôi phục JSON', 'Restore JSON');
+  setTxt('btnSaveQuick', 'Lưu phiên', 'Save Session');
+  setTxt('btnCsvDl', 'Tải CSV', 'Download CSV');
+  setTxt('btnCsvCopy', 'Chép CSV', 'Copy CSV');
+  setTxt('btnReset', 'Đặt lại', 'Reset');
+  setTxt('btnCopyReport', 'Sao chép báo cáo đẹp', 'Copy Session Report');
+  const setSel = (sel, vi, en) => { const el = document.querySelector(sel); if (el) el.textContent = tr(vi, en); };
+  setSel('[data-preset="day"] strong', '☀ Ban ngày', '☀ Daytime');
+  setSel('[data-preset="day"] small', 'Turbo · Bật hết', 'Turbo · All On');
+  setSel('[data-preset="night"] strong', '☾ Qua đêm', '☾ Overnight');
+  setSel('[data-preset="night"] small', 'Smart · Auto Cut-off', 'Smart · Auto Cut-off');
+  setSel('[data-preset="laptop"] strong', '⚡ Ưu tiên C1', '⚡ C1 Priority');
+  setSel('[data-preset="laptop"] small', 'Turbo · Tắt cổng phụ', 'Turbo · Aux Off');
+  setSel('#historyDetails summary > span:first-child', 'Lịch sử các phiên sạc', 'Charging Session History');
+  setSel('#benchDetails summary > span:first-child', 'So sánh 2 dây cáp (A vs B)', 'Cable Benchmark (A vs B)');
+  setSel('#schedDetails summary > span:first-child', 'Lịch bật/tắt theo khung giờ (HH:mm)', 'Clock Schedules (HH:mm)');
+  setSel('#pdTimelineDetails summary > span:first-child', 'Nhật ký sự kiện PD & Sạc', 'PD & Charging Event Timeline');
+  setSel('#settingsAnchor .card-title', 'Phần cứng & Dữ liệu (CMD 1–3)', 'Hardware & Data (CMD 1–3)');
+  updateWebhookStatusHint();
+  if (typeof drawPortLabScope === 'function') drawPortLabScope();
+}
+if ($('appLangSel')) {
+  $('appLangSel').value = appLang;
+  $('appLangSel').addEventListener('change', e => {
+    applyWebLanguage(e.target.value);
+    showToast(tr('Đã chuyển sang Tiếng Việt.', 'Switched to English.'));
+  });
+}
+
+/* ==================== v4.5.0 TELEGRAM BOT & HOME ASSISTANT WEBHOOK ==================== */
+function loadWebhookConfig() {
+  return {
+    enabled: store.get('aohi_webhook_en', '0') === '1',
+    tgToken: String(store.get('aohi_tg_token', '') || '').trim(),
+    tgChat: String(store.get('aohi_tg_chat', '') || '').trim(),
+    url: String(store.get('aohi_webhook_url', '') || '').trim()
+  };
+}
+function updateWebhookStatusHint() {
+  const el = $('webhookStatus'); if (!el) return;
+  const c = loadWebhookConfig();
+  const hasTg = !!(c.tgToken && c.tgChat), hasWh = !!c.url;
+  if (!hasTg && !hasWh) {
+    el.textContent = tr('Chưa cấu hình Telegram hoặc Webhook.', 'No Telegram or Webhook destination configured.');
+    el.style.color = 'var(--muted)';
+  } else {
+    const dests = [hasTg ? 'Telegram' : '', hasWh ? 'Webhook' : ''].filter(Boolean).join(' + ');
+    el.textContent = c.enabled
+      ? tr(`Sẵn sàng đẩy tự động: ${dests}`, `Auto-push ready: ${dests}`)
+      : tr(`Đã lưu (${dests}) — bật công tắc để đẩy tự động`, `Saved (${dests}) — turn on switch for auto-push`);
+    el.style.color = c.enabled ? 'var(--ok)' : 'var(--gold)';
+  }
+}
+if ($('optWebhookEn')) {
+  const initWh = loadWebhookConfig();
+  $('optWebhookEn').checked = initWh.enabled;
+  $('tgTokenInput').value = initWh.tgToken;
+  $('tgChatInput').value = initWh.tgChat;
+  $('webhookUrlInput').value = initWh.url;
+  $('optWebhookEn').addEventListener('change', e => {
+    store.set('aohi_webhook_en', e.target.checked ? '1' : '0');
+    updateWebhookStatusHint();
+  });
+  $('tgTokenInput').addEventListener('input', e => { store.set('aohi_tg_token', e.target.value.trim()); updateWebhookStatusHint(); });
+  $('tgChatInput').addEventListener('input', e => { store.set('aohi_tg_chat', e.target.value.trim()); updateWebhookStatusHint(); });
+  $('webhookUrlInput').addEventListener('input', e => { store.set('aohi_webhook_url', e.target.value.trim()); updateWebhookStatusHint(); });
+  $('btnTestWebhook').addEventListener('click', () => {
+    const curW = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
+    const tStr = S[2] != null ? `${S[2]}°C` : '–';
+    dispatchWebExternalAlert(
+      tr('AOHI Monitor v4.5.0 · Tin thử nghiệm', 'AOHI Monitor v4.5.0 · Test Alert'),
+      tr(`Kết nối Webhook/Telegram OK · Tổng ${curW.toFixed(1)}W · Nhiệt ${tStr}`, `Webhook/Telegram connected · Total ${curW.toFixed(1)}W · Temp ${tStr}`),
+      'test',
+      true
+    );
+  });
+}
+
+async function dispatchWebExternalAlert(title, body, eventTag = 'alert', force = false) {
+  const c = loadWebhookConfig();
+  if (!force && !c.enabled) return;
+  const hasTg = !!(c.tgToken && c.tgChat), hasWh = !!c.url;
+  const st = $('webhookStatus');
+  if (!hasTg && !hasWh) {
+    if (force) {
+      const m = tr('Hãy nhập Telegram Token + Chat ID hoặc Webhook URL trước.', 'Enter Telegram Token + Chat ID or a Webhook URL first.');
+      if (st) { st.textContent = m; st.style.color = 'var(--bad)'; }
+      showToast(m);
+    }
+    return;
+  }
+  const now = Date.now();
+  if (!force && now - (lastWebhookPushMap[eventTag] || 0) < 30000) return;
+  lastWebhookPushMap[eventTag] = now;
+
+  const totWNow = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
+  const results = [];
+  if (st && force) { st.textContent = tr('Đang gửi…', 'Sending…'); st.style.color = 'var(--gold)'; }
+
+  if (hasTg) {
+    try {
+      const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(c.tgToken)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: c.tgChat, text: `⚡ ${title}\n${body}` })
+      });
+      results.push(resp.ok ? 'Telegram OK' : `Telegram HTTP ${resp.status}`);
+    } catch {
+      results.push('Telegram ERR');
+    }
+  }
+  if (hasWh) {
+    const payload = JSON.stringify({
+      source: 'AOHI Monitor',
+      version: '4.5.0',
+      model: activeProfile.code,
+      event: eventTag,
+      title,
+      body,
+      totalWatts: Number(totWNow.toFixed(1)),
+      tempC: S[2] ?? null,
+      timestamp: now
+    });
+    try {
+      const resp = await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload });
+      results.push(resp.ok ? 'Webhook OK' : `Webhook HTTP ${resp.status}`);
+    } catch {
+      try {
+        await fetch(c.url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: payload });
+        results.push('Webhook sent (no-cors)');
+      } catch {
+        results.push('Webhook ERR');
+      }
+    }
+  }
+  const summary = `${new Date().toLocaleTimeString('vi-VN')} · ${results.join(' | ')}`;
+  if (st) {
+    st.textContent = summary;
+    st.style.color = results.some(r => r.includes('ERR') || r.includes('HTTP 4') || r.includes('HTTP 5')) ? 'var(--bad)' : 'var(--ok)';
+  }
+  if (force) showToast(summary);
+}
 ['pointerdown', 'keydown', 'touchstart'].forEach(ev => window.addEventListener(ev, () => { lastUserInteractMs = Date.now(); }, { passive: true }));
 
 const BURN_SHIFTS = [[0,0],[5,-4],[6,3],[2,7],[-4,6],[-6,1],[-5,-5],[1,-7]];
@@ -1938,8 +2166,97 @@ function drawMainChart() {
   box.addEventListener('pointermove', e => scrub(e.clientX));
   box.addEventListener('pointerdown', e => scrub(e.clientX));
   box.addEventListener('pointerleave', () => { hoverIdx = -1; drawMainChart(); });
-  window.addEventListener('resize', drawMainChart);
+  window.addEventListener('resize', () => { drawMainChart(); drawPortLabScope(); });
 })();
+
+function drawPortLabScope() {
+  const canvas = $('labScopeCanvas'), box = $('labScopeBox');
+  if (!canvas || !box) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const pid = labScopePort || activeProfile.ports[0].id;
+  const data = getVisibleHistory();
+  const padL = 10, padR = 10, padT = 14, padB = 18, pw = w - padL - padR, ph = h - padT - padB;
+
+  for (let k = 0; k <= 3; k++) {
+    const y = padT + (ph * k / 3);
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+  }
+
+  const pObj = activeProfile.ports.find(x => x.id === pid) || activeProfile.ports[0];
+  const liveV = (S[pObj.vTag] || 0) / 1000, liveA = (S[pObj.iTag] || 0) / 1000, liveW = (S[pObj.pTag] || 0) / 10;
+  if ($('labLiveVAW')) $('labLiveVAW').textContent = `${liveV.toFixed(2)}V · ${liveA.toFixed(2)}A · ${liveW.toFixed(1)}W`;
+
+  if (data.length < 2) {
+    ctx.fillStyle = '#6c6c72'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '500 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
+    ctx.fillText(tr(`Đang chờ sóng V/A/W cổng ${pid}…`, `Waiting for ${pid} V/A/W waveform…`), w / 2, h / 2);
+    if ($('labDeltaV')) $('labDeltaV').textContent = '0.00V / 0.0V';
+    if ($('labPeakA')) $('labPeakA').textContent = '0.00 A';
+    if ($('labPeakW')) $('labPeakW').textContent = '0.0 W';
+    return;
+  }
+
+  const vs = [], as = [], ws = [];
+  let maxV = 5, minLoadedV = Infinity, maxLoadedV = 0, maxA = 1, maxW = 10;
+  for (let i = 0; i < data.length; i++) {
+    const vi = data[i].vi && data[i].vi[pid] ? data[i].vi[pid] : [0, 0];
+    const v = Number(vi[0]) || 0, a = Number(vi[1]) || 0, wt = Number((data[i].pw && data[i].pw[pid]) || 0);
+    vs.push(v); as.push(a); ws.push(wt);
+    if (v > maxV) maxV = v;
+    if (a > maxA) maxA = a;
+    if (wt > maxW) maxW = wt;
+    if (v > 0.5) {
+      if (v < minLoadedV) minLoadedV = v;
+      if (v > maxLoadedV) maxLoadedV = v;
+    }
+  }
+  const vTop = Math.ceil(maxV / 5) * 5;
+  const aTop = Math.max(1, Math.ceil(maxA));
+  const wTop = Math.max(10, Math.ceil(maxW / 10) * 10);
+  const deltaV = (minLoadedV < Infinity && maxLoadedV >= minLoadedV) ? (maxLoadedV - minLoadedV) : 0;
+
+  if ($('labDeltaV')) $('labDeltaV').textContent = `${deltaV.toFixed(2)}V / ${(maxLoadedV || 0).toFixed(1)}V`;
+  if ($('labPeakA')) $('labPeakA').textContent = `${Math.max(...as).toFixed(2)} A`;
+  if ($('labPeakW')) $('labPeakW').textContent = `${Math.max(...ws).toFixed(1)} W`;
+
+  const xAt = i => padL + (i / (data.length - 1)) * pw;
+  const drawLayer = (arr, topVal, color, width, fillAlpha) => {
+    ctx.beginPath();
+    for (let i = 0; i < arr.length; i++) {
+      const x = xAt(i), y = padT + ph - (Math.min(topVal, Math.max(0, arr[i])) / topVal) * ph;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.stroke();
+    if (fillAlpha > 0) {
+      ctx.lineTo(xAt(arr.length - 1), padT + ph);
+      ctx.lineTo(xAt(0), padT + ph);
+      ctx.closePath();
+      const g = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      g.addColorStop(0, `rgba(255,184,0,${fillAlpha})`);
+      g.addColorStop(1, 'rgba(255,184,0,0)');
+      ctx.fillStyle = g; ctx.fill();
+    }
+  };
+  drawLayer(ws, wTop, '#ffb800', 2.0, 0.14);
+  drawLayer(vs, vTop, '#22d3ee', 1.6, 0);
+  drawLayer(as, aTop, '#22c55e', 1.6, 0);
+
+  ctx.font = '500 9.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
+  ctx.textBaseline = 'bottom';
+  ctx.textAlign = 'left'; ctx.fillStyle = '#ffb800'; ctx.fillText(`0–${wTop}W`, padL, h - 2);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#22d3ee'; ctx.fillText(`0–${vTop}V`, w / 2, h - 2);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#22c55e'; ctx.fillText(`0–${aTop}A`, w - padR, h - 2);
+}
 
 /* ==================== SESSION HISTORY ==================== */
 function saveChargingSession(reason = 'Lưu thủ công', portFilter = null) {
@@ -2244,6 +2561,7 @@ function renderTelemetry(record = true) {
         else if (isOnline && txChar) { sendFrame(5, [0x01, 0x01, 0x02]); }
         showToast(`Bảo vệ nhiệt (${temp}°C): Đã tự hạ từ Turbo → Smart Mode!`);
         addPdEvent('BẢO VỆ', `Quá nhiệt ${temp}°C — tự hạ Turbo → Smart`, 'warn');
+        dispatchWebExternalAlert('AOHI Thermal Guard', `Quá nhiệt ${temp}°C — đã tự hạ Turbo → Smart Mode`, 'thermal');
         playChime();
       }
     } else if (temp >= hotLim - 10) {
@@ -2264,6 +2582,7 @@ function renderTelemetry(record = true) {
     if (now - powerCapOverSinceMs >= 4000 && now - lastPowerCapActionMs > 45000) {
       lastPowerCapActionMs = now;
       addPdEvent('CAP', `Vượt giới hạn ${powerCapWatts}W (đang ${totW.toFixed(1)}W)`, 'warn');
+      dispatchWebExternalAlert('AOHI Power Cap', `Vượt giới hạn ${powerCapWatts}W (đang ${totW.toFixed(1)}W)`, 'powercap');
       playChime();
       if (S[1] === 1) {
         lastManualControlMs = now;
@@ -2341,6 +2660,7 @@ function renderTelemetry(record = true) {
   renderSessionReport();
   renderSelectedPortPanel();
   drawMainChart();
+  drawPortLabScope();
   if ($('diagDetails').open) renderLogs();
 }
 
@@ -2403,6 +2723,7 @@ function nativeNotify(title, body) {
   if (nativeAndroid && typeof nativeAndroid.notify === 'function') {
     try { nativeAndroid.notify(title, body); } catch {}
   }
+  dispatchWebExternalAlert(title, body, 'notify');
 }
 
 async function syncWakeLock() {
@@ -2778,6 +3099,7 @@ document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click',
   chartWindowSec = Number(b.dataset.win);
   document.querySelectorAll('[data-win]').forEach(x => x.classList.toggle('on', x === b));
   drawMainChart();
+  drawPortLabScope();
 }));
 
 function saveSession(force = false) {
@@ -2812,6 +3134,7 @@ $('cutDelayMin').value = String(store.get('aohi_cutmin', '5'));
 $('kwhPrice').value = String(store.get('aohi_kwh', '3000'));
 loadSession();
 applyProfile('C024');
+applyWebLanguage(appLang);
 renderSessions();
 renderDailyEnergy();
 renderBench();

@@ -41,6 +41,7 @@ struct ContentView: View {
                     dualMetricCards
                     keepScreenOnCard
                     PowerChartView(history: ble.history, profile: ble.profile)
+                    PortLabWaveformCardView()
                     SessionHistoryCardView()
                     CableBenchmarkCardView()
                     DailyEnergyCardView()

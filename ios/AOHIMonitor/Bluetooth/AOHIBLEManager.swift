@@ -145,6 +145,25 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(quietHoursEnabled, forKey: "aohi_quiet_hours") }
     }
     @Published var pdEvents: [PdEventEntry] = []
+    @Published var appLanguage: String {
+        didSet { UserDefaults.standard.set(appLanguage, forKey: "aohi_lang") }
+    }
+    @Published var telegramBotToken: String {
+        didSet { UserDefaults.standard.set(telegramBotToken, forKey: "aohi_tg_token") }
+    }
+    @Published var telegramChatId: String {
+        didSet { UserDefaults.standard.set(telegramChatId, forKey: "aohi_tg_chat") }
+    }
+    @Published var webhookUrl: String {
+        didSet { UserDefaults.standard.set(webhookUrl, forKey: "aohi_webhook_url") }
+    }
+    @Published var webhookPushEnabled: Bool {
+        didSet { UserDefaults.standard.set(webhookPushEnabled, forKey: "aohi_webhook_en") }
+    }
+    @Published var lastWebhookStatus: String = ""
+
+    var isEn: Bool { appLanguage == "en" }
+    func tr(_ vi: String, _ en: String) -> String { isEn ? en : vi }
 
     var accentColor: Color {
         switch accentHex {
@@ -279,6 +298,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.savedChargerName = d.string(forKey: "aohi_last_name") ?? ""
         self.powerCapWatts = d.integer(forKey: "aohi_power_cap_w")
         self.quietHoursEnabled = d.bool(forKey: "aohi_quiet_hours")
+        self.appLanguage = d.string(forKey: "aohi_lang") ?? "vi"
+        self.telegramBotToken = d.string(forKey: "aohi_tg_token") ?? ""
+        self.telegramChatId = d.string(forKey: "aohi_tg_chat") ?? ""
+        self.webhookUrl = d.string(forKey: "aohi_webhook_url") ?? ""
+        self.webhookPushEnabled = d.bool(forKey: "aohi_webhook_en")
 
         super.init()
 
@@ -1580,7 +1604,77 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
 
+    func sendTestWebhookAlert() {
+        let token = telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wh = webhookUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if token.isEmpty && wh.isEmpty {
+            showToast(tr("Hãy nhập Telegram Bot Token + Chat ID hoặc Webhook URL trước.", "Enter Telegram Bot Token + Chat ID or a Webhook URL first."))
+            return
+        }
+        let tempStr = temperatureC.map { "\($0)°C" } ?? "--°C"
+        let body = String(format: "Kết nối thử nghiệm thành công! %.1fW · %.2f Wh · %@", totalWatts, totalWh, tempStr)
+        dispatchExternalAlert(title: "AOHI Monitor Test (\(profile.rawValue))", body: body, eventTag: "test", force: true)
+    }
+
+    private func dispatchExternalAlert(title: String, body: String, eventTag: String, force: Bool = false) {
+        guard force || webhookPushEnabled else { return }
+        let token = telegramBotToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chat = telegramChatId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wh = webhookUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty || !wh.isEmpty else { return }
+
+        if !token.isEmpty && !chat.isEmpty, let url = URL(string: "https://api.telegram.org/bot\(token)/sendMessage") {
+            let payload: [String: Any] = ["chat_id": chat, "text": "⚡ \(title)\n\(body)"]
+            postJSON(to: url, body: payload, label: "Telegram", showResultToast: force)
+        }
+        if (wh.hasPrefix("http://") || wh.hasPrefix("https://")), let url = URL(string: wh) {
+            var portsDict: [String: Any] = [:]
+            for p in profile.ports {
+                let r = ports[p]
+                portsDict[p.shortLabel] = ["v": r?.voltageV ?? 0, "a": r?.currentA ?? 0, "w": r?.powerW ?? 0, "wh": r?.energyWh ?? 0]
+            }
+            let payload: [String: Any] = [
+                "app": "AOHI Monitor",
+                "version": "4.5.0",
+                "event": eventTag,
+                "title": title,
+                "body": body,
+                "model": profile.rawValue,
+                "totalWatts": totalWatts,
+                "totalWh": totalWh,
+                "tempC": temperatureC as Any,
+                "ports": portsDict,
+                "timestamp": Int(Date().timeIntervalSince1970 * 1000)
+            ]
+            postJSON(to: url, body: payload, label: "Webhook", showResultToast: force)
+        }
+    }
+
+    private func postJSON(to url: URL, body: [String: Any], label: String, showResultToast: Bool) {
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 7.0
+        req.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: req) { [weak self] _, resp, err in
+            let status: String
+            if let err = err {
+                status = "\(label) lỗi: \(err.localizedDescription)"
+            } else if let http = resp as? HTTPURLResponse {
+                status = (200...299).contains(http.statusCode) ? "\(label) OK (\(http.statusCode))" : "\(label) HTTP \(http.statusCode)"
+            } else {
+                status = "\(label) hoàn tất"
+            }
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.lastWebhookStatus = "\(self.csvTimeFormatter.string(from: Date())) · \(status)"
+                if showResultToast { self.showToast(status) }
+            }
+        }.resume()
+    }
+
     private func sendLocalNotification(title: String, body: String) {
+        dispatchExternalAlert(title: title, body: body, eventTag: "alert")
         if quietHoursEnabled {
             let h = Calendar.current.component(.hour, from: Date())
             if h >= 22 || h < 7 { return }

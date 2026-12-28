@@ -22,6 +22,11 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>AOHI Monitor cần quyền Bluetooth để kết nối và theo dõi công suất, điện áp, dòng điện, nhiệt độ của củ sạc AOHI 170W.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
