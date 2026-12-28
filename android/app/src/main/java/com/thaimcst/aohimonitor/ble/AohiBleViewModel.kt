@@ -1,0 +1,1539 @@
+package com.thaimcst.aohimonitor.ble
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.le.BluetoothLeScanner
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelUuid
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.thaimcst.aohimonitor.R
+import com.thaimcst.aohimonitor.protocol.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+enum class ConnState {
+    IDLE, SCANNING, CONNECTING, CONNECTED, DEMO
+}
+
+data class AohiUiState(
+    val profile: ChargerProfile = ChargerProfile.C024,
+    val demoProfile: ChargerProfile = ChargerProfile.C024,
+    val connState: ConnState = ConnState.IDLE,
+    val connectedName: String = "",
+    val statusMessage: String = "Tắt hẳn app AOHI trước khi kết nối Bluetooth.",
+    val syncBadge: String = "Chưa nối",
+    val updateRateHz: Double = 0.0,
+    val showScanner: Boolean = false,
+    val discovered: List<ScannedCharger> = emptyList(),
+
+    val totalWatts: Double = 0.0,
+    val totalAmps: Double = 0.0,
+    val activePortCount: Int = 0,
+    val peakWatts: Double = 0.0,
+    val totalWh: Double = 0.0,
+    val activeSeconds: Double = 0.0,
+    val temperatureC: Int? = null,
+    val currentMode: ChargerMode? = null,
+    val pendingMode: ChargerMode? = null,
+    val selectedPort: PortId = PortId.C1,
+    val pendingPortSwitch: PortId? = null,
+
+    val ports: Map<PortId, PortReading> = PortId.entries.associateWith { PortReading(it) },
+    val portLabels: Map<PortId, String> = PortId.entries.associateWith { "" },
+    val portEnabled: Map<PortId, Boolean> = PortId.entries.associateWith { true },
+    val portAutoCutoff: Map<PortId, Boolean> = PortId.entries.associateWith { false },
+    val portTargetPct: Map<PortId, Int> = PortId.entries.associateWith { 0 },
+    val portTimerEndMs: Map<PortId, Long> = emptyMap(),
+    val portTimerMins: Map<PortId, Int> = emptyMap(),
+    val portBatteryWh: Map<PortId, Double> = mapOf(
+        PortId.C1 to 72.0,
+        PortId.C2 to 18.0,
+        PortId.C3 to 32.0,
+        PortId.A to 20.0
+    ),
+
+    val deviceInfo: DeviceHardwareInfo = DeviceHardwareInfo(),
+    val history: List<TelemetrySample> = emptyList(),
+    val totalSparkline: List<Double> = emptyList(),
+    val tempSparkline: List<Double> = emptyList(),
+    val savedSessions: List<SavedSession> = emptyList(),
+    val dailyEnergy: Map<String, DailyEnergyRecord> = emptyMap(),
+    val registers: Map<Int, Long> = emptyMap(),
+    val frameLogs: List<FrameLogEntry> = emptyList(),
+
+    val rxCount: Int = 0,
+    val txCount: Int = 0,
+    val errorCount: Int = 0,
+
+    val benchPort: PortId = PortId.C1,
+    val benchRunningSlot: String? = null,
+    val benchRemainingSec: Int = 0,
+    val benchSlotA: CableBenchResult? = null,
+    val benchSlotB: CableBenchResult? = null,
+
+    val hotThresholdC: Int = 60,
+    val thermalAutoProtect: Boolean = true,
+    val cutoffDelayMinutes: Int = 5,
+    val kwhPriceVnd: Int = 3000,
+    val notifyNearFull: Boolean = true,
+    val unplugAlertEnabled: Boolean = true,
+    val ecoMode: Boolean = false,
+    val keepScreenAwake: Boolean = true,
+    val deskTheme: DeskTheme = DeskTheme.GOLD,
+    val showDeskMode: Boolean = false,
+    val nowMs: Long = System.currentTimeMillis(),
+    val toastMessage: String? = null
+) {
+    val isOverheated: Boolean get() = (temperatureC ?: 0) >= hotThresholdC
+    val hasAnyTelemetry: Boolean get() = profile.ports.any { registers.containsKey(it.vTag(profile)) }
+    val shouldKeepAwake: Boolean get() = showDeskMode || (connState == ConnState.CONNECTED && keepScreenAwake && !ecoMode)
+
+    fun formattedCost(wh: Double): String {
+        val vnd = (wh / 1000.0) * max(0, kwhPriceVnd)
+        return if (vnd < 10.0) "%.1f đ".format(vnd) else "${vnd.roundToInt()} đ"
+    }
+
+    fun estimatedBatteryPct(port: PortId): Int {
+        val wh = ports[port]?.energyWh ?: 0.0
+        val cap = max(5.0, portBatteryWh[port] ?: 72.0)
+        return min(100, (((wh * 0.85) / cap) * 100.0).roundToInt())
+    }
+
+    fun estimatedEtaText(port: PortId): String {
+        val r = ports[port] ?: return "chờ tải"
+        if (r.powerW <= 1.5) return "chờ tải"
+        val cap = max(5.0, portBatteryWh[port] ?: 72.0)
+        val remWh = max(0.0, cap - r.energyWh * 0.85)
+        val etaMin = ((remWh / (r.powerW * 0.85)) * 60.0).roundToInt()
+        return when {
+            etaMin <= 0 -> "đã đầy ước tính"
+            etaMin >= 60 -> "còn ~${etaMin / 60}g ${etaMin % 60}p"
+            else -> "còn ~${etaMin}p"
+        }
+    }
+
+    fun cableRating(port: PortId): Pair<String, Boolean> {
+        if (port.isUsbA) return "Cáp USB-A" to false
+        val r = ports[port] ?: return "Chờ đo tải…" to false
+        val pV = max(r.peakV, r.voltageV)
+        val pA = max(r.peakA, r.currentA)
+        val pW = max(r.peakW, r.powerW)
+        return when {
+            pV > 21.0 || pW > 102.0 -> "E-Marker EPR 240W" to true
+            pA >= 3.2 || pW > 62.0 -> "E-Marker 5A (100W+)" to true
+            pW > 1.0 -> "Cáp 3A (≤60W)" to false
+            else -> "Chờ đo tải…" to false
+        }
+    }
+
+    fun rippleInfo(port: PortId): Pair<String, Boolean> {
+        val vr = ports[port]?.voltageRing ?: emptyList()
+        if (vr.size < 4) return "Đang đo độ ổn định…" to true
+        val dv = (vr.maxOrNull() ?: 0.0) - (vr.minOrNull() ?: 0.0)
+        val stable = dv < 0.15
+        return ("ΔV %.2fV · %s".format(dv, if (stable) "Ổn định" else "Dao động")) to stable
+    }
+
+    fun remainingTimerSec(port: PortId): Int {
+        val end = portTimerEndMs[port] ?: return 0
+        return max(0, ceil((end - nowMs) / 1000.0).toInt())
+    }
+}
+
+class AohiBleViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        private const val PREFS_NAME = "aohi_monitor_native_v3"
+        private const val NOTIF_CHANNEL_ID = "aohi_alerts"
+    }
+
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val btAdapter: BluetoothAdapter? =
+        (application.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
+
+    private val _uiState = MutableStateFlow(loadInitialState())
+    val uiState: StateFlow<AohiUiState> = _uiState.asStateFlow()
+
+    private val parser = AohiFrameParser(
+        onFrame = { cmd, payload, _ -> handleParsedFrame(cmd, payload) },
+        onChecksumError = { _uiState.update { it.copy(errorCount = it.errorCount + 1) } }
+    )
+
+    private var bleScanner: BluetoothLeScanner? = null
+    private var isScanning = false
+    private var activeGatt: BluetoothGatt? = null
+    private var txChar: BluetoothGattCharacteristic? = null
+    private var userDisconnected = false
+    private var seq = 0
+    private var pollInFlight = false
+    private var lastCmd4TxMs = 0L
+    private var lastCmd6RxMs = 0L
+    private var lastTelemetryMs = 0L
+    private var lastHeatAlertMs = 0L
+    private var lastThermalStepdownMs = 0L
+    private var lastManualControlMs = 0L
+    private var lastDailySaveMs = 0L
+    private var logSeq = 0L
+    private val rxTimestamps = ArrayDeque<Long>()
+
+    private val txQueue = ArrayDeque<ByteArray>()
+    private var txInFlight = false
+    private val txWatchdog = Runnable {
+        txInFlight = false
+        drainTxQueue()
+    }
+
+    private val benchSamples = mutableListOf<Triple<Double, Double, Double>>()
+    private var benchEndMs = 0L
+
+    private var demoJob: Job? = null
+    private var demoStep = 0
+    private var toastJob: Job? = null
+
+    private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    private val csvTimeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    private val sessionFmt = SimpleDateFormat("dd/MM HH:mm", Locale.US)
+    private val dayKeyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val dayShortFmt = SimpleDateFormat("d/M", Locale.US)
+
+    init {
+        createNotificationChannel()
+        startOneSecondLoop()
+        startWatchdogLoop()
+    }
+
+    override fun onCleared() {
+        stopScan()
+        closeGatt()
+        demoJob?.cancel()
+        super.onCleared()
+    }
+
+    private fun loadInitialState(): AohiUiState {
+        val labels = PortId.entries.associateWith { prefs.getString("port_name_${it.code}", "") ?: "" }
+        val autoCut = PortId.entries.associateWith { prefs.getBoolean("autocut_${it.code}", false) }
+        val tgtPct = PortId.entries.associateWith { prefs.getInt("tgtpct_${it.code}", 0) }
+        val batWh = PortId.entries.associateWith { p ->
+            val def = when (p) {
+                PortId.C1 -> 72f
+                PortId.C2 -> 18f
+                PortId.C3 -> 32f
+                PortId.A -> 20f
+            }
+            prefs.getFloat("batwh_${p.code}", def).toDouble().coerceAtLeast(5.0)
+        }
+        return AohiUiState(
+            portLabels = labels,
+            portAutoCutoff = autoCut,
+            portTargetPct = tgtPct,
+            portBatteryWh = batWh,
+            savedSessions = loadSessionsFromPrefs(),
+            dailyEnergy = loadDailyEnergyFromPrefs(),
+            hotThresholdC = prefs.getInt("hot_c", 60),
+            thermalAutoProtect = prefs.getBoolean("tguard", true),
+            cutoffDelayMinutes = prefs.getInt("cut_min", 5),
+            kwhPriceVnd = prefs.getInt("kwh_vnd", 3000),
+            notifyNearFull = prefs.getBoolean("notify_full", true),
+            unplugAlertEnabled = prefs.getBoolean("unplug_alert", true),
+            ecoMode = prefs.getBoolean("eco_mode", false),
+            keepScreenAwake = prefs.getBoolean("keep_awake", true),
+            deskTheme = DeskTheme.fromKey(prefs.getString("desk_theme", "gold"))
+        )
+    }
+
+    private fun startOneSecondLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val now = System.currentTimeMillis()
+                val st = _uiState.value
+                _uiState.update { it.copy(nowMs = now) }
+
+                for (p in st.profile.ports) {
+                    val end = st.portTimerEndMs[p]
+                    if (end != null && now >= end) {
+                        _uiState.update { s ->
+                            s.copy(
+                                portTimerEndMs = s.portTimerEndMs - p,
+                                portTimerMins = s.portTimerMins - p
+                            )
+                        }
+                        saveCurrentSession("Hết giờ ${p.label}", p)
+                        setPortPower(p, false, "Hết giờ hẹn — đã tự ngắt nguồn ${p.label}!")
+                        sendNotification("Hết giờ sạc ${p.label}", "AOHI Monitor đã tự ngắt nguồn cổng ${p.label}.")
+                    }
+                }
+
+                if (st.benchRunningSlot != null && benchEndMs > 0L) {
+                    val rem = ceil((benchEndMs - now) / 1000.0).toInt()
+                    if (rem <= 0) {
+                        finishCableBench()
+                    } else {
+                        _uiState.update { it.copy(benchRemainingSec = rem) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startWatchdogLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(650L)
+                val st = _uiState.value
+                if (st.connState != ConnState.CONNECTED) continue
+                val now = System.currentTimeMillis()
+                val fb = if (st.ecoMode) 3000L else 1800L
+                if (now - lastCmd6RxMs > fb && now - lastCmd4TxMs >= fb) {
+                    _uiState.update { it.copy(syncBadge = if (it.ecoMode) "Eco · Poll" else "Dự phòng · Poll") }
+                    requestTelemetry(force = true)
+                }
+            }
+        }
+    }
+
+    // MARK: - BLE Scan & Connect
+    fun isBluetoothReady(): Boolean = btAdapter?.isEnabled == true
+
+    @SuppressLint("MissingPermission")
+    fun startScan() {
+        stopDemo()
+        val adapter = btAdapter
+        if (adapter == null) {
+            showToast("Thiết bị này không hỗ trợ Bluetooth LE.")
+            return
+        }
+        if (!adapter.isEnabled) {
+            showToast("Hãy bật Bluetooth trên điện thoại trước.")
+            return
+        }
+        stopScan()
+        _uiState.update {
+            it.copy(
+                discovered = emptyList(),
+                showScanner = true,
+                connState = ConnState.SCANNING,
+                statusMessage = "Đang tìm củ sạc AOHI (AOC-*)…"
+            )
+        }
+        bleScanner = adapter.bluetoothLeScanner
+        val settings = ScanSettings.Builder()
+            .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+            .build()
+        try {
+            isScanning = true
+            bleScanner?.startScan(null, settings, scanCallback)
+            mainHandler.postDelayed({ stopScan() }, 15000L)
+        } catch (e: Exception) {
+            isScanning = false
+            showToast("Lỗi quét BLE: ${e.message ?: "không rõ"}")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun stopScan() {
+        if (isScanning) {
+            isScanning = false
+            try { bleScanner?.stopScan(scanCallback) } catch (_: Exception) {}
+        }
+        if (_uiState.value.connState == ConnState.SCANNING) {
+            _uiState.update { it.copy(connState = ConnState.IDLE, statusMessage = "Đã dừng quét thiết bị.") }
+        }
+    }
+
+    fun dismissScanner() {
+        stopScan()
+        _uiState.update { it.copy(showScanner = false) }
+    }
+
+    private val scanCallback = object : ScanCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val dev = result.device ?: return
+            val rec = result.scanRecord
+            val rawName = rec?.deviceName ?: dev.name ?: ""
+            val uuids = rec?.serviceUuids ?: emptyList()
+            val isAohi = rawName.startsWith("AOC-", ignoreCase = true) ||
+                uuids.contains(ParcelUuid(AohiConstants.SERVICE_UUID))
+            if (!isAohi) return
+
+            val display = rawName.ifBlank { "AOHI Charger" }
+            mainHandler.post {
+                _uiState.update { st ->
+                    val list = st.discovered.toMutableList()
+                    val idx = list.indexOfFirst { it.address == dev.address }
+                    val item = ScannedCharger(dev, display, dev.address, result.rssi)
+                    if (idx >= 0) list[idx] = item else list.add(item)
+                    st.copy(discovered = list)
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun connect(charger: ScannedCharger) {
+        stopDemo()
+        stopScan()
+        closeGatt()
+        userDisconnected = false
+        _uiState.update {
+            it.copy(
+                showScanner = false,
+                connState = ConnState.CONNECTING,
+                connectedName = charger.name,
+                statusMessage = "Đang kết nối tới ${charger.name}…",
+                syncBadge = "Đang nối"
+            )
+        }
+        activeGatt = charger.device.connectGatt(getApplication(), false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+    }
+
+    fun disconnect() {
+        userDisconnected = true
+        stopScan()
+        stopDemo()
+        closeGatt()
+        parser.reset()
+        _uiState.update {
+            it.copy(
+                connState = ConnState.IDLE,
+                connectedName = "",
+                syncBadge = "Đã ngắt",
+                updateRateHz = 0.0,
+                statusMessage = "Đã ngắt kết nối. Có thể mở lại app AOHI."
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun closeGatt() {
+        mainHandler.removeCallbacks(txWatchdog)
+        txQueue.clear()
+        txInFlight = false
+        txChar = null
+        try {
+            activeGatt?.disconnect()
+            activeGatt?.close()
+        } catch (_: Exception) {}
+        activeGatt = null
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun drainTxQueue() {
+        if (txInFlight) return
+        val gatt = activeGatt ?: return
+        val tx = txChar ?: return
+        val next = txQueue.pollFirst() ?: return
+
+        txInFlight = true
+        mainHandler.removeCallbacks(txWatchdog)
+        mainHandler.postDelayed(txWatchdog, 250L)
+
+        val writeType = if ((tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+        } else {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        }
+
+        val ok = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                gatt.writeCharacteristic(tx, next, writeType) == BluetoothGatt.GATT_SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                tx.writeType = writeType
+                @Suppress("DEPRECATION")
+                tx.value = next
+                @Suppress("DEPRECATION")
+                gatt.writeCharacteristic(tx)
+            }
+        } catch (_: Exception) {
+            false
+        }
+        if (!ok) {
+            mainHandler.removeCallbacks(txWatchdog)
+            txInFlight = false
+            mainHandler.postDelayed({ drainTxQueue() }, 30L)
+        }
+    }
+
+    private fun sendFrame(cmd: Int, data: ByteArray = ByteArray(0)) {
+        if (_uiState.value.connState != ConnState.CONNECTED || txChar == null) return
+        val frame = AohiProtocol.buildFrame(seq, cmd, data)
+        seq = (seq + 1) and 0xFF
+        mainHandler.post {
+            txQueue.addLast(frame)
+            drainTxQueue()
+        }
+        _uiState.update { it.copy(txCount = it.txCount + 1) }
+        if (cmd != 4) appendLog(isTx = true, cmd = cmd, payload = data, note = if (cmd == 5) "CMD 5" else "")
+    }
+
+    private fun requestTelemetry(force: Boolean = false) {
+        val st = _uiState.value
+        if (st.connState != ConnState.CONNECTED || txChar == null) return
+        val now = System.currentTimeMillis()
+        val gap = if (st.ecoMode) 2400L else 420L
+        if (!force && ((pollInFlight && now - lastCmd4TxMs < 1500L) || now - lastCmd4TxMs < gap)) return
+        pollInFlight = true
+        lastCmd4TxMs = now
+        sendFrame(4)
+    }
+
+    private val gattCallback = object : BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (newState == BluetoothProfile.STATE_CONNECTED) {
+                mainHandler.post {
+                    _uiState.update { it.copy(statusMessage = "Đã nối GATT, đang tìm dịch vụ 0xFFFF…") }
+                }
+                val ok = try { gatt.requestMtu(517) } catch (_: Exception) { false }
+                if (!ok) gatt.discoverServices()
+            } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                val manual = userDisconnected
+                mainHandler.post {
+                    closeGatt()
+                    parser.reset()
+                    _uiState.update {
+                        it.copy(
+                            connState = ConnState.IDLE,
+                            syncBadge = "Đã ngắt",
+                            updateRateHz = 0.0,
+                            statusMessage = if (manual) "Đã ngắt kết nối. Có thể mở lại app AOHI."
+                            else "Mất kết nối Bluetooth (mã $status). Bấm Kết nối lại."
+                        )
+                    }
+                }
+            }
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            gatt.discoverServices()
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                mainHandler.post {
+                    closeGatt()
+                    showToast("Lỗi tìm dịch vụ GATT ($status)")
+                }
+                return
+            }
+            val svc = gatt.getService(AohiConstants.SERVICE_UUID)
+            val rx = svc?.getCharacteristic(AohiConstants.RX_CHAR_UUID)
+            val tx = svc?.getCharacteristic(AohiConstants.TX_CHAR_UUID)
+            if (svc == null || rx == null || tx == null) {
+                mainHandler.post {
+                    closeGatt()
+                    showToast("Không tìm thấy dịch vụ 0xFFFF của AOHI.")
+                }
+                return
+            }
+            txChar = tx
+            gatt.setCharacteristicNotification(rx, true)
+            val cccd = rx.getDescriptor(AohiConstants.CCCD_UUID)
+            if (cccd != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    @Suppress("DEPRECATION")
+                    gatt.writeDescriptor(cccd)
+                }
+            } else {
+                mainHandler.post { onGattReady() }
+            }
+        }
+
+        override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
+            if (descriptor.uuid == AohiConstants.CCCD_UUID) {
+                mainHandler.post {
+                    if (status == BluetoothGatt.GATT_SUCCESS) onGattReady()
+                    else {
+                        closeGatt()
+                        showToast("Không bật được Notify RX ($status).")
+                    }
+                }
+            }
+        }
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            mainHandler.post {
+                mainHandler.removeCallbacks(txWatchdog)
+                txInFlight = false
+                drainTxQueue()
+            }
+        }
+
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, value: ByteArray) {
+            mainHandler.post { parser.push(value) }
+        }
+
+        @Deprecated("Deprecated in Android 13")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                val bytes = characteristic.value?.copyOf() ?: return
+                mainHandler.post { parser.push(bytes) }
+            }
+        }
+    }
+
+    private fun onGattReady() {
+        parser.reset()
+        seq = 0
+        pollInFlight = false
+        lastTelemetryMs = 0L
+        lastCmd6RxMs = 0L
+        val name = _uiState.value.connectedName.ifBlank { "AOHI Charger" }
+        _uiState.update {
+            it.copy(
+                connState = ConnState.CONNECTED,
+                statusMessage = "Đã kết nối: $name",
+                syncBadge = "Đang đồng bộ"
+            )
+        }
+        sendFrame(1)
+        sendFrame(4)
+        sendFrame(2)
+        sendFrame(3)
+    }
+
+    // MARK: - Protocol Handling
+    private fun handleParsedFrame(cmd: Int, payload: ByteArray) {
+        val now = System.currentTimeMillis()
+        rxTimestamps.addLast(now)
+        while (rxTimestamps.isNotEmpty() && now - rxTimestamps.first() > 5000L) {
+            rxTimestamps.removeFirst()
+        }
+        val hz = rxTimestamps.size / 5.0
+        _uiState.update { it.copy(rxCount = it.rxCount + 1, updateRateHz = hz) }
+
+        when (cmd) {
+            1 -> {
+                val t = AohiProtocol.parseTlvRaw(payload)
+                val model = AohiProtocol.toAscii(t[2])
+                val fw = AohiProtocol.toAscii(t[3])
+                _uiState.update { st ->
+                    val newProf = when {
+                        model.contains("C025", true) -> ChargerProfile.C025
+                        model.contains("C024", true) -> ChargerProfile.C024
+                        else -> st.profile
+                    }
+                    st.copy(
+                        profile = newProf,
+                        deviceInfo = st.deviceInfo.copy(
+                            chip = AohiProtocol.toAscii(t[1]),
+                            model = model,
+                            firmware = fw,
+                            serial = AohiProtocol.toAscii(t[4]),
+                            mac = AohiProtocol.toMac(t[5])
+                        )
+                    )
+                }
+                appendLog(false, cmd, payload, "$model FW $fw")
+            }
+            2 -> {
+                val t = AohiProtocol.parseTlvRaw(payload)
+                val plat = AohiProtocol.toAscii(t[1])
+                val proto = AohiProtocol.toAscii(t[3])
+                _uiState.update { st ->
+                    st.copy(
+                        deviceInfo = st.deviceInfo.copy(
+                            platform = plat,
+                            hwRev = AohiProtocol.toAscii(t[2]),
+                            protoVer = proto
+                        )
+                    )
+                }
+                appendLog(false, cmd, payload, "$plat v$proto")
+            }
+            3 -> {
+                val t = AohiProtocol.parseTlvRaw(payload)
+                val fws = t.mapValues { AohiProtocol.toAscii(it.value) }
+                _uiState.update { st ->
+                    st.copy(
+                        profile = if (t.containsKey(4)) ChargerProfile.C025 else st.profile,
+                        deviceInfo = st.deviceInfo.copy(portFws = fws)
+                    )
+                }
+                appendLog(false, cmd, payload, "MCU ${fws.size} cổng")
+            }
+            4 -> {
+                pollInFlight = false
+                val delta = AohiProtocol.parseTlvUint(payload)
+                _uiState.update { st ->
+                    val prof = if (delta.containsKey(0x15) || delta.containsKey(0x19)) ChargerProfile.C025 else st.profile
+                    st.copy(profile = prof, registers = st.registers + delta)
+                }
+                applyTelemetrySnapshot(now)
+                appendLog(false, cmd, payload, if (delta.isEmpty()) "không đổi" else "${delta.size} trường")
+            }
+            5 -> {
+                _uiState.update { it.copy(pendingPortSwitch = null) }
+                appendLog(false, cmd, payload, "ACK CMD 5")
+                if (_uiState.value.connState == ConnState.CONNECTED) requestTelemetry(force = true)
+            }
+            6 -> {
+                lastCmd6RxMs = now
+                if (_uiState.value.connState == ConnState.CONNECTED) {
+                    _uiState.update { it.copy(syncBadge = if (it.ecoMode) "Eco · cmd=6" else "Tức thì · cmd=6") }
+                    requestTelemetry(force = false)
+                }
+            }
+            else -> appendLog(false, cmd, payload, "khung khác")
+        }
+    }
+
+    private fun applyTelemetrySnapshot(now: Long) {
+        val dtSec = if (lastTelemetryMs > 0L) min(5.0, max(0.0, (now - lastTelemetryMs) / 1000.0)) else 0.0
+        lastTelemetryMs = now
+
+        val st = _uiState.value
+        val prof = st.profile
+        val regs = st.registers
+        val cutDelayMs = max(1, st.cutoffDelayMinutes) * 60_000L
+
+        val newPorts = st.ports.toMutableMap()
+        val newEnabled = st.portEnabled.toMutableMap()
+        val newTargetPct = st.portTargetPct.toMutableMap()
+        var sumW = 0.0
+        var sumA = 0.0
+        var activeCount = 0
+
+        val actionsToTrigger = mutableListOf<() -> Unit>()
+
+        for (p in prof.ports) {
+            val mV = regs[p.vTag(prof)] ?: 0L
+            val mA = regs[p.iTag(prof)] ?: 0L
+            val pRaw = regs[p.pTag(prof)]
+            val stFlag = regs[p.stTag(prof)]
+            if (stFlag == 1L) newEnabled[p] = true
+
+            val w = (pRaw ?: 0L) / 10.0
+            val v = mV / 1000.0
+            val a = mA / 1000.0
+            sumW += w
+            sumA += a
+
+            val status = when {
+                w > 0.5 -> { activeCount++; PortStatus.CHARGING }
+                stFlag == 1L || mV > 1000L -> PortStatus.ATTACHED
+                else -> PortStatus.EMPTY
+            }
+
+            var r = newPorts[p] ?: PortReading(p)
+            val proto = if (pRaw == null) "–" else AohiProtocol.detectProtocol(p, mV, mA, w)
+            val newVRing = if (status == PortStatus.CHARGING && v > 1.0) {
+                (r.voltageRing + v).takeLast(25)
+            } else r.voltageRing
+
+            if (status == PortStatus.CHARGING && v > 1.0 && st.benchRunningSlot != null && st.benchPort == p) {
+                benchSamples.add(Triple(w, v, a))
+            }
+
+            val isPortOn = newEnabled[p] ?: true
+            val portDisplayName = st.portLabels[p]?.takeIf { it.isNotBlank() } ?: p.label
+
+            // Unplug Watchdog
+            if (st.unplugAlertEnabled && isPortOn && r.prevW >= 10.0 && w < 0.5 && now - lastManualControlMs > 6000L) {
+                val prevWVal = r.prevW
+                actionsToTrigger.add {
+                    val msg = "Cảnh báo: $portDisplayName rớt đột ngột từ %.1fW xuống 0W — kiểm tra lỏng cáp!".format(prevWVal)
+                    showToast(msg)
+                    sendNotification("Cảnh báo lỏng cáp $portDisplayName!", msg)
+                }
+            }
+
+            val addWh = if (dtSec > 0 && status == PortStatus.CHARGING) (w * dtSec) / 3600.0 else 0.0
+            val addMah = if (dtSec > 0 && status == PortStatus.CHARGING) (mA * dtSec) / 3600.0 else 0.0
+            val addSec = if (dtSec > 0 && status == PortStatus.CHARGING) dtSec else 0.0
+            val updatedWh = r.energyWh + addWh
+
+            // Target % Auto Cut-off
+            val tgt = newTargetPct[p] ?: 0
+            if (isPortOn && tgt > 0 && updatedWh > 0.05) {
+                val cap = max(5.0, st.portBatteryWh[p] ?: 72.0)
+                val pctDone = (((updatedWh * 0.85) / cap) * 100.0).roundToInt()
+                if (pctDone >= tgt) {
+                    newTargetPct[p] = 0
+                    prefs.edit().putInt("tgtpct_${p.code}", 0).apply()
+                    actionsToTrigger.add {
+                        saveCurrentSession("Đạt +$tgt% ${p.code}", p)
+                        setPortPower(p, false, "Đã nạp đủ +$tgt% pin — tự ngắt nguồn $portDisplayName!")
+                        sendNotification("Đạt mục tiêu +$tgt% ($portDisplayName)", "AOHI Monitor đã tự ngắt nguồn ${p.label} để bảo vệ pin.")
+                    }
+                }
+            }
+
+            // Near-full & Auto Cut-off (< 2W)
+            var wasChg = r.wasCharging
+            var lowSince = r.lowPowerSinceMs
+            if (w > 5.0) {
+                wasChg = true
+                lowSince = 0L
+            } else if (wasChg && w < 2.0 && isPortOn) {
+                if (lowSince == 0L) lowSince = now
+                if (now - lowSince >= cutDelayMs) {
+                    wasChg = false
+                    lowSince = 0L
+                    if (st.portAutoCutoff[p] == true) {
+                        actionsToTrigger.add {
+                            saveCurrentSession("Auto Cut-off ${p.code}", p)
+                            setPortPower(p, false, "Auto Cut-off: Đã tự ngắt nguồn $portDisplayName!")
+                            sendNotification("Đã tự ngắt nguồn $portDisplayName", "Công suất < 2W sau ${st.cutoffDelayMinutes} phút nên ${p.label} đã được ngắt an toàn.")
+                        }
+                    } else if (st.notifyNearFull) {
+                        actionsToTrigger.add {
+                            val msg = "$portDisplayName có vẻ đã sạc gần đầy (%.1f W)".format(w)
+                            showToast(msg)
+                            sendNotification("Thiết bị sắp đầy pin", msg)
+                        }
+                    }
+                }
+            } else {
+                lowSince = 0L
+            }
+
+            r = r.copy(
+                voltageV = v,
+                currentA = a,
+                powerW = w,
+                status = status,
+                protocolBadge = proto,
+                peakW = max(r.peakW, w),
+                peakV = if (status == PortStatus.CHARGING) max(r.peakV, v) else r.peakV,
+                peakA = if (status == PortStatus.CHARGING) max(r.peakA, a) else r.peakA,
+                prevW = w,
+                energyWh = updatedWh,
+                chargeMah = r.chargeMah + addMah,
+                activeSec = r.activeSec + addSec,
+                sparkline = (r.sparkline + w).takeLast(60),
+                voltageRing = newVRing,
+                wasCharging = wasChg,
+                lowPowerSinceMs = lowSince
+            )
+            newPorts[p] = r
+        }
+
+        val whDelta = if (dtSec > 0) (sumW * dtSec) / 3600.0 else 0.0
+        val newTotalWh = st.totalWh + whDelta
+        val newActiveSec = st.activeSeconds + (if (dtSec > 0 && sumW > 0.5) dtSec else 0.0)
+        val newPeakW = max(st.peakWatts, sumW)
+
+        // Daily energy persistence (only real BLE sessions)
+        var newDaily = st.dailyEnergy
+        if (st.connState == ConnState.CONNECTED && whDelta > 0 && sumW > 0.5) {
+            val k = dayKeyFmt.format(Date(now))
+            val prev = newDaily[k] ?: DailyEnergyRecord(0.0, 0.0, 0.0)
+            val updated = DailyEnergyRecord(
+                wh = prev.wh + whDelta,
+                peakW = max(prev.peakW, sumW),
+                sec = prev.sec + dtSec
+            )
+            val mut = newDaily.toMutableMap()
+            mut[k] = updated
+            if (mut.size > 35) {
+                mut.keys.sorted().take(mut.size - 35).forEach { mut.remove(it) }
+            }
+            newDaily = mut
+            if (now - lastDailySaveMs > 10_000L) {
+                lastDailySaveMs = now
+                saveDailyEnergyToPrefs(newDaily)
+            }
+        }
+
+        val rawTemp = regs[2]?.toInt()
+        val newTmpSpark = if (rawTemp != null) (st.tempSparkline + rawTemp.toDouble()).takeLast(40) else st.tempSparkline
+        if (rawTemp != null && rawTemp >= st.hotThresholdC) {
+            if (now - lastHeatAlertMs > 120_000L) {
+                lastHeatAlertMs = now
+                actionsToTrigger.add {
+                    sendNotification("Cảnh báo nhiệt độ củ sạc", "Củ sạc AOHI đang ở $rawTemp °C (ngưỡng ${st.hotThresholdC} °C).")
+                }
+            }
+            if (st.thermalAutoProtect && st.currentMode == ChargerMode.TURBO && now - lastThermalStepdownMs > 60_000L) {
+                lastThermalStepdownMs = now
+                actionsToTrigger.add {
+                    switchMode(ChargerMode.SMART)
+                    showToast("Bảo vệ nhiệt ($rawTemp°C): Đã tự hạ Turbo → Smart Mode!")
+                }
+            }
+        }
+
+        val hasAny = prof.ports.any { regs.containsKey(it.vTag(prof)) }
+        val newTotSpark = if (hasAny) (st.totalSparkline + sumW).takeLast(40) else st.totalSparkline
+        val parsedMode = regs[1]?.toInt()?.let { ChargerMode.fromRaw(it) } ?: st.currentMode
+        val newPendingMode = if (st.pendingMode == parsedMode) null else st.pendingMode
+
+        val newHistory = if (hasAny && (st.history.isEmpty() || now - st.history.last().timestampMs >= 450L)) {
+            val sample = TelemetrySample(
+                timestampMs = now,
+                totalW = sumW,
+                c1W = newPorts[PortId.C1]?.powerW ?: 0.0,
+                c2W = newPorts[PortId.C2]?.powerW ?: 0.0,
+                c3W = newPorts[PortId.C3]?.powerW ?: 0.0,
+                aW = newPorts[PortId.A]?.powerW ?: 0.0,
+                v1 = newPorts[PortId.C1]?.voltageV ?: 0.0, i1 = newPorts[PortId.C1]?.currentA ?: 0.0,
+                v2 = newPorts[PortId.C2]?.voltageV ?: 0.0, i2 = newPorts[PortId.C2]?.currentA ?: 0.0,
+                v3 = newPorts[PortId.C3]?.voltageV ?: 0.0, i3 = newPorts[PortId.C3]?.currentA ?: 0.0,
+                va = newPorts[PortId.A]?.voltageV ?: 0.0, ia = newPorts[PortId.A]?.currentA ?: 0.0,
+                tempC = rawTemp,
+                mode = parsedMode
+            )
+            (st.history + sample).takeLast(3600)
+        } else st.history
+
+        _uiState.update {
+            it.copy(
+                ports = newPorts,
+                portEnabled = newEnabled,
+                portTargetPct = newTargetPct,
+                totalWatts = sumW,
+                totalAmps = sumA,
+                activePortCount = activeCount,
+                peakWatts = newPeakW,
+                totalWh = newTotalWh,
+                activeSeconds = newActiveSec,
+                temperatureC = rawTemp,
+                currentMode = parsedMode,
+                pendingMode = newPendingMode,
+                totalSparkline = newTotSpark,
+                tempSparkline = newTmpSpark,
+                dailyEnergy = newDaily,
+                history = newHistory
+            )
+        }
+
+        actionsToTrigger.forEach { it() }
+    }
+
+    // MARK: - User Actions
+    fun selectPort(port: PortId) {
+        _uiState.update { it.copy(selectedPort = port) }
+    }
+
+    fun switchMode(mode: ChargerMode) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update { it.copy(currentMode = mode, registers = it.registers + (1 to mode.rawValue.toLong())) }
+            showToast("Xem thử: ${mode.title}")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi đổi chế độ.")
+            return
+        }
+        _uiState.update { it.copy(pendingMode = mode) }
+        sendFrame(5, byteArrayOf(0x01, 0x01, mode.rawValue.toByte()))
+    }
+
+    fun setPortPower(port: PortId, enabled: Boolean, customToast: String? = null) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        val stTag = port.stTag(st.profile)
+        if (st.connState == ConnState.DEMO) {
+            val regs = st.registers.toMutableMap()
+            if (!enabled) {
+                regs[port.vTag(st.profile)] = 0L
+                regs[port.iTag(st.profile)] = 0L
+                regs[port.pTag(st.profile)] = 0L
+                regs[stTag] = 0L
+            } else {
+                regs[stTag] = 1L
+            }
+            _uiState.update { it.copy(portEnabled = it.portEnabled + (port to enabled), registers = regs) }
+            applyTelemetrySnapshot(System.currentTimeMillis())
+            showToast(customToast ?: "Xem thử: Đã ${if (enabled) "bật" else "tắt"} nguồn ${port.label}")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi bật/tắt cổng.")
+            return
+        }
+        _uiState.update { it.copy(portEnabled = it.portEnabled + (port to enabled), pendingPortSwitch = port) }
+        sendFrame(5, byteArrayOf(stTag.toByte(), 0x01, if (enabled) 1 else 0))
+        showToast(customToast ?: "Đang ${if (enabled) "bật" else "tắt"} ${port.label} (CMD 5 · 0x%02X=%d)".format(stTag, if (enabled) 1 else 0))
+    }
+
+    fun setAllPortsPower(enabled: Boolean) {
+        lastManualControlMs = System.currentTimeMillis()
+        val msg = if (enabled) "Đã gửi lệnh bật lại tất cả cổng!" else "Đã gửi lệnh tắt khẩn cấp tất cả cổng!"
+        for (p in _uiState.value.profile.ports) {
+            setPortPower(p, enabled, msg)
+        }
+    }
+
+    fun applyPreset(preset: ChargingPreset) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        val canSend = st.connState == ConnState.DEMO || (st.connState == ConnState.CONNECTED && txChar != null)
+        when (preset) {
+            ChargingPreset.DAY -> {
+                setEcoMode(false)
+                if (canSend) {
+                    switchMode(ChargerMode.TURBO)
+                    st.profile.ports.forEach { setPortPower(it, true, "Kịch bản Ban ngày: Turbo Mode · Bật tất cả cổng!") }
+                } else showToast("Hãy kết nối với củ sạc hoặc bật Xem thử trước.")
+            }
+            ChargingPreset.NIGHT -> {
+                setEcoMode(true)
+                val map = st.portAutoCutoff.toMutableMap()
+                st.profile.ports.forEach { p ->
+                    map[p] = true
+                    prefs.edit().putBoolean("autocut_${p.code}", true).apply()
+                }
+                _uiState.update { it.copy(portAutoCutoff = map) }
+                if (canSend) switchMode(ChargerMode.SMART)
+                showToast("Kịch bản Qua đêm: Smart Mode · Tự ngắt đầy pin & Eco!")
+            }
+            ChargingPreset.LAPTOP -> {
+                setEcoMode(false)
+                if (canSend) {
+                    switchMode(ChargerMode.TURBO)
+                    st.profile.ports.forEach { setPortPower(it, it == PortId.C1, "Kịch bản Ưu tiên C1: Turbo · Bật C1, tắt cổng phụ!") }
+                } else showToast("Hãy kết nối với củ sạc hoặc bật Xem thử trước.")
+            }
+        }
+    }
+
+    fun sendCustomTlv(tag: Int, value: Int) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        val tHex = "%02X".format(tag and 0xFF)
+        val vHex = "%02X".format(value and 0xFF)
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update { it.copy(registers = it.registers + ((tag and 0xFF) to (value and 0xFF).toLong())) }
+            appendLog(true, 5, byteArrayOf(tag.toByte(), 0x01, value.toByte()), "Demo 0x$tHex=$value")
+            showToast("Xem thử: Đã gửi CMD 5 · 0x$tHex = 0x$vHex")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi gửi lệnh thử nghiệm.")
+            return
+        }
+        sendFrame(5, byteArrayOf(tag.toByte(), 0x01, value.toByte()))
+        showToast("Đã gửi CMD 5 · Tag 0x$tHex = $value — xem phản hồi trong nhật ký!")
+    }
+
+    fun setPortLabel(port: PortId, text: String) {
+        val clean = text.take(28)
+        prefs.edit().putString("port_name_${port.code}", clean).apply()
+        _uiState.update { it.copy(portLabels = it.portLabels + (port to clean)) }
+    }
+
+    fun setPortAutoCutoff(port: PortId, enabled: Boolean) {
+        prefs.edit().putBoolean("autocut_${port.code}", enabled).apply()
+        _uiState.update { it.copy(portAutoCutoff = it.portAutoCutoff + (port to enabled)) }
+        showToast(if (enabled) "Đã bật tự ngắt khi đầy cho ${port.label}" else "Đã tắt tự ngắt cho ${port.label}")
+    }
+
+    fun setPortTargetPercent(port: PortId, pct: Int) {
+        prefs.edit().putInt("tgtpct_${port.code}", pct).apply()
+        _uiState.update { it.copy(portTargetPct = it.portTargetPct + (port to pct)) }
+        showToast(if (pct > 0) "Sẽ tự ngắt ${port.label} khi nạp đủ +$pct% pin" else "Đã tắt giới hạn nạp % cho ${port.label}")
+    }
+
+    fun setPortTimer(port: PortId, minutes: Int) {
+        if (minutes <= 0) {
+            _uiState.update { it.copy(portTimerEndMs = it.portTimerEndMs - port, portTimerMins = it.portTimerMins - port) }
+            showToast("Đã hủy hẹn giờ ${port.label}")
+        } else {
+            val end = System.currentTimeMillis() + minutes * 60_000L
+            _uiState.update {
+                it.copy(
+                    portTimerEndMs = it.portTimerEndMs + (port to end),
+                    portTimerMins = it.portTimerMins + (port to minutes)
+                )
+            }
+            val lbl = if (minutes >= 60) "${minutes / 60} giờ" else "$minutes phút"
+            showToast("Hẹn giờ tự tắt ${port.label} sau $lbl")
+        }
+    }
+
+    fun setPortBatteryWh(port: PortId, wh: Double) {
+        prefs.edit().putFloat("batwh_${port.code}", wh.toFloat()).apply()
+        _uiState.update { it.copy(portBatteryWh = it.portBatteryWh + (port to wh)) }
+    }
+
+    fun applyQuickDevice(preset: QuickDevicePreset, port: PortId) {
+        setPortLabel(port, preset.name)
+        setPortBatteryWh(port, preset.wh)
+        showToast("Gắn ${port.label}: ${preset.name} (~${preset.wh.toInt()} Wh)")
+    }
+
+    // MARK: - Settings Mutators
+    fun setHotThreshold(c: Int) { prefs.edit().putInt("hot_c", c).apply(); _uiState.update { it.copy(hotThresholdC = c) } }
+    fun setThermalAutoProtect(v: Boolean) { prefs.edit().putBoolean("tguard", v).apply(); _uiState.update { it.copy(thermalAutoProtect = v) } }
+    fun setCutoffDelay(m: Int) { prefs.edit().putInt("cut_min", m).apply(); _uiState.update { it.copy(cutoffDelayMinutes = m) } }
+    fun setKwhPrice(vnd: Int) { prefs.edit().putInt("kwh_vnd", vnd).apply(); _uiState.update { it.copy(kwhPriceVnd = vnd) } }
+    fun setNotifyNearFull(v: Boolean) { prefs.edit().putBoolean("notify_full", v).apply(); _uiState.update { it.copy(notifyNearFull = v) } }
+    fun setUnplugAlert(v: Boolean) { prefs.edit().putBoolean("unplug_alert", v).apply(); _uiState.update { it.copy(unplugAlertEnabled = v) } }
+    fun setEcoMode(v: Boolean) { prefs.edit().putBoolean("eco_mode", v).apply(); _uiState.update { it.copy(ecoMode = v) } }
+    fun setKeepAwake(v: Boolean) { prefs.edit().putBoolean("keep_awake", v).apply(); _uiState.update { it.copy(keepScreenAwake = v) } }
+    fun setDeskTheme(t: DeskTheme) { prefs.edit().putString("desk_theme", t.key).apply(); _uiState.update { it.copy(deskTheme = t) } }
+    fun setShowDeskMode(show: Boolean) { _uiState.update { it.copy(showDeskMode = show) } }
+
+    fun resetSession() {
+        lastTelemetryMs = 0L
+        _uiState.update { st ->
+            st.copy(
+                peakWatts = 0.0,
+                totalWh = 0.0,
+                activeSeconds = 0.0,
+                history = emptyList(),
+                totalSparkline = emptyList(),
+                tempSparkline = emptyList(),
+                ports = PortId.entries.associateWith { PortReading(it) }
+            )
+        }
+        showToast("Đã đặt lại số đo phiên.")
+    }
+
+    fun clearLogs() { _uiState.update { it.copy(frameLogs = emptyList()) } }
+
+    // MARK: - Daily Energy Dashboard Helpers
+    fun last7DaysBars(): List<DailyBarPoint> {
+        val st = _uiState.value
+        val cal = Calendar.getInstance()
+        val list = mutableListOf<DailyBarPoint>()
+        for (offset in 6 downTo 0) {
+            val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+            val k = dayKeyFmt.format(c.time)
+            var wh = st.dailyEnergy[k]?.wh ?: 0.0
+            if (offset == 0 && st.connState == ConnState.DEMO && wh < st.totalWh) wh = st.totalWh
+            list.add(DailyBarPoint(k, if (offset == 0) "Nay" else dayShortFmt.format(c.time), wh, offset == 0))
+        }
+        return list
+    }
+
+    fun last30DaysWh(): Double {
+        val st = _uiState.value
+        val cal = Calendar.getInstance()
+        var sum = 0.0
+        for (offset in 0 until 30) {
+            val c = (cal.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -offset) }
+            val k = dayKeyFmt.format(c.time)
+            var wh = st.dailyEnergy[k]?.wh ?: 0.0
+            if (offset == 0 && st.connState == ConnState.DEMO && wh < st.totalWh) wh = st.totalWh
+            sum += wh
+        }
+        return sum
+    }
+
+    fun clearDailyEnergy() {
+        saveDailyEnergyToPrefs(emptyMap())
+        _uiState.update { it.copy(dailyEnergy = emptyMap()) }
+        showToast("Đã xóa thống kê điện năng theo ngày.")
+    }
+
+    // MARK: - Cable Benchmark A vs B (10s)
+    fun setBenchPort(port: PortId) { _uiState.update { it.copy(benchPort = port) } }
+
+    fun startCableBench(slot: String) {
+        val st = _uiState.value
+        if (st.connState != ConnState.CONNECTED && st.connState != ConnState.DEMO) {
+            showToast("Hãy kết nối củ sạc hoặc bật Xem thử trước khi đo cáp.")
+            return
+        }
+        benchSamples.clear()
+        benchEndMs = System.currentTimeMillis() + 10_000L
+        _uiState.update { it.copy(benchRunningSlot = slot, benchRemainingSec = 10) }
+        showToast("Đang đo Cáp $slot trên ${st.benchPort.label} trong 10 giây…")
+    }
+
+    fun clearCableBench() {
+        benchSamples.clear()
+        benchEndMs = 0L
+        _uiState.update { it.copy(benchRunningSlot = null, benchRemainingSec = 0, benchSlotA = null, benchSlotB = null) }
+    }
+
+    private fun finishCableBench() {
+        val slot = _uiState.value.benchRunningSlot ?: return
+        val portLbl = _uiState.value.benchPort.label
+        benchEndMs = 0L
+        if (benchSamples.isEmpty()) {
+            _uiState.update { it.copy(benchRunningSlot = null, benchRemainingSec = 0) }
+            showToast("Cổng $portLbl không có tải khi đo Cáp $slot!")
+            return
+        }
+        val ws = benchSamples.map { it.first }
+        val vs = benchSamples.map { it.second }
+        val aVals = benchSamples.map { it.third }
+        val avgW = ws.average()
+        val peakW = ws.maxOrNull() ?: 0.0
+        val peakV = vs.maxOrNull() ?: 0.0
+        val peakA = aVals.maxOrNull() ?: 0.0
+        val rippleV = (vs.maxOrNull() ?: 0.0) - (vs.minOrNull() ?: 0.0)
+        val grade = when {
+            peakV > 21.0 || peakW > 102.0 -> "EPR 240W"
+            peakA >= 3.2 || peakW > 62.0 -> "E-Marker 5A"
+            else -> "Cáp 3A"
+        }
+        val score = (min(75.0, avgW * 0.9) + max(0.0, 25.0 - rippleV * 80.0)).roundToInt().coerceIn(10, 100)
+        val res = CableBenchResult(avgW, peakW, peakV, peakA, rippleV, grade, score, benchSamples.size)
+        _uiState.update { st ->
+            st.copy(
+                benchRunningSlot = null,
+                benchRemainingSec = 0,
+                benchSlotA = if (slot == "A") res else st.benchSlotA,
+                benchSlotB = if (slot == "B") res else st.benchSlotB
+            )
+        }
+        showToast("Đo xong Cáp $slot: TB %.1fW · ΔV %.2fV (%d/100)".format(avgW, rippleV, score))
+    }
+
+    // MARK: - Sessions & CSV
+    fun saveCurrentSession(reason: String = "Lưu thủ công", portFilter: PortId? = null) {
+        val st = _uiState.value
+        val wh = if (portFilter != null) (st.ports[portFilter]?.energyWh ?: 0.0) else st.totalWh
+        val pk = if (portFilter != null) (st.ports[portFilter]?.peakW ?: 0.0) else st.peakWatts
+        val dur = if (portFilter != null) (st.ports[portFilter]?.activeSec ?: 0.0) else st.activeSeconds
+        if (wh < 0.01 && pk < 1.0) {
+            showToast("Phiên hiện tại chưa có dữ liệu sạc để lưu.")
+            return
+        }
+        val title = if (portFilter != null) {
+            val lbl = st.portLabels[portFilter].orEmpty()
+            if (lbl.isEmpty()) portFilter.label else "${portFilter.code} · $lbl"
+        } else {
+            val names = st.profile.ports.filter { (st.ports[it]?.energyWh ?: 0.0) > 0.01 }.map { p ->
+                st.portLabels[p]?.takeIf { it.isNotBlank() } ?: p.code
+            }
+            if (names.isEmpty()) st.profile.code else names.joinToString(" + ")
+        }
+        val item = SavedSession(
+            id = UUID.randomUUID().toString(),
+            dateText = sessionFmt.format(Date()),
+            title = title,
+            reason = reason,
+            energyWh = wh,
+            peakW = pk,
+            durationSec = dur.roundToInt(),
+            costText = st.formattedCost(wh)
+        )
+        val updated = (listOf(item) + st.savedSessions).take(30)
+        saveSessionsToPrefs(updated)
+        _uiState.update { it.copy(savedSessions = updated) }
+        showToast("Đã lưu phiên (%.2f Wh · đỉnh %.1fW)".format(wh, pk))
+    }
+
+    fun clearSavedSessions() {
+        saveSessionsToPrefs(emptyList())
+        _uiState.update { it.copy(savedSessions = emptyList()) }
+        showToast("Đã xóa lịch sử các phiên sạc.")
+    }
+
+    fun buildCsv(): String {
+        val st = _uiState.value
+        val is4 = st.profile == ChargerProfile.C025
+        val sb = StringBuilder("\uFEFF")
+        sb.appendLine(
+            if (is4) "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),C3 (V),C3 (A),C3 (W),A (V),A (A),A (W)"
+            else "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)"
+        )
+        for (r in st.history) {
+            val t = csvTimeFmt.format(Date(r.timestampMs))
+            val m = r.mode?.title ?: ""
+            val tmp = r.tempC?.toString() ?: ""
+            if (is4) {
+                sb.appendLine(
+                    "%s,%s,%s,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f".format(
+                        Locale.US, t, m, tmp, r.totalW, r.v1, r.i1, r.c1W, r.v2, r.i2, r.c2W, r.v3, r.i3, r.c3W, r.va, r.ia, r.aW
+                    )
+                )
+            } else {
+                sb.appendLine(
+                    "%s,%s,%s,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f,%.2f,%.2f,%.1f".format(
+                        Locale.US, t, m, tmp, r.totalW, r.v1, r.i1, r.c1W, r.v2, r.i2, r.c2W, r.va, r.ia, r.aW
+                    )
+                )
+            }
+        }
+        return sb.toString()
+    }
+
+    // MARK: - Demo Mode (170W C024 & 240W C025)
+    fun toggleDemo() {
+        if (_uiState.value.connState == ConnState.DEMO) {
+            stopDemo()
+            _uiState.update {
+                it.copy(
+                    connState = ConnState.IDLE,
+                    syncBadge = "Chưa nối",
+                    updateRateHz = 0.0,
+                    statusMessage = "Đã dừng chế độ xem thử."
+                )
+            }
+            return
+        }
+        if (_uiState.value.connState == ConnState.CONNECTED) disconnect()
+        startDemo(_uiState.value.demoProfile)
+    }
+
+    fun switchDemoProfile(prof: ChargerProfile) {
+        _uiState.update {
+            it.copy(
+                demoProfile = prof,
+                profile = prof,
+                selectedPort = if (prof.ports.contains(it.selectedPort)) it.selectedPort else PortId.C1
+            )
+        }
+        if (_uiState.value.connState == ConnState.DEMO) {
+            stopDemo()
+            startDemo(prof)
+        }
+    }
+
+    private fun stopDemo() {
+        demoJob?.cancel()
+        demoJob = null
+    }
+
+    private fun startDemo(targetProfile: ChargerProfile) {
+        fun encTlv(items: List<Pair<Int, ByteArray>>): ByteArray {
+            val out = ArrayList<Byte>()
+            for ((tag, v) in items) {
+                out.add(tag.toByte())
+                out.add(v.size.toByte())
+                for (b in v) out.add(b)
+            }
+            return out.toByteArray()
+        }
+        fun u32(n: Long) = byteArrayOf(
+            ((n ushr 24) and 0xFF).toByte(),
+            ((n ushr 16) and 0xFF).toByte(),
+            ((n ushr 8) and 0xFF).toByte(),
+            (n and 0xFF).toByte()
+        )
+
+        parser.reset()
+        lastTelemetryMs = 0L
+        demoStep = 0
+        _uiState.update {
+            it.copy(
+                profile = targetProfile,
+                registers = emptyMap(),
+                connState = ConnState.DEMO,
+                syncBadge = "Mô phỏng ${targetProfile.code}",
+                statusMessage = "Xem thử ${targetProfile.title} (${targetProfile.ports.size} cổng).",
+                currentMode = ChargerMode.SMART
+            )
+        }
+
+        val is240 = targetProfile == ChargerProfile.C025
+        parser.push(
+            AohiProtocol.buildFrame(
+                0, 1, encTlv(
+                    listOf(
+                        1 to "INJOINIC".toByteArray(),
+                        2 to (if (is240) "AOC-C025" else "AOC-C024").toByteArray(),
+                        3 to (if (is240) "0.1.2" else "1.0.12").toByteArray(),
+                        4 to (if (is240) "C70933732292" else "C7090502F833").toByteArray(),
+                        5 to if (is240) byteArrayOf(0xC7.toByte(), 0x09, 0x33, 0x73, 0x22, 0x92.toByte())
+                        else byteArrayOf(0xC7.toByte(), 0x09, 0x05, 0x02, 0xF8.toByte(), 0x33)
+                    )
+                )
+            )
+        )
+        parser.push(AohiProtocol.buildFrame(0, 2, encTlv(listOf(1 to "MISSION".toByteArray(), 2 to "00".toByteArray(), 3 to "0.2.1".toByteArray()))))
+        val fwList = if (is240) listOf(1 to "0.4.0".toByteArray(), 2 to "0.2.7".toByteArray(), 3 to "0.1.3".toByteArray(), 4 to "0.2.2".toByteArray())
+        else listOf(1 to "0.7.7".toByteArray(), 2 to "0.7.9".toByteArray(), 3 to "0.5.3".toByteArray())
+        parser.push(AohiProtocol.buildFrame(0, 3, encTlv(fwList)))
+
+        demoJob = viewModelScope.launch {
+            while (isActive) {
+                val st = _uiState.value
+                val m = st.currentMode ?: ChargerMode.SMART
+                val x = demoStep.toDouble()
+                demoStep++
+                val prof = st.profile
+                val tlvs = mutableListOf<Pair<Int, ByteArray>>(1 to byteArrayOf(m.rawValue.toByte()))
+                var pSum = 0L
+                for (p in prof.ports) {
+                    val on = st.portEnabled[p] ?: true
+                    var mv = 0L
+                    var ma = 0L
+                    if (on) {
+                        when (p) {
+                            PortId.C1 -> {
+                                mv = when {
+                                    m == ChargerMode.CUSTOM -> 15150L
+                                    m == ChargerMode.TURBO -> if (prof == ChargerProfile.C025) 28000L else 20020L
+                                    else -> 11190L
+                                }
+                                ma = when (m) {
+                                    ChargerMode.CUSTOM -> max(0L, 3005L + (sin(x / 3.0) * 28).toLong())
+                                    ChargerMode.TURBO -> max(0L, 4780L + (sin(x / 2.5) * 140).toLong())
+                                    ChargerMode.SMART -> max(0L, 4990L + (sin(x / 3.0) * 45).toLong())
+                                }
+                            }
+                            PortId.C2 -> {
+                                mv = if (m == ChargerMode.CUSTOM) 9020L else 15040L
+                                ma = max(0L, 1830L + (cos(x / 2.5) * 75).toLong())
+                            }
+                            PortId.C3 -> {
+                                mv = 9010L
+                                ma = max(0L, 2150L + (sin(x / 2.0) * 80).toLong())
+                            }
+                            PortId.A -> {
+                                mv = 5007L + (sin(x / 4.0) * 15).toLong()
+                                ma = if (m == ChargerMode.TURBO) 1500L else 0L
+                            }
+                        }
+                    }
+                    val p10 = (mv * ma) / 100_000L
+                    pSum += p10
+                    tlvs.add(p.vTag(prof) to u32(mv))
+                    tlvs.add(p.iTag(prof) to u32(ma))
+                    tlvs.add(p.pTag(prof) to u32(p10))
+                    tlvs.add(p.stTag(prof) to byteArrayOf(if (on) 1 else 0))
+                }
+                val temp = min(62, 28 + (pSum / 65).toInt() + sin(x / 10.0).toInt())
+                tlvs.add(1, 2 to byteArrayOf(temp.toByte()))
+                parser.push(AohiProtocol.buildFrame(0, 4, encTlv(tlvs)))
+                delay(600L)
+            }
+        }
+    }
+
+    // MARK: - Persistence & Notifications
+    private fun appendLog(isTx: Boolean, cmd: Int, payload: ByteArray, note: String) {
+        val entry = FrameLogEntry(++logSeq, timeFmt.format(Date()), isTx, cmd, payload.size, AohiProtocol.toHex(payload), note)
+        _uiState.update { it.copy(frameLogs = (listOf(entry) + it.frameLogs).take(30)) }
+    }
+
+    fun showToast(msg: String) {
+        _uiState.update { it.copy(toastMessage = msg) }
+        toastJob?.cancel()
+        toastJob = viewModelScope.launch {
+            delay(4000L)
+            _uiState.update { it.copy(toastMessage = null) }
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getApplication<Application>().getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val ch = NotificationChannel(NOTIF_CHANNEL_ID, "Cảnh báo AOHI Monitor", NotificationManager.IMPORTANCE_HIGH)
+            nm.createNotificationChannel(ch)
+        }
+    }
+
+    private fun sendNotification(title: String, body: String) {
+        val ctx = getApplication<Application>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val n = NotificationCompat.Builder(ctx, NOTIF_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        nm.notify((System.currentTimeMillis() and 0x7FFFFFFF).toInt(), n)
+    }
+
+    private fun saveSessionsToPrefs(list: List<SavedSession>) {
+        val arr = JSONArray()
+        for (s in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", s.id); put("date", s.dateText); put("title", s.title); put("reason", s.reason)
+                    put("wh", s.energyWh); put("pk", s.peakW); put("dur", s.durationSec); put("cost", s.costText)
+                }
+            )
+        }
+        prefs.edit().putString("saved_sessions", arr.toString()).apply()
+    }
+
+    private fun loadSessionsFromPrefs(): List<SavedSession> {
+        val raw = prefs.getString("saved_sessions", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                SavedSession(
+                    o.optString("id", UUID.randomUUID().toString()),
+                    o.optString("date"), o.optString("title"), o.optString("reason"),
+                    o.optDouble("wh"), o.optDouble("pk"), o.optInt("dur"), o.optString("cost")
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveDailyEnergyToPrefs(map: Map<String, DailyEnergyRecord>) {
+        val root = JSONObject()
+        for ((k, v) in map) {
+            root.put(k, JSONObject().apply { put("wh", v.wh); put("pk", v.peakW); put("sec", v.sec) })
+        }
+        prefs.edit().putString("daily_energy", root.toString()).apply()
+    }
+
+    private fun loadDailyEnergyFromPrefs(): Map<String, DailyEnergyRecord> {
+        val raw = prefs.getString("daily_energy", null) ?: return emptyMap()
+        return try {
+            val root = JSONObject(raw)
+            val out = LinkedHashMap<String, DailyEnergyRecord>()
+            val it = root.keys()
+            while (it.hasNext()) {
+                val k = it.next()
+                val o = root.getJSONObject(k)
+                out[k] = DailyEnergyRecord(o.optDouble("wh"), o.optDouble("pk"), o.optDouble("sec"))
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+}

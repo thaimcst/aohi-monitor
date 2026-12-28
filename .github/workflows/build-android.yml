@@ -5,7 +5,6 @@ on:
     branches: [ main ]
     paths:
       - 'android/**'
-      - 'index.html'
       - '.github/workflows/build-android.yml'
   workflow_dispatch:
 
@@ -40,7 +39,7 @@ jobs:
             -storepass aohi170w -keypass aohi170w \
             -dname "CN=AOHI Monitor, OU=Mobile, O=thaimcst, C=VN"
 
-      - name: Build signed Android Release APK
+      - name: Build and verify signed Android Release APK (v1 + v2 + v3)
         working-directory: android
         env:
           AOHI_KEYSTORE_PATH: ${{ runner.temp }}/aohi-release.jks
@@ -50,6 +49,9 @@ jobs:
         run: |
           gradle assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk AOHI-Monitor-Android.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          echo "Verifying APK with: $APKSIGNER"
+          "$APKSIGNER" verify --verbose AOHI-Monitor-Android.apk
           ls -lh AOHI-Monitor-Android.apk
 
       - name: Upload APK artifact
@@ -69,5 +71,5 @@ jobs:
           else
             gh release create "$TAG" android/AOHI-Monitor-Android.apk \
               --title "AOHI Monitor Android (.apk cài trực tiếp)" \
-              --notes "App Android bản cài trực tiếp (.apk) cho Android 8.0–15+. Kết nối trực tiếp củ sạc AOHI 170W (AOC-C024) & 240W (AOC-C025) bằng Bluetooth LE gốc của Android, hỗ trợ bật/tắt nguồn từng cổng, tự ngắt đầy pin / % mục tiêu, Desk OLED 3 giao diện, so sánh dây cáp A vs B và thông báo Android gốc."
+              --notes "App Android 100% Native Jetpack Compose (v3.0.0) cho Android 7.0–15+, chia 4 trang rõ ràng (Tổng quan · Cổng sạc · Thống kê · Cài đặt) + Desk OLED 3 giao diện. Đã ký chuẩn v1+v2+v3 và kiểm chứng apksigner."
           fi
