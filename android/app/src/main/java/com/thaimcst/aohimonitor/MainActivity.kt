@@ -27,6 +27,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
@@ -233,15 +234,28 @@ private fun AohiNativeRoot(
         modifier = Modifier
             .fillMaxSize()
             .background(AohiColors.Bg)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF16130A), Color(0xFF07080B), AohiColors.Bg)
+                )
+            )
     ) {
         Scaffold(
-            containerColor = AohiColors.Bg,
+            containerColor = Color.Transparent,
             topBar = {
                 AohiTopBar(state = state, vm = vm)
             },
             bottomBar = {
                 NavigationBar(
-                    containerColor = Color(0xFF0A0A0D),
+                    modifier = Modifier.drawBehind {
+                        drawLine(
+                            color = Color.White.copy(alpha = 0.1f),
+                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                            strokeWidth = 1f
+                        )
+                    },
+                    containerColor = Color(0xF20B0D12),
                     contentColor = AohiColors.Text,
                     tonalElevation = 0.dp
                 ) {
@@ -263,7 +277,7 @@ private fun AohiNativeRoot(
                                 selectedTextColor = AohiColors.Gold,
                                 unselectedIconColor = AohiColors.Muted,
                                 unselectedTextColor = AohiColors.Muted,
-                                indicatorColor = AohiColors.Gold.copy(alpha = 0.14f)
+                                indicatorColor = AohiColors.Gold.copy(alpha = 0.18f)
                             )
                         )
                     }

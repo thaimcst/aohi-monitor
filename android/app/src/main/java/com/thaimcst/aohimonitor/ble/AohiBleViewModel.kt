@@ -1510,7 +1510,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "4.5.0")
+                            put("version", "5.0.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)

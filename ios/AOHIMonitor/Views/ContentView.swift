@@ -26,6 +26,9 @@ struct ContentView: View {
     var body: some View {
         ZStack(alignment: .top) {
             UITheme.bg.ignoresSafeArea()
+            LinearGradient(colors: [Color(red: 0.086, green: 0.075, blue: 0.04), Color(red: 0.027, green: 0.031, blue: 0.043), UITheme.bg],
+                           startPoint: .top, endPoint: .center)
+                .ignoresSafeArea()
 
             ScrollView {
                 VStack(spacing: 13) {
@@ -132,7 +135,7 @@ struct ContentView: View {
                     Image(systemName: "desktopcomputer")
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(UITheme.surface).overlay(Circle().stroke(UITheme.line, lineWidth: 1)))
+                        .background(Circle().fill(UITheme.glassTop).overlay(Circle().stroke(UITheme.lineHi, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }
                 .buttonStyle(.plain)
@@ -157,7 +160,7 @@ struct ContentView: View {
                     Image(systemName: "gearshape")
                         .font(.system(size: 15, weight: .medium))
                         .frame(width: 36, height: 36)
-                        .background(Circle().fill(UITheme.surface).overlay(Circle().stroke(UITheme.line, lineWidth: 1)))
+                        .background(Circle().fill(UITheme.glassTop).overlay(Circle().stroke(UITheme.lineHi, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }
                 .buttonStyle(.plain)
@@ -190,7 +193,7 @@ struct ContentView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 13).padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 16).fill(UITheme.surface).overlay(RoundedRectangle(cornerRadius: 16).stroke(UITheme.line, lineWidth: 1)))
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(LinearGradient(colors: [UITheme.glassTop, UITheme.glassBottom], startPoint: .top, endPoint: .bottom)).overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(UITheme.rim, lineWidth: 1)))
     }
 
     private var statusDotColor: Color {
@@ -228,108 +231,171 @@ struct ContentView: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(ble.accentColor.opacity(0.18)).overlay(RoundedRectangle(cornerRadius: 14).stroke(ble.accentColor.opacity(0.55), lineWidth: 1)))
     }
 
-    // MARK: - Hero Charger Stage (Dynamic 170W 3-port / 240W 4-port)
+    // MARK: - Hero Charger Stage (v5.0 Titanium Chrono Dial — auto 170W 3-port / 240W 4-port)
     private var heroChargerStage: some View {
         let maxW = ble.profile.maxWatts
-        let pct = min(1.0, ble.totalWatts / maxW)
+        let pct = min(1.0, max(0.0, ble.totalWatts / maxW))
+        let live = ble.totalWatts > 0.5
+
+        return VStack(spacing: 12) {
+            chronoDial(pct: pct)
+            titaniumPortStrip
+
+            HStack {
+                Text("\(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh)) · \(UITheme.formatDuration(ble.activeSeconds))")
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
+                Spacer()
+                Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W")
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.text)
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.white.opacity(0.065)).overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 1)))
+            }
+            .padding(.horizontal, 11).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.black.opacity(0.36))
+                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(Color.white.opacity(0.065), lineWidth: 1)))
+        }
+        .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 14)
+        .frame(maxWidth: .infinity)
+        .background(heroGlassBackground)
+        .overlay(alignment: .topLeading) {
+            Circle()
+                .fill(live ? ble.accentColor : Color.white.opacity(0.15))
+                .frame(width: 9, height: 9)
+                .shadow(color: live ? ble.accentColor.opacity(0.85) : .clear, radius: 7)
+                .padding(.leading, 16).padding(.top, 14)
+        }
+        .overlay(alignment: .topTrailing) {
+            Text("\(Int(maxW))W")
+                .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                .tracking(1.2)
+                .foregroundColor(Color(red: 0.83, green: 0.85, blue: 0.89).opacity(0.6))
+                .padding(.horizontal, 9).padding(.vertical, 4)
+                .background(Capsule().fill(Color.white.opacity(0.045)).overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 1)))
+                .padding(.trailing, 16).padding(.top, 12)
+        }
+    }
+
+    private var heroGlassBackground: some View {
+        let shape = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return shape
+            .fill(LinearGradient(colors: [Color(red: 0.12, green: 0.13, blue: 0.17).opacity(0.9),
+                                          Color(red: 0.055, green: 0.063, blue: 0.082).opacity(0.95),
+                                          Color(red: 0.03, green: 0.035, blue: 0.047)],
+                                 startPoint: .top, endPoint: .bottom))
+            .overlay(shape.fill(RadialGradient(colors: [ble.accentColor.opacity(0.12), .clear], center: .top, startRadius: 4, endRadius: 260)))
+            .overlay(shape.stroke(LinearGradient(colors: [Color.white.opacity(0.2), Color.white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.85), radius: 22, y: 14)
+    }
+
+    private func chronoDial(pct: Double) -> some View {
+        let sweep = 0.75 * pct
+        let arcGradient = AngularGradient(
+            gradient: Gradient(colors: [ble.accentColor.opacity(0.7), ble.accentColor, UITheme.goldHi]),
+            center: .center, startAngle: .degrees(0), endAngle: .degrees(270))
 
         return ZStack {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(RadialGradient(colors: [Color(red: 0.15, green: 0.15, blue: 0.17), Color(red: 0.05, green: 0.05, blue: 0.06)], center: .top, startRadius: 10, endRadius: 230))
-                .overlay(RoundedRectangle(cornerRadius: 22).stroke(UITheme.line, lineWidth: 1))
+            // Titanium bezel
+            Circle()
+                .stroke(LinearGradient(colors: [Color(white: 0.56), Color(white: 0.23), Color(white: 0.1)], startPoint: .top, endPoint: .bottom), lineWidth: 2)
+            // Minute + hour ticks
+            ChronoTickShape(count: 60, length: 4, skipEvery: 5)
+                .stroke(Color.white.opacity(0.2), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+                .padding(6)
+            ChronoTickShape(count: 12, length: 8)
+                .stroke(Color.white.opacity(0.45), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .padding(4)
+            // Track
+            Circle()
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.white.opacity(0.07), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(22)
+            // Glow bloom
+            Circle()
+                .trim(from: 0, to: sweep)
+                .stroke(ble.accentColor.opacity(0.6), style: StrokeStyle(lineWidth: 16, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(22)
+                .blur(radius: 8)
+                .opacity(pct > 0.003 ? 1 : 0)
+            // Progress
+            Circle()
+                .trim(from: 0, to: sweep)
+                .stroke(arcGradient, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(22)
+                .opacity(pct > 0.003 ? 1 : 0)
 
-            Text("\(Int(maxW))W")
-                .font(.system(size: 94, weight: .black))
-                .tracking(-3)
-                .foregroundColor(Color.white.opacity(0.045))
-                .offset(y: -12)
-
-            VStack(spacing: 10) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 15, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(white: 0.42), Color(white: 0.17)], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 156, height: 64)
-                            .shadow(color: .black.opacity(0.7), radius: 12, y: 8)
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(red: 1.0, green: 0.79, blue: 0.16), Color(red: 0.88, green: 0.61, blue: 0.0)], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 144, height: 52)
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(white: 0.84), Color(white: 0.67)], startPoint: .top, endPoint: .bottom))
-                            .frame(width: 136, height: 44)
-                            .overlay(
-                                HStack(spacing: activePorts.count == 4 ? 12 : 20) {
-                                    ForEach(activePorts) { p in
-                                        portSlotView(label: p.shortLabel, isUSBA: p.isUSBA, active: ble.ports[p]?.status == .charging)
-                                    }
-                                }
-                            )
-                    }
-
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(LinearGradient(colors: [Color(white: 0.40), Color(white: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 114, height: 120)
-                            .shadow(color: .black.opacity(0.75), radius: 14, y: 8)
-
-                        VStack(spacing: 3) {
-                            ZStack {
-                                MiniArcShape(progress: 1.0).stroke(Color(white: 0.15), style: StrokeStyle(lineWidth: 4.5, lineCap: .round)).frame(width: 68, height: 36)
-                                MiniArcShape(progress: pct).stroke(ble.accentColor, style: StrokeStyle(lineWidth: 4.5, lineCap: .round)).frame(width: 68, height: 36).animation(.easeOut(duration: 0.35), value: pct)
-                                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                                    Text(hasAnyTelemetry ? "\(Int(ble.totalWatts.rounded()))" : "0")
-                                        .font(.system(size: 17, weight: .heavy, design: .monospaced)).foregroundColor(.white)
-                                    Text("W").font(.system(size: 9.5, weight: .bold, design: .monospaced)).foregroundColor(ble.accentColor)
-                                }.offset(y: 8)
-                            }.frame(height: 44)
-
-                            HStack(spacing: 2) {
-                                ForEach(activePorts) { p in
-                                    miniPortChip(p.shortLabel, on: ble.ports[p]?.status == .charging)
-                                }
-                            }
-
-                            Circle().stroke(ble.totalWatts > 0.5 ? ble.accentColor : Color.white.opacity(0.22), lineWidth: 1.5).frame(width: 14, height: 14).padding(.top, 4)
-                        }
-                        .padding(7).frame(width: 100, height: 106)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Color(white: 0.03)).overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1)))
+            VStack(spacing: 2) {
+                Text("TOTAL OUTPUT")
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                    .tracking(1.5)
+                    .foregroundColor(UITheme.muted)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(hasAnyTelemetry ? "\(Int(ble.totalWatts.rounded()))" : "0")
+                        .font(.system(size: 46, weight: .heavy, design: .monospaced))
+                        .foregroundColor(.white)
+                        .shadow(color: ble.accentColor.opacity(0.25), radius: 12, y: 4)
+                    Text("W").font(.system(size: 18, weight: .bold, design: .monospaced)).foregroundColor(UITheme.goldHi)
+                }
+                HStack(spacing: 5) {
+                    ForEach(activePorts) { p in
+                        miniPortChip(p.shortLabel, on: ble.ports[p]?.status == .charging)
                     }
                 }
-
-                HStack {
-                    Text("\(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh)) · \(UITheme.formatDuration(ble.activeSeconds))")
-                        .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
-                    Spacer()
-                    Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W")
-                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.text)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.white.opacity(0.08)).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
-                }
+                .padding(.top, 6)
             }
-            .padding(14)
+            .padding(.top, 10)
         }
+        .frame(width: 224, height: 224)
+        .animation(.easeOut(duration: 0.45), value: pct)
+    }
+
+    private var titaniumPortStrip: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.32, green: 0.34, blue: 0.39), Color(red: 0.145, green: 0.157, blue: 0.188), Color(red: 0.094, green: 0.102, blue: 0.125)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: .black.opacity(0.78), radius: 12, y: 8)
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 1.0, green: 0.84, blue: 0.35), Color(red: 0.85, green: 0.565, blue: 0.0)], startPoint: .top, endPoint: .bottom))
+                .padding(4)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(LinearGradient(colors: [Color(red: 0.137, green: 0.149, blue: 0.18), Color(red: 0.078, green: 0.086, blue: 0.106)], startPoint: .top, endPoint: .bottom))
+                .padding(6.5)
+                .overlay(
+                    HStack(spacing: activePorts.count == 4 ? 26 : 38) {
+                        ForEach(activePorts) { p in
+                            portSlotView(label: p.shortLabel, isUSBA: p.isUSBA, active: ble.ports[p]?.status == .charging)
+                        }
+                    }
+                )
+        }
+        .frame(width: 248, height: 52)
     }
 
     private func portSlotView(label: String, isUSBA: Bool, active: Bool) -> some View {
         VStack(spacing: 2) {
             ZStack {
-                RoundedRectangle(cornerRadius: isUSBA ? 3 : 6)
-                    .fill(Color(white: 0.08))
-                    .frame(width: isUSBA ? 12 : 9, height: isUSBA ? 23 : 21)
-                    .overlay(RoundedRectangle(cornerRadius: isUSBA ? 3 : 6).stroke(active ? UITheme.gold : Color(white: 0.28), lineWidth: 1.5))
-                    .shadow(color: active ? UITheme.gold.opacity(0.85) : .clear, radius: 5)
-                RoundedRectangle(cornerRadius: 1).fill(UITheme.gold).frame(width: isUSBA ? 3.5 : 2.5, height: 13).offset(x: isUSBA ? -2 : 0)
+                RoundedRectangle(cornerRadius: isUSBA ? 3 : 5)
+                    .fill(Color(red: 0.03, green: 0.035, blue: 0.047))
+                    .frame(width: isUSBA ? 11 : 8, height: 19)
+                    .overlay(RoundedRectangle(cornerRadius: isUSBA ? 3 : 5).stroke(active ? UITheme.goldHi : Color(red: 0.28, green: 0.3, blue: 0.35), lineWidth: 1.5))
+                    .shadow(color: active ? UITheme.gold.opacity(0.9) : .clear, radius: 6)
+                RoundedRectangle(cornerRadius: 1).fill(UITheme.gold).frame(width: isUSBA ? 3 : 2.5, height: 11).offset(x: isUSBA ? -2 : 0)
             }
-            Text(label).font(.system(size: 7.5, weight: .heavy, design: .monospaced)).foregroundColor(Color(white: 0.16))
+            Text(label).font(.system(size: 7.5, weight: .heavy, design: .monospaced))
+                .foregroundColor(active ? UITheme.goldHi : Color(red: 0.6, green: 0.63, blue: 0.7))
         }
     }
 
     private func miniPortChip(_ txt: String, on: Bool) -> some View {
         Text(txt)
-            .font(.system(size: 7.5, weight: .bold, design: .monospaced))
-            .frame(maxWidth: .infinity).padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 4).fill(on ? ble.accentColor.opacity(0.2) : Color(white: 0.10)))
-            .foregroundColor(on ? ble.accentColor : Color(white: 0.45))
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(Capsule().fill(on ? ble.accentColor.opacity(0.16) : Color.white.opacity(0.05))
+                .overlay(Capsule().stroke(on ? ble.accentColor.opacity(0.45) : Color.white.opacity(0.08), lineWidth: 1)))
+            .foregroundColor(on ? UITheme.goldHi : UITheme.dim)
+            .shadow(color: on ? ble.accentColor.opacity(0.45) : .clear, radius: 6)
     }
 
     // MARK: - 3 Mode Tiles
@@ -350,9 +416,10 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 13).padding(.horizontal, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(isSelected ? LinearGradient(colors: [ble.accentColor.opacity(0.16), UITheme.surface], startPoint: .top, endPoint: .bottom)
-                                             : LinearGradient(colors: [UITheme.surface, UITheme.surface], startPoint: .top, endPoint: .bottom))
-                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(isSelected || isPending ? ble.accentColor.opacity(0.6) : UITheme.line,
+                            .fill(isSelected ? LinearGradient(colors: [ble.accentColor.opacity(0.22), UITheme.glassBottom], startPoint: .top, endPoint: .bottom)
+                                             : LinearGradient(colors: [UITheme.glassTop, UITheme.glassBottom], startPoint: .top, endPoint: .bottom))
+                            .shadow(color: isSelected ? ble.accentColor.opacity(0.28) : .black.opacity(0.5), radius: isSelected ? 14 : 10, y: 6)
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(isSelected || isPending ? ble.accentColor.opacity(0.6) : UITheme.lineHi,
                                      style: isPending ? StrokeStyle(lineWidth: 1.2, dash: [5]) : StrokeStyle(lineWidth: 1)))
                     )
                 }
@@ -1125,5 +1192,25 @@ private struct RuledMiniChartCanvas: View {
             ctx.fill(area, with: .color(color.opacity(0.18)))
             ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
+    }
+}
+
+/// v5.0 chrono dial tick marks (Apple Watch Ultra style).
+private struct ChronoTickShape: Shape {
+    var count: Int
+    var length: CGFloat
+    var skipEvery: Int = 0
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
+        for i in 0..<count {
+            if skipEvery > 0 && i % skipEvery == 0 { continue }
+            let a = Double(i) / Double(count) * 2 * Double.pi - Double.pi / 2
+            let ca = CGFloat(cos(a)), sa = CGFloat(sin(a))
+            p.move(to: CGPoint(x: c.x + ca * r, y: c.y + sa * r))
+            p.addLine(to: CGPoint(x: c.x + ca * (r - length), y: c.y + sa * (r - length)))
+        }
+        return p
     }
 }

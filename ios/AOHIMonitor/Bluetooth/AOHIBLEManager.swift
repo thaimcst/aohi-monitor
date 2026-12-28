@@ -1635,7 +1635,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             }
             let payload: [String: Any] = [
                 "app": "AOHI Monitor",
-                "version": "4.5.0",
+                "version": "5.0.0",
                 "event": eventTag,
                 "title": title,
                 "body": body,
