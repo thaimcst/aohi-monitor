@@ -112,6 +112,13 @@ data class AohiUiState(
     val benchSlotA: CableBenchResult? = null,
     val benchSlotB: CableBenchResult? = null,
 
+    val clockSchedules: List<ClockScheduleRule> = emptyList(),
+    val backgroundLiveBarEnabled: Boolean = true,
+    val autoConnectEnabled: Boolean = true,
+    val savedChargerMac: String = "",
+    val savedChargerName: String = "",
+    val autoStandbySec: Int = 0, // 0 = off, 30 / 60 / 120 seconds
+
     val hotThresholdC: Int = 60,
     val thermalAutoProtect: Boolean = true,
     val cutoffDelayMinutes: Int = 5,
@@ -215,6 +222,8 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     private var lastThermalStepdownMs = 0L
     private var lastManualControlMs = 0L
     private var lastDailySaveMs = 0L
+    private var lastUserInteractionMs = System.currentTimeMillis()
+    private var lastLiveNotifMs = 0L
     private var logSeq = 0L
     private val rxTimestamps = ArrayDeque<Long>()
 
@@ -240,11 +249,21 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
     init {
         createNotificationChannel()
+        AohiForegroundService.onNotificationAction = { action ->
+            mainHandler.post {
+                when (action) {
+                    AohiForegroundService.ACTION_ALL_OFF -> setAllPortsPower(false)
+                    AohiForegroundService.ACTION_DISCONNECT -> disconnect()
+                }
+            }
+        }
         startOneSecondLoop()
         startWatchdogLoop()
     }
 
     override fun onCleared() {
+        AohiForegroundService.onNotificationAction = null
+        AohiForegroundService.stop(getApplication())
         stopScan()
         closeGatt()
         demoJob?.cancel()
@@ -271,6 +290,12 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             portBatteryWh = batWh,
             savedSessions = loadSessionsFromPrefs(),
             dailyEnergy = loadDailyEnergyFromPrefs(),
+            clockSchedules = loadClockSchedulesFromPrefs(),
+            backgroundLiveBarEnabled = prefs.getBoolean("bg_live_bar", true),
+            autoConnectEnabled = prefs.getBoolean("auto_connect", true),
+            savedChargerMac = prefs.getString("saved_mac", "") ?: "",
+            savedChargerName = prefs.getString("saved_name", "") ?: "",
+            autoStandbySec = prefs.getInt("auto_standby_sec", 0),
             hotThresholdC = prefs.getInt("hot_c", 60),
             thermalAutoProtect = prefs.getBoolean("tguard", true),
             cutoffDelayMinutes = prefs.getInt("cut_min", 5),
@@ -291,6 +316,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 val st = _uiState.value
                 _uiState.update { it.copy(nowMs = now) }
 
+                // 1. Countdown timers
                 for (p in st.profile.ports) {
                     val end = st.portTimerEndMs[p]
                     if (end != null && now >= end) {
@@ -306,6 +332,52 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
 
+                // 2. Clock Schedules (real clock HH:mm)
+                if (st.clockSchedules.isNotEmpty() && (st.connState == ConnState.CONNECTED || st.connState == ConnState.DEMO)) {
+                    val cal = Calendar.getInstance().apply { timeInMillis = now }
+                    val curH = cal.get(Calendar.HOUR_OF_DAY)
+                    val curM = cal.get(Calendar.MINUTE)
+                    val todayK = dayKeyFmt.format(Date(now))
+                    var schedulesChanged = false
+                    val updatedList = st.clockSchedules.map { rule ->
+                        if (rule.enabled && rule.hour == curH && rule.minute == curM && rule.lastFiredDay != todayK) {
+                            schedulesChanged = true
+                            val actTxt = if (rule.turnOn) "bật" else "tắt"
+                            if (rule.portCode == "ALL") {
+                                if (!rule.turnOn) saveCurrentSession("Lịch ${rule.timeLabel}", null)
+                                setAllPortsPower(rule.turnOn)
+                            } else {
+                                val target = PortId.entries.firstOrNull { it.code == rule.portCode }
+                                if (target != null) {
+                                    if (!rule.turnOn) saveCurrentSession("Lịch ${rule.timeLabel} ${target.code}", target)
+                                    setPortPower(target, rule.turnOn, "Lịch ${rule.timeLabel}: Đã tự $actTxt ${target.label}!")
+                                }
+                            }
+                            sendNotification("Lịch sạc ${rule.timeLabel}", "Đã tự $actTxt ${rule.portLabel}.")
+                            rule.copy(lastFiredDay = todayK)
+                        } else rule
+                    }
+                    if (schedulesChanged) {
+                        saveClockSchedulesToPrefs(updatedList)
+                        _uiState.update { it.copy(clockSchedules = updatedList) }
+                    }
+                }
+
+                // 3. Auto StandBy idle trigger
+                if (st.autoStandbySec > 0 && !st.showDeskMode &&
+                    (st.connState == ConnState.CONNECTED || st.connState == ConnState.DEMO) &&
+                    now - lastUserInteractionMs >= st.autoStandbySec * 1000L
+                ) {
+                    _uiState.update { it.copy(showDeskMode = true) }
+                }
+
+                // 4. Refresh Android Foreground Live Notification bar every ~2s
+                if (st.connState == ConnState.CONNECTED && st.backgroundLiveBarEnabled && now - lastLiveNotifMs >= 2000L) {
+                    lastLiveNotifMs = now
+                    pushLiveForegroundNotification(st)
+                }
+
+                // 5. Cable Benchmark 10s countdown
                 if (st.benchRunningSlot != null && benchEndMs > 0L) {
                     val rem = ceil((benchEndMs - now) / 1000.0).toInt()
                     if (rem <= 0) {
@@ -418,11 +490,14 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         stopScan()
         closeGatt()
         userDisconnected = false
+        prefs.edit().putString("saved_mac", charger.address).putString("saved_name", charger.name).apply()
         _uiState.update {
             it.copy(
                 showScanner = false,
                 connState = ConnState.CONNECTING,
                 connectedName = charger.name,
+                savedChargerMac = charger.address,
+                savedChargerName = charger.name,
                 statusMessage = "Đang kết nối tới ${charger.name}…",
                 syncBadge = "Đang nối"
             )
@@ -430,8 +505,40 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         activeGatt = charger.device.connectGatt(getApplication(), false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
+    @SuppressLint("MissingPermission")
+    fun tryAutoConnectSavedCharger() {
+        val st = _uiState.value
+        if (!st.autoConnectEnabled || st.connState != ConnState.IDLE) return
+        val mac = st.savedChargerMac
+        if (mac.isBlank()) return
+        val adapter = btAdapter ?: return
+        if (!adapter.isEnabled) return
+        try {
+            val dev = adapter.getRemoteDevice(mac)
+            val name = st.savedChargerName.ifBlank { "AOHI Charger" }
+            userDisconnected = false
+            _uiState.update {
+                it.copy(
+                    connState = ConnState.CONNECTING,
+                    connectedName = name,
+                    statusMessage = "Đang tự nối lại $name…",
+                    syncBadge = "Tự nối"
+                )
+            }
+            activeGatt = dev.connectGatt(getApplication(), false, gattCallback, BluetoothDevice.TRANSPORT_LE)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun forgetSavedCharger() {
+        prefs.edit().remove("saved_mac").remove("saved_name").apply()
+        _uiState.update { it.copy(savedChargerMac = "", savedChargerName = "") }
+        showToast("Đã xóa củ sạc đã lưu.")
+    }
+
     fun disconnect() {
         userDisconnected = true
+        AohiForegroundService.stop(getApplication())
         stopScan()
         stopDemo()
         closeGatt()
@@ -449,6 +556,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
     @SuppressLint("MissingPermission")
     private fun closeGatt() {
+        AohiForegroundService.stop(getApplication())
         mainHandler.removeCallbacks(txWatchdog)
         txQueue.clear()
         txInFlight = false
@@ -636,6 +744,9 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 statusMessage = "Đã kết nối: $name",
                 syncBadge = "Đang đồng bộ"
             )
+        }
+        if (_uiState.value.backgroundLiveBarEnabled) {
+            pushLiveForegroundNotification(_uiState.value)
         }
         sendFrame(1)
         sendFrame(4)
@@ -1117,7 +1228,175 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun setEcoMode(v: Boolean) { prefs.edit().putBoolean("eco_mode", v).apply(); _uiState.update { it.copy(ecoMode = v) } }
     fun setKeepAwake(v: Boolean) { prefs.edit().putBoolean("keep_awake", v).apply(); _uiState.update { it.copy(keepScreenAwake = v) } }
     fun setDeskTheme(t: DeskTheme) { prefs.edit().putString("desk_theme", t.key).apply(); _uiState.update { it.copy(deskTheme = t) } }
-    fun setShowDeskMode(show: Boolean) { _uiState.update { it.copy(showDeskMode = show) } }
+    fun setShowDeskMode(show: Boolean) {
+        if (!show) lastUserInteractionMs = System.currentTimeMillis()
+        _uiState.update { it.copy(showDeskMode = show) }
+    }
+    fun onUserInteraction() { lastUserInteractionMs = System.currentTimeMillis() }
+
+    fun setBackgroundLiveBar(enabled: Boolean) {
+        prefs.edit().putBoolean("bg_live_bar", enabled).apply()
+        _uiState.update { it.copy(backgroundLiveBarEnabled = enabled) }
+        if (!enabled) {
+            AohiForegroundService.stop(getApplication())
+        } else if (_uiState.value.connState == ConnState.CONNECTED) {
+            pushLiveForegroundNotification(_uiState.value)
+        }
+    }
+
+    fun setAutoConnect(enabled: Boolean) {
+        prefs.edit().putBoolean("auto_connect", enabled).apply()
+        _uiState.update { it.copy(autoConnectEnabled = enabled) }
+    }
+
+    fun setAutoStandbySec(sec: Int) {
+        prefs.edit().putInt("auto_standby_sec", sec).apply()
+        lastUserInteractionMs = System.currentTimeMillis()
+        _uiState.update { it.copy(autoStandbySec = sec) }
+        showToast(if (sec > 0) "Tự bật màn hình chờ StandBy sau ${sec}s không chạm" else "Đã tắt tự động vào màn hình chờ")
+    }
+
+    private fun pushLiveForegroundNotification(st: AohiUiState) {
+        val pct = min(100, ((st.totalWatts / st.profile.maxWatts) * 100.0).roundToInt())
+        val tempTxt = st.temperatureC?.let { " · ${it}°C" } ?: ""
+        val modeTxt = st.currentMode?.title ?: st.profile.code
+        val title = "⚡ %.1fW · %s%s".format(st.totalWatts, modeTxt, tempTxt)
+        val activeStr = st.profile.ports.mapNotNull { p ->
+            val r = st.ports[p]
+            if (r != null && r.powerW > 0.5) "${p.code} %.0fW".format(r.powerW) else null
+        }.joinToString(" · ")
+        val body = if (activeStr.isNotEmpty()) {
+            "$activeStr · %.2f Wh (%s)".format(st.totalWh, st.formattedCost(st.totalWh))
+        } else {
+            "Đang chờ tải · %.2f Wh · Giữ BLE chạy nền".format(st.totalWh)
+        }
+        AohiForegroundService.startOrUpdate(getApplication(), title, body, pct)
+    }
+
+    // MARK: - Clock Schedule CRUD
+    fun addClockSchedule(hour: Int, minute: Int, portCode: String, turnOn: Boolean) {
+        val h = hour.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        val rule = ClockScheduleRule(
+            id = UUID.randomUUID().toString(),
+            enabled = true,
+            hour = h,
+            minute = m,
+            portCode = portCode,
+            turnOn = turnOn
+        )
+        val updated = (_uiState.value.clockSchedules + rule).sortedBy { it.hour * 60 + it.minute }
+        saveClockSchedulesToPrefs(updated)
+        _uiState.update { it.copy(clockSchedules = updated) }
+        showToast("Đã thêm lịch ${rule.timeLabel}: ${rule.actionLabel} ${rule.portLabel}")
+    }
+
+    fun toggleClockSchedule(id: String, enabled: Boolean) {
+        val updated = _uiState.value.clockSchedules.map {
+            if (it.id == id) it.copy(enabled = enabled, lastFiredDay = "") else it
+        }
+        saveClockSchedulesToPrefs(updated)
+        _uiState.update { it.copy(clockSchedules = updated) }
+    }
+
+    fun deleteClockSchedule(id: String) {
+        val updated = _uiState.value.clockSchedules.filterNot { it.id == id }
+        saveClockSchedulesToPrefs(updated)
+        _uiState.update { it.copy(clockSchedules = updated) }
+        showToast("Đã xóa lịch hẹn giờ.")
+    }
+
+    private fun saveClockSchedulesToPrefs(list: List<ClockScheduleRule>) {
+        val arr = JSONArray()
+        for (r in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", r.id); put("en", r.enabled); put("h", r.hour); put("m", r.minute)
+                    put("p", r.portCode); put("on", r.turnOn); put("fired", r.lastFiredDay)
+                }
+            )
+        }
+        prefs.edit().putString("clock_schedules", arr.toString()).apply()
+    }
+
+    private fun loadClockSchedulesFromPrefs(): List<ClockScheduleRule> {
+        val raw = prefs.getString("clock_schedules", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                ClockScheduleRule(
+                    id = o.optString("id", UUID.randomUUID().toString()),
+                    enabled = o.optBoolean("en", true),
+                    hour = o.optInt("h", 0),
+                    minute = o.optInt("m", 0),
+                    portCode = o.optString("p", "ALL"),
+                    turnOn = o.optBoolean("on", false),
+                    lastFiredDay = o.optString("fired", "")
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // MARK: - Session Curve & Analytics Report
+    fun computeSessionReport(): SessionReportSummary {
+        val st = _uiState.value
+        val active = st.history.filter { it.totalW > 0.5 }
+        if (active.isEmpty()) {
+            return SessionReportSummary(0, 0.0, st.peakWatts, null, null, 0, 0, 0, "–", "Chưa có dữ liệu sạc")
+        }
+        val avgW = active.map { it.totalW }.average()
+        val peakW = max(st.peakWatts, active.maxOfOrNull { it.totalW } ?: 0.0)
+        val temps = active.mapNotNull { it.tempC }
+        val avgTemp = if (temps.isNotEmpty()) temps.average() else null
+        val maxTemp = temps.maxOrNull()
+
+        val n = active.size.toDouble()
+        val fastCount = active.count { it.totalW >= 15.0 }
+        val medCount = active.count { it.totalW >= 3.0 && it.totalW < 15.0 }
+        val fastPct = ((fastCount / n) * 100.0).roundToInt()
+        val medPct = ((medCount / n) * 100.0).roundToInt()
+        val tricklePct = max(0, 100 - fastPct - medPct)
+
+        val (grade, note) = when {
+            (maxTemp ?: 40) < 52 && avgW >= 30.0 -> "A+" to "Sạc nhanh cực mát & ổn định"
+            (maxTemp ?: 40) < 58 && avgW >= 15.0 -> "A" to "Hiệu suất tốt, nhiệt độ an toàn"
+            (maxTemp ?: 40) < 64 -> "B" to "Ổn định, củ sạc hơi ấm khi tải cao"
+            else -> "C" to "Nhiệt độ cao — nên bật Bảo vệ nhiệt"
+        }
+        return SessionReportSummary(active.size, avgW, peakW, avgTemp, maxTemp, fastPct, medPct, tricklePct, grade, note)
+    }
+
+    fun buildShareableReportText(): String {
+        val st = _uiState.value
+        val rep = computeSessionReport()
+        val model = st.deviceInfo.model.ifEmpty { st.profile.title }
+        val mode = st.currentMode?.title ?: "–"
+        val portsSummary = st.profile.ports.mapNotNull { p ->
+            val r = st.ports[p]
+            if (r != null && (r.peakW > 0.5 || r.energyWh > 0.01)) {
+                val nm = st.portLabels[p]?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                "• ${p.label}$nm: đỉnh %.1fW · %.2f Wh · %s".format(r.peakW, r.energyWh, st.cableRating(p).first)
+            } else null
+        }.joinToString("\n")
+        return buildString {
+            appendLine("⚡ BÁO CÁO PHIÊN SẠC AOHI MONITOR")
+            appendLine("Thiết bị: $model ($mode)")
+            appendLine("Xếp hạng: ${rep.grade} — ${rep.gradeNote}")
+            appendLine("────────────────────")
+            appendLine("• Tổng năng lượng: %.2f Wh (%s)".format(st.totalWh, st.formattedCost(st.totalWh)))
+            appendLine("• Công suất TB / Đỉnh: %.1f W / %.1f W".format(rep.avgWatts, rep.peakWatts))
+            appendLine("• Thời gian sạc: ${AohiProtocol.formatDuration(st.activeSeconds)}")
+            rep.maxTempC?.let { appendLine("• Nhiệt độ TB / Đỉnh: %.0f°C / %d°C".format(rep.avgTempC ?: it.toDouble(), it)) }
+            appendLine("• Phân bổ: Sạc nhanh ${rep.fastPct}% · Trung bình ${rep.mediumPct}% · Nhỏ giọt ${rep.tricklePct}%")
+            if (portsSummary.isNotEmpty()) {
+                appendLine("────────────────────")
+                appendLine(portsSummary)
+            }
+        }
+    }
 
     fun resetSession() {
         lastTelemetryMs = 0L

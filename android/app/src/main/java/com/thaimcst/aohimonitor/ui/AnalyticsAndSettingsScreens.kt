@@ -43,7 +43,8 @@ import kotlin.math.roundToInt
 fun AnalyticsScreen(
     state: AohiUiState,
     vm: AohiBleViewModel,
-    onShareCsv: () -> Unit
+    onShareCsv: () -> Unit,
+    onShareReport: () -> Unit
 ) {
     var windowSec by remember { mutableIntStateOf(60) }
     val filteredHistory = remember(state.history, windowSec, state.nowMs) {
@@ -59,6 +60,7 @@ fun AnalyticsScreen(
     val sum7Wh = bars.sumOf { it.wh }
     val sum30Wh = vm.last30DaysWh()
     val maxBarWh = max(5.0, bars.maxOfOrNull { it.wh } ?: 5.0)
+    val report = vm.computeSessionReport()
 
     Column(
         modifier = Modifier
@@ -96,6 +98,66 @@ fun AnalyticsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LegendDot("Tổng", Color.White)
                 state.profile.ports.forEach { p -> LegendDot(p.code, p.color) }
+            }
+        }
+
+        // Session Curve & Health Report Card
+        AohiCard {
+            val gradeColor = when (report.grade) {
+                "A+" -> AohiColors.Ok
+                "A" -> AohiColors.Gold
+                "B" -> AohiColors.Warn
+                "C" -> AohiColors.Bad
+                else -> AohiColors.Muted
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Báo cáo phân tích phiên sạc", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(report.gradeNote, fontSize = 11.sp, color = AohiColors.Muted)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(gradeColor.copy(alpha = 0.16f))
+                        .border(1.dp, gradeColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 11.dp, vertical = 5.dp)
+                ) {
+                    Text(report.grade, fontSize = 15.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, color = gradeColor)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                ReportMetricTile("TB Công suất", "%.1f W".format(report.avgWatts), Modifier.weight(1f))
+                ReportMetricTile("Đỉnh phiên", "%.1f W".format(report.peakWatts), Modifier.weight(1f))
+                ReportMetricTile("Đỉnh nhiệt", report.maxTempC?.let { "$it °C" } ?: "–", Modifier.weight(1f))
+            }
+            if (report.sampleCount > 0) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(AohiColors.Surface2)
+                ) {
+                    if (report.fastPct > 0) Box(Modifier.weight(report.fastPct.toFloat()).fillMaxHeight().background(AohiColors.Gold))
+                    if (report.mediumPct > 0) Box(Modifier.weight(report.mediumPct.toFloat()).fillMaxHeight().background(AohiColors.Cyan))
+                    if (report.tricklePct > 0) Box(Modifier.weight(report.tricklePct.toFloat()).fillMaxHeight().background(AohiColors.Ok))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    LegendDot("Nhanh ${report.fastPct}%", AohiColors.Gold)
+                    LegendDot("Vừa ${report.mediumPct}%", AohiColors.Cyan)
+                    LegendDot("Nhỏ giọt ${report.tricklePct}%", AohiColors.Ok)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            PillButton("Chia sẻ / Sao chép báo cáo đẹp", selected = true, modifier = Modifier.fillMaxWidth()) {
+                onShareReport()
             }
         }
 
@@ -368,11 +430,30 @@ private fun BenchSlotCard(
     }
 }
 
+@Composable
+private fun ReportMetricTile(title: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(AohiColors.Surface2)
+            .border(1.dp, AohiColors.Line, RoundedCornerShape(11.dp))
+            .padding(vertical = 8.dp, horizontal = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(title, fontSize = 9.5.sp, color = AohiColors.Muted, maxLines = 1)
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = Color.White, maxLines = 1)
+    }
+}
+
 // ==================== TAB 4: SETTINGS & DIAGNOSTICS ====================
 @Composable
 fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
     var customTag by remember { mutableStateOf("1A") }
     var customVal by remember { mutableStateOf("01") }
+    var schedHour by remember { mutableIntStateOf(5) }
+    var schedMin by remember { mutableIntStateOf(30) }
+    var schedPort by remember { mutableStateOf("ALL") }
+    var schedTurnOn by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -381,6 +462,154 @@ fun SettingsScreen(state: AohiUiState, vm: AohiBleViewModel) {
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Background Live Notification + Auto-Connect + Auto StandBy
+        AohiCard {
+            Text("Chạy nền, Tự kết nối & Màn hình chờ", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(10.dp))
+
+            SettingSwitchRow(
+                "Chạy nền + Thanh công suất trực tiếp",
+                "Hiện Watt & nhiệt độ ngoài màn hình khóa, giữ BLE sống cho Auto Cut-off & Lịch",
+                state.backgroundLiveBarEnabled
+            ) { vm.setBackgroundLiveBar(it) }
+
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingSwitchRow(
+                "Tự động nối củ sạc đã lưu khi mở app",
+                if (state.savedChargerMac.isNotEmpty()) "Đã lưu: ${state.savedChargerName} (${state.savedChargerMac})"
+                else "Chưa lưu củ sạc nào — kết nối 1 lần để tự nhớ",
+                state.autoConnectEnabled
+            ) { vm.setAutoConnect(it) }
+
+            if (state.savedChargerMac.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PillButton("Nối lại ngay", selected = true) { vm.tryAutoConnectSavedCharger() }
+                    PillButton("Quên củ sạc", selected = false) { vm.forgetSavedCharger() }
+                }
+            }
+
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+
+            Text("Màn hình chờ tự động (Auto StandBy + chống burn-in)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("Tự chuyển sang Desk OLED khi không chạm màn hình & tự bừng sáng khi cắm sạc", fontSize = 10.5.sp, color = AohiColors.Muted)
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(0 to "Tắt", 30 to "30s", 60 to "1 phút", 120 to "2 phút").forEach { (sec, lbl) ->
+                    PillButton(lbl, selected = state.autoStandbySec == sec, modifier = Modifier.weight(1f)) {
+                        vm.setAutoStandbySec(sec)
+                    }
+                }
+            }
+        }
+
+        // Real-Time Clock Schedule Card (HH:mm)
+        AohiCard {
+            Text("Lịch bật/tắt theo khung giờ thực tế", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Tự bật hoặc ngắt cổng đúng giờ mỗi ngày (kết hợp Chạy nền để hoạt động khi tắt màn hình).", fontSize = 10.5.sp, color = AohiColors.Muted)
+            Spacer(Modifier.height(8.dp))
+
+            // Quick 1-tap schedule templates
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("+ 01:00 Tắt hết", selected = false, modifier = Modifier.weight(1f)) {
+                    vm.addClockSchedule(1, 0, "ALL", false)
+                }
+                PillButton("+ 05:30 Bật hết", selected = false, modifier = Modifier.weight(1f)) {
+                    vm.addClockSchedule(5, 30, "ALL", true)
+                }
+                PillButton("+ 23:30 Tắt C1", selected = false, modifier = Modifier.weight(1f)) {
+                    vm.addClockSchedule(23, 30, "C1", false)
+                }
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            // Custom schedule creator
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black.copy(alpha = 0.34f))
+                    .border(1.dp, AohiColors.Line, RoundedCornerShape(12.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Giờ: %02d:%02d".format(schedHour, schedMin), fontSize = 15.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, color = AohiColors.Gold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        PillButton("-1g", selected = false) { schedHour = (schedHour + 23) % 24 }
+                        PillButton("+1g", selected = false) { schedHour = (schedHour + 1) % 24 }
+                        PillButton("+15p", selected = false) { schedMin = (schedMin + 15) % 60 }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val opts = listOf("ALL") + state.profile.ports.map { it.code }
+                    opts.forEach { code ->
+                        PillButton(if (code == "ALL") "Tất cả" else code, selected = schedPort == code, modifier = Modifier.weight(1f)) {
+                            schedPort = code
+                        }
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillButton("Tắt nguồn", selected = !schedTurnOn, accent = AohiColors.Bad, modifier = Modifier.weight(1f)) { schedTurnOn = false }
+                    PillButton("Bật nguồn", selected = schedTurnOn, accent = AohiColors.Ok, modifier = Modifier.weight(1f)) { schedTurnOn = true }
+                    PillButton("Thêm lịch", selected = true, modifier = Modifier.weight(1f)) {
+                        vm.addClockSchedule(schedHour, schedMin, schedPort, schedTurnOn)
+                    }
+                }
+            }
+
+            if (state.clockSchedules.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    state.clockSchedules.forEach { rule ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AohiColors.Surface2)
+                                .border(1.dp, AohiColors.Line, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "${rule.timeLabel} · ${rule.actionLabel} (${rule.portLabel})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (rule.enabled) Color.White else AohiColors.Muted
+                                )
+                                Text(
+                                    if (rule.lastFiredDay.isEmpty()) "Lặp lại mỗi ngày" else "Lần chạy gần nhất: ${rule.lastFiredDay}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = AohiColors.Dim
+                                )
+                            }
+                            Switch(
+                                checked = rule.enabled,
+                                onCheckedChange = { vm.toggleClockSchedule(rule.id, it) },
+                                colors = SwitchDefaults.colors(checkedTrackColor = AohiColors.Gold, checkedThumbColor = AohiColors.GoldInk)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "Xóa",
+                                tint = AohiColors.Bad,
+                                modifier = Modifier.size(20.dp).clickable { vm.deleteClockSchedule(rule.id) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Smart Protection Settings
         AohiCard {
             Text("Bảo vệ thông minh & Tùy chọn", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -587,7 +816,7 @@ private fun InfoRow(label: String, value: String) {
     }
 }
 
-// ==================== DESK OLED MODE (3 WATCH FACES) ====================
+// ==================== DESK OLED MODE (3 WATCH FACES + AUTO STANDBY + BURN-IN PROTECTION) ====================
 @Composable
 fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
     val maxW = state.profile.maxWatts
@@ -597,6 +826,23 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
     val mainText = if (isRed) AohiColors.NightRed else Color.White
     val subText = if (isRed) AohiColors.NightRedDim else AohiColors.Muted
     val clockFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+    val bigClockFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
+    val dateFmt = remember { SimpleDateFormat("EEEE, dd/MM/yyyy", Locale("vi", "VN")) }
+
+    var forceStandbyClock by remember { mutableStateOf(false) }
+    val isCharging = state.totalWatts >= 0.5
+    // Auto wake from Standby Clock as soon as a device starts charging
+    LaunchedEffect(isCharging) {
+        if (isCharging) forceStandbyClock = false
+    }
+    val showStandbyClock = forceStandbyClock || (!isCharging && state.hasAnyTelemetry)
+
+    // Subtle OLED burn-in pixel shift every 60s (±6dp X, ±8dp Y)
+    val shiftIdx = ((state.nowMs / 60_000L) % 8L).toInt()
+    val shiftOffsets = remember {
+        listOf(0 to 0, 5 to -4, 6 to 3, 2 to 7, -4 to 6, -6 to 1, -5 to -5, 1 to -7)
+    }
+    val (shiftX, shiftY) = shiftOffsets[shiftIdx]
 
     Column(
         modifier = Modifier
@@ -604,6 +850,7 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
             .background(Color.Black)
             .statusBarsPadding()
             .navigationBarsPadding()
+            .offset(x = shiftX.dp, y = shiftY.dp)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -621,11 +868,11 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
                 fontFamily = FontFamily.Monospace,
                 color = subText
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 state.temperatureC?.let { t ->
                     Text(
                         text = "$t °C",
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace,
                         color = if (isRed) accent else if (t >= state.hotThresholdC) AohiColors.Bad else AohiColors.Text,
@@ -633,8 +880,18 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
                             .clip(CircleShape)
                             .background(Color(0xFF121215))
                             .border(1.dp, if (isRed) Color(0xFF450A0A) else AohiColors.Line, CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (showStandbyClock) accent.copy(alpha = 0.16f) else Color(0xFF141418))
+                        .border(1.dp, if (showStandbyClock) accent.copy(alpha = 0.55f) else AohiColors.Line, CircleShape)
+                        .clickable { forceStandbyClock = !forceStandbyClock }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(if (showStandbyClock) "Công suất" else "Màn chờ", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (showStandbyClock) accent else subText)
                 }
                 Box(
                     modifier = Modifier
@@ -642,9 +899,9 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
                         .background(Color(0xFF18181C))
                         .border(1.dp, if (isRed) Color(0xFF551111) else AohiColors.LineHi, CircleShape)
                         .clickable { vm.setShowDeskMode(false) }
-                        .padding(horizontal = 13.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("✕ Thoát", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mainText)
+                    Text("✕ Thoát", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = mainText)
                 }
             }
         }
@@ -666,8 +923,30 @@ fun DeskModeScreen(state: AohiUiState, vm: AohiBleViewModel) {
             }
         }
 
-        // Center Display
-        if (state.deskTheme == DeskTheme.GAUGE) {
+        // Center Display: Auto StandBy Idle Clock OR Speed Gauge OR Giant Digital Wattage
+        if (showStandbyClock) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = bigClockFmt.format(Date(state.nowMs)),
+                    fontSize = 86.sp,
+                    fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Monospace,
+                    color = mainText.copy(alpha = 0.88f)
+                )
+                Text(
+                    text = dateFmt.format(Date(state.nowMs)).replaceFirstChar { it.uppercase() },
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent.copy(alpha = 0.85f)
+                )
+                Text(
+                    text = "Chống burn-in OLED · Cắm thiết bị để tự bừng sáng",
+                    fontSize = 11.sp,
+                    color = subText,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else if (state.deskTheme == DeskTheme.GAUGE) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(modifier = Modifier.size(230.dp), contentAlignment = Alignment.Center) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(10.dp)) {

@@ -198,6 +198,33 @@ data class ScannedCharger(
     val rssi: Int
 )
 
+data class ClockScheduleRule(
+    val id: String,
+    val enabled: Boolean,
+    val hour: Int,
+    val minute: Int,
+    val portCode: String, // "ALL", "C1", "C2", "C3", "A"
+    val turnOn: Boolean,
+    val lastFiredDay: String = ""
+) {
+    val timeLabel: String get() = "%02d:%02d".format(hour, minute)
+    val portLabel: String get() = if (portCode == "ALL") "Tất cả cổng" else "Cổng $portCode"
+    val actionLabel: String get() = if (turnOn) "Bật nguồn" else "Tắt nguồn"
+}
+
+data class SessionReportSummary(
+    val sampleCount: Int,
+    val avgWatts: Double,
+    val peakWatts: Double,
+    val avgTempC: Double?,
+    val maxTempC: Int?,
+    val fastPct: Int,
+    val mediumPct: Int,
+    val tricklePct: Int,
+    val grade: String,
+    val gradeNote: String
+)
+
 object AohiProtocol {
     fun buildFrame(seq: Int, cmd: Int, data: ByteArray = ByteArray(0)): ByteArray {
         val out = ByteArray(9 + data.size)

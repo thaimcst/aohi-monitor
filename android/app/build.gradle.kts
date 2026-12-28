@@ -13,8 +13,8 @@ android {
         applicationId = "com.thaimcst.aohimonitor"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "3.0.0"
+        versionCode = 3
+        versionName = "3.5.0"
     }
 
     signingConfigs {

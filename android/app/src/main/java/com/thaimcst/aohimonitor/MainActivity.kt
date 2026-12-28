@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -62,10 +63,19 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        vm.onUserInteraction()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = AndroidColor.BLACK
         window.navigationBarColor = AndroidColor.BLACK
+
+        if (hasCoreBlePermissions()) {
+            vm.tryAutoConnectSavedCharger()
+        }
 
         setContent {
             AohiTheme {
@@ -83,7 +93,8 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     vm = vm,
                     onRequestScan = { requestPermissionsAndScan() },
-                    onShareCsv = { shareCsvFile() }
+                    onShareCsv = { shareCsvFile() },
+                    onShareReport = { shareTextReport() }
                 )
             }
         }
@@ -152,6 +163,16 @@ class MainActivity : ComponentActivity() {
             vm.showToast("Không xuất được CSV: ${e.message ?: ""}")
         }
     }
+
+    private fun shareTextReport() {
+        val text = vm.buildShareableReportText()
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_SUBJECT, "Báo cáo phiên sạc AOHI Monitor")
+        }
+        startActivity(Intent.createChooser(intent, "Chia sẻ báo cáo phiên sạc"))
+    }
 }
 
 @Composable
@@ -159,7 +180,8 @@ private fun AohiNativeRoot(
     state: AohiUiState,
     vm: AohiBleViewModel,
     onRequestScan: () -> Unit,
-    onShareCsv: () -> Unit
+    onShareCsv: () -> Unit,
+    onShareReport: () -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
 
@@ -226,7 +248,7 @@ private fun AohiNativeRoot(
                         }
                     )
                     1 -> PortControlScreen(state = state, vm = vm)
-                    2 -> AnalyticsScreen(state = state, vm = vm, onShareCsv = onShareCsv)
+                    2 -> AnalyticsScreen(state = state, vm = vm, onShareCsv = onShareCsv, onShareReport = onShareReport)
                     else -> SettingsScreen(state = state, vm = vm)
                 }
             }
