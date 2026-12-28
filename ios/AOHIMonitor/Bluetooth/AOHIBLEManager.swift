@@ -51,11 +51,19 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var portLabels: [PortID: String] = [:]
     @Published var portEnabled: [PortID: Bool] = [.c1: true, .c2: true, .c3: true, .a: true]
     @Published var portAutoCutoff: [PortID: Bool] = [.c1: false, .c2: false, .c3: false, .a: false]
+    @Published var portTargetPct: [PortID: Int] = [.c1: 0, .c2: 0, .c3: 0, .a: 0]
     @Published var portTimerEnd: [PortID: Date] = [:]
     @Published var portTimerMinutes: [PortID: Int] = [:]
     @Published var portBatteryWh: [PortID: Double] = [.c1: 72, .c2: 18, .c3: 32, .a: 20]
     @Published var timerTickNow: Date = Date()
     @Published var pendingPortSwitch: PortID? = nil
+
+    @Published var dailyEnergy: [String: DailyEnergyRecord] = [:]
+    @Published var benchPort: PortID = .c1
+    @Published var benchRunningSlot: String? = nil
+    @Published var benchRemainingSec: Int = 0
+    @Published var benchSlotA: CableBenchResult? = nil
+    @Published var benchSlotB: CableBenchResult? = nil
 
     @Published var deviceInfo = DeviceHardwareInfo()
     @Published var history: [TelemetrySample] = []
@@ -109,6 +117,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
     @Published var isDeskModeActive: Bool = false {
         didSet { updateIdleTimer() }
+    }
+    @Published var deskTheme: DeskOLEDTheme {
+        didSet { UserDefaults.standard.set(deskTheme.rawValue, forKey: "aohi_desk_theme") }
     }
     @Published var accentHex: String {
         didSet { UserDefaults.standard.set(accentHex, forKey: "aohi_accent") }
@@ -202,6 +213,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var demoStep: Int = 0
     private var pendingModeWorkItem: DispatchWorkItem?
     private var toastWorkItem: DispatchWorkItem?
+    private var lastDailySaveDate = Date.distantPast
+    private var benchSamples: [(w: Double, v: Double, a: Double)] = []
+    private var benchEndDate: Date? = nil
 
     private let timeFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f
@@ -211,6 +225,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }()
     private let sessionDateFormatter: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "dd/MM HH:mm"; return f
+    }()
+    private let dayKeyFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
+    }()
+    private let dayShortFormatter: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "d/M"; return f
     }()
 
     override init() {
@@ -226,6 +246,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.unplugAlertEnabled = d.object(forKey: "aohi_unplug") == nil ? true : d.bool(forKey: "aohi_unplug")
         self.ecoMode = d.bool(forKey: "aohi_eco")
         self.keepScreenAwake = d.object(forKey: "aohi_awake") == nil ? true : d.bool(forKey: "aohi_awake")
+        self.deskTheme = DeskOLEDTheme(rawValue: d.string(forKey: "aohi_desk_theme") ?? "gold") ?? .gold
         self.accentHex = d.string(forKey: "aohi_accent") ?? "#FFB800"
 
         super.init()
@@ -233,10 +254,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         for p in PortID.allCases {
             portLabels[p] = d.string(forKey: "aohi_port_name_\(p.rawValue)") ?? ""
             portAutoCutoff[p] = d.bool(forKey: "aohi_autocut_\(p.rawValue)")
+            portTargetPct[p] = d.integer(forKey: "aohi_tgtpct_\(p.rawValue)")
             let cap = d.double(forKey: "aohi_batwh_\(p.rawValue)")
             if cap >= 5 { portBatteryWh[p] = cap }
         }
         loadSavedSessions()
+        loadDailyEnergy()
 
         parser.onFrame = { [weak self] cmd, payload, _ in
             self?.handleParsedFrame(cmd: cmd, payload: payload)
@@ -265,6 +288,14 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                     self.sendLocalNotification(title: "Hết giờ sạc \(p.label)", body: "AOHI Monitor đã tự ngắt nguồn cổng \(p.label).")
                 }
             }
+            if let _ = self.benchRunningSlot, let end = self.benchEndDate {
+                let rem = Int(ceil(end.timeIntervalSince(now)))
+                if rem <= 0 {
+                    self.finishCableBench()
+                } else {
+                    self.benchRemainingSec = rem
+                }
+            }
         }
     }
 
@@ -280,6 +311,25 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         UserDefaults.standard.set(enabled, forKey: "aohi_autocut_\(port.rawValue)")
         if enabled { requestNotificationPermission() }
         showToast(enabled ? "Đã bật tự ngắt khi đầy cho \(port.label)" : "Đã tắt tự ngắt cho \(port.label)")
+    }
+
+    func setPortTargetPercent(_ port: PortID, percent: Int) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        portTargetPct[port] = percent
+        UserDefaults.standard.set(percent, forKey: "aohi_tgtpct_\(port.rawValue)")
+        if percent > 0 {
+            requestNotificationPermission()
+            showToast("Sẽ tự ngắt \(port.label) khi nạp đủ +\(percent)% pin")
+        } else {
+            showToast("Đã tắt giới hạn nạp % cho \(port.label)")
+        }
+    }
+
+    func applyQuickDevice(_ preset: QuickDevicePreset, to port: PortID) {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        setPortLabel(port, text: preset.name)
+        setPortBatteryCapacity(port, wh: preset.wh)
+        showToast("Gắn \(port.label): \(preset.name) (~\(Int(preset.wh)) Wh)")
     }
 
     func setPortTimer(_ port: PortID, minutes: Int) {
@@ -300,6 +350,133 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     func setPortBatteryCapacity(_ port: PortID, wh: Double) {
         portBatteryWh[port] = wh
         UserDefaults.standard.set(wh, forKey: "aohi_batwh_\(port.rawValue)")
+    }
+
+    // MARK: - 7-Day / 30-Day Daily Energy Dashboard
+    var last7DaysBars: [DailyBarPoint] {
+        let cal = Calendar.current
+        let today = Date()
+        var bars: [DailyBarPoint] = []
+        for offset in stride(from: 6, through: 0, by: -1) {
+            let d = cal.date(byAdding: .day, value: -offset, to: today) ?? today
+            let k = dayKeyFormatter.string(from: d)
+            var wh = dailyEnergy[k]?.wh ?? 0
+            if offset == 0 && connectionState == .demo && wh < totalWh { wh = totalWh }
+            let lbl = offset == 0 ? "Nay" : dayShortFormatter.string(from: d)
+            bars.append(DailyBarPoint(id: k, label: lbl, wh: wh, isToday: offset == 0))
+        }
+        return bars
+    }
+
+    var todayEnergyWh: Double {
+        last7DaysBars.last?.wh ?? 0
+    }
+
+    var last7DaysEnergyWh: Double {
+        last7DaysBars.reduce(0) { $0 + $1.wh }
+    }
+
+    var last30DaysEnergyWh: Double {
+        let cal = Calendar.current
+        let today = Date()
+        var sum: Double = 0
+        for offset in 0..<30 {
+            let d = cal.date(byAdding: .day, value: -offset, to: today) ?? today
+            let k = dayKeyFormatter.string(from: d)
+            var wh = dailyEnergy[k]?.wh ?? 0
+            if offset == 0 && connectionState == .demo && wh < totalWh { wh = totalWh }
+            sum += wh
+        }
+        return sum
+    }
+
+    func clearDailyEnergy() {
+        dailyEnergy.removeAll()
+        persistDailyEnergy()
+        showToast("Đã xóa thống kê điện năng theo ngày.")
+    }
+
+    private func recordDailyEnergy(whDelta: Double, totW: Double, dtSec: Double, now: Date) {
+        guard connectionState.isConnected, whDelta > 0 else { return }
+        let k = dayKeyFormatter.string(from: now)
+        var rec = dailyEnergy[k] ?? DailyEnergyRecord(wh: 0, peakW: 0, sec: 0)
+        rec.wh += whDelta
+        rec.sec += dtSec
+        if totW > rec.peakW { rec.peakW = totW }
+        dailyEnergy[k] = rec
+        if now.timeIntervalSince(lastDailySaveDate) > 10.0 {
+            lastDailySaveDate = now
+            let keys = dailyEnergy.keys.sorted()
+            if keys.count > 35 {
+                for oldKey in keys.prefix(keys.count - 35) { dailyEnergy.removeValue(forKey: oldKey) }
+            }
+            persistDailyEnergy()
+        }
+    }
+
+    private func persistDailyEnergy() {
+        if let data = try? JSONEncoder().encode(dailyEnergy) {
+            UserDefaults.standard.set(data, forKey: "aohi_daily_energy_v1")
+        }
+    }
+
+    private func loadDailyEnergy() {
+        if let data = UserDefaults.standard.data(forKey: "aohi_daily_energy_v1"),
+           let decoded = try? JSONDecoder().decode([String: DailyEnergyRecord].self, from: data) {
+            dailyEnergy = decoded
+        }
+    }
+
+    // MARK: - Cable Benchmark A vs B (10s)
+    func startCableBench(slot: String) {
+        guard connectionState.isConnected || connectionState == .demo else {
+            showToast("Hãy kết nối củ sạc hoặc bật Xem thử trước khi đo cáp.")
+            return
+        }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        benchRunningSlot = slot
+        benchSamples.removeAll()
+        benchEndDate = Date().addingTimeInterval(10.0)
+        benchRemainingSec = 10
+        showToast("Đang đo Cáp \(slot) trên \(benchPort.label) trong 10 giây…")
+    }
+
+    func clearCableBench() {
+        benchRunningSlot = nil
+        benchEndDate = nil
+        benchRemainingSec = 0
+        benchSamples.removeAll()
+        benchSlotA = nil
+        benchSlotB = nil
+    }
+
+    private func finishCableBench() {
+        guard let slot = benchRunningSlot else { return }
+        benchRunningSlot = nil
+        benchEndDate = nil
+        benchRemainingSec = 0
+        guard !benchSamples.isEmpty else {
+            showToast("Cổng \(benchPort.label) không có tải khi đo Cáp \(slot)!")
+            return
+        }
+        let ws = benchSamples.map { $0.w }
+        let vs = benchSamples.map { $0.v }
+        let aVals = benchSamples.map { $0.a }
+        let avgW = ws.reduce(0, +) / Double(ws.count)
+        let peakW = ws.max() ?? 0
+        let peakV = vs.max() ?? 0
+        let peakA = aVals.max() ?? 0
+        let rippleV = (vs.max() ?? 0) - (vs.min() ?? 0)
+        let grade: String
+        if peakV > 21.0 || peakW > 102.0 { grade = "EPR 240W" }
+        else if peakA >= 3.2 || peakW > 62.0 { grade = "E-Marker 5A" }
+        else { grade = "Cáp 3A" }
+        let rawScore = Int((min(75.0, avgW * 0.9) + max(0.0, 25.0 - rippleV * 80.0)).rounded())
+        let score = max(10, min(100, rawScore))
+        let res = CableBenchResult(avgW: avgW, peakW: peakW, peakV: peakV, peakA: peakA, rippleV: rippleV, grade: grade, score: score, sampleCount: benchSamples.count)
+        if slot == "A" { benchSlotA = res } else { benchSlotB = res }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        showToast(String(format: "Đo xong Cáp %@: TB %.1fW · ΔV %.2fV (%d/100)", slot, avgW, rippleV, score))
     }
 
     func startScan() {
@@ -806,6 +983,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             if status == .charging && v > 1.0 {
                 reading.voltageRing.append(v)
                 if reading.voltageRing.count > 25 { reading.voltageRing.removeFirst() }
+                if benchRunningSlot != nil && benchPort == p {
+                    benchSamples.append((w: w, v: v, a: a))
+                }
             }
 
             // Unplug / Unexpected PD drop watchdog
@@ -821,6 +1001,21 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                 reading.energyWh += (w * dt) / 3600.0
                 reading.chargeMah += (Double(mA) * dt) / 3600.0
                 reading.activeSec += dt
+            }
+
+            // Target % Battery Auto Cut-off
+            if (portEnabled[p] ?? true), let tgt = portTargetPct[p], tgt > 0, reading.energyWh > 0.05 {
+                let cap = max(5.0, portBatteryWh[p] ?? 72.0)
+                let pctDone = Int(((reading.energyWh * 0.85) / cap * 100.0).rounded())
+                if pctDone >= tgt {
+                    portTargetPct[p] = 0
+                    UserDefaults.standard.set(0, forKey: "aohi_tgtpct_\(p.rawValue)")
+                    let name = (portLabels[p]?.isEmpty == false) ? portLabels[p]! : p.label
+                    ports[p] = reading
+                    saveCurrentSession(reason: "Đạt +\(tgt)% \(p.shortLabel)", portFilter: p)
+                    setPortPower(p, enabled: false, customToast: "Đã nạp đủ +\(tgt)% pin — tự ngắt nguồn \(name)!")
+                    sendLocalNotification(title: "Đạt mục tiêu +\(tgt)% pin (\(name))", body: "AOHI Monitor đã tự ngắt nguồn cổng \(p.label) để bảo vệ pin.")
+                }
             }
 
             // Near-full alert + Hardware Auto Cut-off
@@ -852,8 +1047,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         }
 
         if dt > 0 {
-            totalWh += (sumW * dt) / 3600.0
-            if sumW > 0.5 { activeSeconds += dt }
+            let whDelta = (sumW * dt) / 3600.0
+            totalWh += whDelta
+            if sumW > 0.5 {
+                activeSeconds += dt
+                recordDailyEnergy(whDelta: whDelta, totW: sumW, dtSec: dt, now: now)
+            }
         }
         if sumW > peakWatts { peakWatts = sumW }
         totalWatts = sumW; totalAmps = sumA; activePortCount = activeCount

@@ -331,6 +331,75 @@ enum AOHIProtocol {
         default: return "USB-C 5V"
         }
     }
+
+    static func detectDeviceType(voltageV: Double, currentA: Double, watts: Double, proto: String) -> String {
+        guard watts > 0.5 else { return "" }
+        if voltageV > 21.0 || watts > 102.0 { return "Laptop EPR" }
+        if voltageV >= 18.5 && watts >= 25.0 { return "Laptop PD" }
+        if voltageV >= 13.5 && watts >= 15.0 { return "iPad / Tablet" }
+        if (voltageV >= 7.5 && voltageV <= 11.5 && currentA >= 3.1) || (proto.contains("PPS") && watts >= 22.0) {
+            return "Android PPS"
+        }
+        if watts >= 10.0 { return "Điện thoại PD" }
+        return "Tai nghe / Phụ kiện"
+    }
+}
+
+enum DeskOLEDTheme: String, CaseIterable, Identifiable {
+    case gold
+    case gauge
+    case red
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .gold:  return "AOHI Gold"
+        case .gauge: return "Tốc độ"
+        case .red:   return "Đêm đỏ"
+        }
+    }
+}
+
+struct DailyEnergyRecord: Codable {
+    var wh: Double
+    var peakW: Double
+    var sec: Double
+}
+
+struct DailyBarPoint: Identifiable {
+    let id: String
+    let label: String
+    let wh: Double
+    let isToday: Bool
+}
+
+struct CableBenchResult {
+    let avgW: Double
+    let peakW: Double
+    let peakV: Double
+    let peakA: Double
+    let rippleV: Double
+    let grade: String
+    let score: Int
+    let sampleCount: Int
+}
+
+struct QuickDevicePreset: Identifiable {
+    let id: String
+    let name: String
+    let wh: Double
+    let shortTitle: String
+
+    static let all: [QuickDevicePreset] = [
+        QuickDevicePreset(id: "macbook", name: "MacBook Pro", wh: 72, shortTitle: "MacBook"),
+        QuickDevicePreset(id: "iphone", name: "iPhone", wh: 18, shortTitle: "iPhone"),
+        QuickDevicePreset(id: "android", name: "Android", wh: 20, shortTitle: "Android"),
+        QuickDevicePreset(id: "ipad", name: "iPad", wh: 32, shortTitle: "iPad"),
+        QuickDevicePreset(id: "laptop", name: "Laptop", wh: 58, shortTitle: "Laptop"),
+        QuickDevicePreset(id: "powerbank", name: "Pin dự phòng", wh: 99, shortTitle: "Sạc dự phòng"),
+        QuickDevicePreset(id: "earbuds", name: "Tai nghe", wh: 5, shortTitle: "Tai nghe")
+    ]
 }
 
 final class AOHIFrameParser {

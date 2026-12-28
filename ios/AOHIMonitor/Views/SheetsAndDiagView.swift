@@ -99,6 +99,228 @@ struct SessionHistoryCardView: View {
     }
 }
 
+// MARK: - Cable Benchmark A vs B Card (10s Head-to-Head)
+struct CableBenchmarkCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+    @State private var expanded = false
+
+    private var badgeText: String {
+        if let slot = ble.benchRunningSlot {
+            return "Đang đo \(slot) (\(ble.benchRemainingSec)s)"
+        }
+        if ble.benchSlotA != nil && ble.benchSlotB != nil { return "Đã so sánh" }
+        if ble.benchSlotA != nil || ble.benchSlotB != nil { return "Đã đo 1/2" }
+        return "Chưa đo"
+    }
+
+    private var winnerSummary: String? {
+        guard let a = ble.benchSlotA, let b = ble.benchSlotB else { return nil }
+        let dw = a.avgW - b.avgW
+        if abs(a.score - b.score) <= 1 {
+            return String(format: "Hai dây cáp tương đương nhau (%.1fW vs %.1fW)", a.avgW, b.avgW)
+        } else if a.score > b.score {
+            return String(format: "🏆 Cáp A tốt hơn (%d vs %d điểm · %+.1fW)", a.score, b.score, dw)
+        } else {
+            return String(format: "🏆 Cáp B tốt hơn (%d vs %d điểm · %+.1fW)", b.score, a.score, -dw)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                HStack {
+                    Text("So sánh 2 dây cáp (A vs B)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    Spacer()
+                    Text(badgeText)
+                        .font(.system(size: 11, design: .monospaced))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(ble.benchRunningSlot != nil ? ble.accentColor.opacity(0.2) : UITheme.surface2))
+                        .foregroundColor(ble.benchRunningSlot != nil ? ble.accentColor : UITheme.muted)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(UITheme.muted)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                Divider().overlay(UITheme.line)
+                HStack {
+                    Menu {
+                        ForEach(ble.profile.ports) { p in
+                            Button(p.label) { ble.benchPort = p }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text("Cổng đo: \(ble.benchPort.label)")
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9))
+                        }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(UITheme.text)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                    }
+                    Spacer()
+                    Button("Xóa") { ble.clearCableBench() }
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(UITheme.bad)
+                }
+
+                HStack(spacing: 8) {
+                    benchSlotCard(
+                        title: "Cáp A",
+                        slot: "A",
+                        result: ble.benchSlotA,
+                        isWinner: (ble.benchSlotA?.score ?? 0) > (ble.benchSlotB?.score ?? 0) && ble.benchSlotB != nil
+                    )
+                    benchSlotCard(
+                        title: "Cáp B",
+                        slot: "B",
+                        result: ble.benchSlotB,
+                        isWinner: (ble.benchSlotB?.score ?? 0) > (ble.benchSlotA?.score ?? 0) && ble.benchSlotA != nil
+                    )
+                }
+
+                if let summary = winnerSummary {
+                    Text(summary)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(ble.accentColor)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8).padding(.horizontal, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 11)
+                                .fill(ble.accentColor.opacity(0.14))
+                                .overlay(RoundedRectangle(cornerRadius: 11).stroke(ble.accentColor.opacity(0.4), lineWidth: 1))
+                        )
+                }
+            }
+        }
+        .instrumentCard()
+    }
+
+    private func benchSlotCard(title: String, slot: String, result: CableBenchResult?, isWinner: Bool) -> some View {
+        let isRunning = (ble.benchRunningSlot == slot)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                Spacer()
+                Button(isRunning ? "\(ble.benchRemainingSec)s" : "Đo 10s") {
+                    ble.startCableBench(slot: slot)
+                }
+                .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(Capsule().fill(isRunning ? ble.accentColor : UITheme.surface2).overlay(Capsule().stroke(ble.accentColor.opacity(0.5), lineWidth: 1)))
+                .foregroundColor(isRunning ? UITheme.goldInk : ble.accentColor)
+                .buttonStyle(.plain)
+            }
+
+            if let r = result {
+                Text(String(format: "TB %.1fW · Đỉnh %.1fW", r.avgW, r.peakW))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundColor(.white)
+                Text(String(format: "%.1fV · %.2fA · Δ%.2fV", r.peakV, r.peakA, r.rippleV))
+                    .font(.system(size: 10, design: .monospaced)).foregroundColor(UITheme.muted)
+                Text("\(r.grade) · \(r.score)/100")
+                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                    .foregroundColor(isWinner ? UITheme.ok : ble.accentColor)
+            } else {
+                Text(isRunning ? "Đang lấy mẫu…" : "Chưa đo dữ liệu")
+                    .font(.system(size: 11)).foregroundColor(UITheme.dim)
+                    .padding(.vertical, 8)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isWinner ? UITheme.ok.opacity(0.08) : UITheme.surface2)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(isWinner ? UITheme.ok.opacity(0.55) : UITheme.line, lineWidth: 1))
+        )
+    }
+}
+
+// MARK: - 7-Day / 30-Day Energy & Cost Dashboard Card
+struct DailyEnergyCardView: View {
+    @EnvironmentObject var ble: AOHIBLEManager
+
+    var body: some View {
+        let bars = ble.last7DaysBars
+        let maxWh = max(5.0, bars.map { $0.wh }.max() ?? 5.0)
+
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Thống kê điện năng (7 & 30 ngày)")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(UITheme.text)
+                Spacer()
+                Button("Xóa") { ble.clearDailyEnergy() }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(UITheme.bad)
+            }
+
+            HStack(spacing: 8) {
+                dailyKpiCell("Hôm nay", wh: ble.todayEnergyWh)
+                dailyKpiCell("7 ngày", wh: ble.last7DaysEnergyWh)
+                dailyKpiCell("30 ngày", wh: ble.last30DaysEnergyWh)
+            }
+
+            HStack(alignment: .bottom, spacing: 6) {
+                ForEach(bars) { bar in
+                    let ratio = min(1.0, max(0.05, bar.wh / maxWh))
+                    VStack(spacing: 4) {
+                        Text(bar.wh >= 10 ? "\(Int(bar.wh.rounded()))" : String(format: "%.1f", bar.wh))
+                            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                            .foregroundColor(bar.isToday ? ble.accentColor : UITheme.muted)
+                        ZStack(alignment: .bottom) {
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(Color.white.opacity(0.05))
+                                .frame(height: 58)
+                            RoundedRectangle(cornerRadius: 5)
+                                .fill(bar.isToday ? ble.accentColor : ble.accentColor.opacity(0.58))
+                                .frame(height: max(4, 58 * CGFloat(ratio)))
+                        }
+                        .frame(maxWidth: 24)
+                        Text(bar.label)
+                            .font(.system(size: 9.5, weight: bar.isToday ? .bold : .medium, design: .monospaced))
+                            .foregroundColor(bar.isToday ? ble.accentColor : UITheme.dim)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color.black.opacity(0.36))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1))
+            )
+        }
+        .instrumentCard()
+    }
+
+    private func dailyKpiCell(_ title: String, wh: Double) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 10)).foregroundColor(UITheme.muted)
+            Text(String(format: "%.1f Wh", wh))
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundColor(.white)
+                .lineLimit(1).minimumScaleFactor(0.8)
+            Text(ble.formattedCost(wh: wh))
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundColor(ble.accentColor)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8).padding(.horizontal, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(UITheme.surface2)
+                .overlay(RoundedRectangle(cornerRadius: 11).stroke(UITheme.line, lineWidth: 1))
+        )
+    }
+}
+
 // MARK: - Hardware Info Card (CMD 1, 2, 3)
 struct DeviceInfoCardView: View {
     let info: DeviceHardwareInfo

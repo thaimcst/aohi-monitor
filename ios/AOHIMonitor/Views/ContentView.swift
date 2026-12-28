@@ -15,6 +15,7 @@ struct ContentView: View {
     }
 
     private let batteryPresets: [(String, Double)] = [
+        ("Tai nghe (~5Wh)", 5),
         ("iPhone (~18Wh)", 18),
         ("Android (~20Wh)", 20),
         ("iPad (~32Wh)", 32),
@@ -41,6 +42,8 @@ struct ContentView: View {
                     keepScreenOnCard
                     PowerChartView(history: ble.history, profile: ble.profile)
                     SessionHistoryCardView()
+                    CableBenchmarkCardView()
+                    DailyEnergyCardView()
                     DeviceInfoCardView(info: ble.deviceInfo, profile: ble.profile)
                     DiagnosticsCardView()
                 }
@@ -475,22 +478,33 @@ struct ContentView: View {
             .padding(.horizontal, 6)
 
             VStack(spacing: 11) {
-                HStack {
+                HStack(spacing: 6) {
                     HStack(spacing: 7) {
                         Circle().fill(!portOn ? UITheme.bad : (r.status == .charging ? UITheme.ok : (r.status == .attached ? UITheme.warn : UITheme.dim))).frame(width: 7, height: 7)
                         Text(!portOn ? "\(p.label) · Đã tắt nguồn"
                              : (r.status == .charging ? "\(p.label) · Đang sạc \(String(format: "%.1f W", r.powerW))" : "\(p.label) · \(r.status.label)"))
-                            .font(.system(size: 13, weight: .semibold)).foregroundColor(UITheme.text)
+                            .font(.system(size: 12.5, weight: .semibold)).foregroundColor(UITheme.text)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    Spacer()
+                    Spacer(minLength: 4)
+                    let devHint = portOn ? AOHIProtocol.detectDeviceType(voltageV: r.voltageV, currentA: r.currentA, watts: r.powerW, proto: r.protocolBadge) : ""
+                    if !devHint.isEmpty {
+                        Text(devHint)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(ble.accentColor)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Capsule().fill(ble.accentColor.opacity(0.14)))
+                            .lineLimit(1)
+                    }
                     Text(!portOn ? "OFF" : r.protocolBadge)
-                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
                         .foregroundColor(!portOn ? UITheme.bad : p.color)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
                         .background(Capsule().fill((!portOn ? UITheme.bad : p.color).opacity(0.15)))
+                        .lineLimit(1)
                 }
 
-                // Controls box: Port ON/OFF + Auto Cut-off + Countdown Timer
+                // Controls box: Port ON/OFF + Auto Cut-off + Timer + Target %
                 VStack(spacing: 10) {
                     Toggle(isOn: Binding(get: { ble.portEnabled[p] ?? true }, set: { ble.setPortPower(p, enabled: $0) })) {
                         VStack(alignment: .leading, spacing: 1) {
@@ -537,6 +551,10 @@ struct ContentView: View {
                             }
                         }
                     }
+
+                    Divider().overlay(UITheme.line)
+
+                    targetPercentPickerRow(for: p, currentPct: batPct)
                 }
                 .padding(11)
                 .background(RoundedRectangle(cornerRadius: 14).fill(Color.black.opacity(0.34)).overlay(RoundedRectangle(cornerRadius: 14).stroke(UITheme.line, lineWidth: 1)))
@@ -577,6 +595,8 @@ struct ContentView: View {
                 RuledMiniChartCanvas(values: r.sparkline, color: p.color, minScale: 10, showGrid: false)
                     .frame(height: 44)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.36)).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+
+                quickDevicePickerRow(for: p)
 
                 TextField("Đặt tên thiết bị ở cổng này (vd: MacBook Pro)…", text: $draftPortName)
                     .font(.system(size: 13)).foregroundColor(UITheme.text)
@@ -698,9 +718,61 @@ struct ContentView: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1))
         )
     }
+
+    // MARK: - Target % Auto Cut-off Selector
+    private func targetPercentPickerRow(for port: PortID, currentPct: Int) -> some View {
+        let tgt = ble.portTargetPct[port] ?? 0
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Tự ngắt khi nạp đủ % pin").font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                Spacer()
+                Text(tgt > 0 ? "Hiện +\(currentPct)% / +\(tgt)%" : "Không đặt")
+                    .font(.system(size: 11.5, design: .monospaced)).foregroundColor(UITheme.ok)
+            }
+            HStack(spacing: 5) {
+                ForEach([0, 20, 40, 60, 80], id: \.self) { pct in
+                    let isOn = (tgt == pct)
+                    Button(pct == 0 ? "Tắt" : "+\(pct)%") { ble.setPortTargetPercent(port, percent: pct) }
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(Capsule().fill(isOn ? UITheme.ok : UITheme.surface2)
+                            .overlay(Capsule().stroke(isOn ? UITheme.ok : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(isOn ? UITheme.goldInk : UITheme.muted)
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    // MARK: - 1-Tap Quick Device Picker
+    private func quickDevicePickerRow(for port: PortID) -> some View {
+        let curName = ble.portLabels[port] ?? ""
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(QuickDevicePreset.all) { preset in
+                    let isOn = (curName == preset.name)
+                    Button {
+                        ble.applyQuickDevice(preset, to: port)
+                        draftPortName = preset.name
+                    } label: {
+                        Text("\(preset.shortTitle) · \(Int(preset.wh))Wh")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .padding(.horizontal, 9).padding(.vertical, 5)
+                            .background(
+                                Capsule()
+                                    .fill(isOn ? ble.accentColor.opacity(0.16) : Color.black.opacity(0.36))
+                                    .overlay(Capsule().stroke(isOn ? ble.accentColor.opacity(0.6) : UITheme.line, lineWidth: 1))
+                            )
+                            .foregroundColor(isOn ? ble.accentColor : UITheme.muted)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
 }
 
-// MARK: - Desk OLED Power Meter Mode (Full-Screen Always-On)
+// MARK: - Desk OLED Power Meter Mode (Full-Screen Always-On · 3 Watch Faces)
 struct DeskModeView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @Environment(\.dismiss) private var dismiss
@@ -715,32 +787,36 @@ struct DeskModeView: View {
         let maxW = ble.profile.maxWatts
         let pct = min(1.0, max(0.0, ble.totalWatts / maxW))
         let activePorts = ble.profile.ports
+        let isRed = (ble.deskTheme == .red)
+        let primaryTint: Color = isRed ? Color(red: 1.0, green: 0.27, blue: 0.23) : ble.accentColor
+        let mainText: Color = isRed ? Color(red: 1.0, green: 0.27, blue: 0.23) : .white
+        let subText: Color = isRed ? Color(red: 0.60, green: 0.12, blue: 0.12) : UITheme.muted
 
         ZStack {
             Color.black.ignoresSafeArea()
 
-            VStack(spacing: 18) {
+            VStack(spacing: 16) {
                 // Top bar: clock + temp + exit
                 HStack(spacing: 10) {
                     Text(Self.clockFormatter.string(from: ble.timerTickNow))
                         .font(.system(size: 18, weight: .bold, design: .monospaced))
                         .monospacedDigit()
-                        .foregroundColor(UITheme.muted)
+                        .foregroundColor(subText)
 
                     Spacer()
 
                     if let temp = ble.temperatureC {
                         HStack(spacing: 4) {
                             Circle()
-                                .fill(temp >= ble.hotThresholdC ? UITheme.bad : UITheme.ok)
+                                .fill(isRed ? primaryTint : (temp >= ble.hotThresholdC ? UITheme.bad : UITheme.ok))
                                 .frame(width: 7, height: 7)
                             Text("\(temp) °C")
                                 .font(.system(size: 13, weight: .bold, design: .monospaced))
-                                .foregroundColor(temp >= ble.hotThresholdC ? UITheme.bad : UITheme.text)
+                                .foregroundColor(isRed ? primaryTint : (temp >= ble.hotThresholdC ? UITheme.bad : UITheme.text))
                         }
                         .padding(.horizontal, 11)
                         .padding(.vertical, 5)
-                        .background(Capsule().fill(Color(white: 0.08)).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                        .background(Capsule().fill(Color(white: 0.06)).overlay(Capsule().stroke(isRed ? Color(red: 0.35, green: 0.08, blue: 0.08) : UITheme.line, lineWidth: 1)))
                     }
 
                     Button { dismiss() } label: {
@@ -750,52 +826,115 @@ struct DeskModeView: View {
                             Text("Thoát")
                                 .font(.system(size: 12.5, weight: .bold))
                         }
-                        .foregroundColor(.white)
+                        .foregroundColor(mainText)
                         .padding(.horizontal, 13)
                         .padding(.vertical, 6)
-                        .background(Capsule().fill(Color(white: 0.12)).overlay(Capsule().stroke(UITheme.lineHi, lineWidth: 1)))
+                        .background(Capsule().fill(Color(white: 0.10)).overlay(Capsule().stroke(isRed ? Color(red: 0.45, green: 0.1, blue: 0.1) : UITheme.lineHi, lineWidth: 1)))
                     }
                     .buttonStyle(.plain)
                 }
 
+                // 3-Theme Watch Face Picker
+                HStack(spacing: 6) {
+                    ForEach(DeskOLEDTheme.allCases) { theme in
+                        let on = (ble.deskTheme == theme)
+                        Button(theme.title) {
+                            withAnimation(.easeInOut(duration: 0.2)) { ble.deskTheme = theme }
+                        }
+                        .font(.system(size: 11, weight: .bold))
+                        .padding(.horizontal, 11).padding(.vertical, 5)
+                        .background(
+                            Capsule()
+                                .fill(on ? primaryTint.opacity(0.18) : Color(white: 0.07))
+                                .overlay(Capsule().stroke(on ? primaryTint.opacity(0.6) : (isRed ? Color(red: 0.28, green: 0.06, blue: 0.06) : UITheme.line), lineWidth: 1))
+                        )
+                        .foregroundColor(on ? primaryTint : subText)
+                        .buttonStyle(.plain)
+                    }
+                }
+
                 Spacer(minLength: 4)
 
-                // Giant Wattage Display
-                VStack(spacing: 8) {
-                    Text(ble.currentMode?.title.uppercased() ?? ble.profile.title.uppercased())
-                        .font(.system(size: 11.5, weight: .bold, design: .monospaced))
-                        .tracking(2)
-                        .foregroundColor(ble.accentColor)
-
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(String(format: "%.1f", ble.totalWatts))
-                            .font(.system(size: 76, weight: .black, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundColor(.white)
-                            .minimumScaleFactor(0.5)
-                            .lineLimit(1)
-                        Text("W")
-                            .font(.system(size: 28, weight: .bold, design: .monospaced))
-                            .foregroundColor(ble.accentColor)
-                    }
-
-                    // Gold Progress Bar
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Color(white: 0.12))
-                            Capsule()
-                                .fill(LinearGradient(colors: [ble.accentColor.opacity(0.8), ble.accentColor], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(8, geo.size.width * CGFloat(pct)))
+                // Center Display: Speed Gauge OR Giant Digital Wattage
+                if ble.deskTheme == .gauge {
+                    VStack(spacing: 10) {
+                        ZStack {
+                            Circle()
+                                .trim(from: 0, to: 0.75)
+                                .stroke(Color(white: 0.12), style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                                .rotationEffect(.degrees(135))
+                            Circle()
+                                .trim(from: 0, to: CGFloat(0.75 * pct))
+                                .stroke(
+                                    LinearGradient(colors: [primaryTint.opacity(0.75), primaryTint], startPoint: .leading, endPoint: .trailing),
+                                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
+                                )
+                                .rotationEffect(.degrees(135))
                                 .animation(.easeOut(duration: 0.35), value: pct)
-                        }
-                    }
-                    .frame(height: 8)
-                    .frame(maxWidth: 360)
 
-                    Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W · \(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh))")
-                        .font(.system(size: 12, design: .monospaced))
-                        .foregroundColor(UITheme.muted)
-                        .padding(.top, 2)
+                            VStack(spacing: 4) {
+                                Text(ble.currentMode?.title.uppercased() ?? "POWER")
+                                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                    .tracking(1.8)
+                                    .foregroundColor(primaryTint)
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text(String(format: "%.1f", ble.totalWatts))
+                                        .font(.system(size: 52, weight: .black, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundColor(.white)
+                                        .minimumScaleFactor(0.5)
+                                        .lineLimit(1)
+                                    Text("W")
+                                        .font(.system(size: 20, weight: .bold, design: .monospaced))
+                                        .foregroundColor(primaryTint)
+                                }
+                                Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W")
+                                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                    .foregroundColor(UITheme.muted)
+                            }
+                        }
+                        .frame(width: 232, height: 232)
+
+                        Text("\(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh))")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(UITheme.muted)
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        Text(ble.currentMode?.title.uppercased() ?? ble.profile.title.uppercased())
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .tracking(2)
+                            .foregroundColor(primaryTint)
+
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(String(format: "%.1f", ble.totalWatts))
+                                .font(.system(size: 76, weight: .black, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundColor(mainText)
+                                .minimumScaleFactor(0.5)
+                                .lineLimit(1)
+                            Text("W")
+                                .font(.system(size: 28, weight: .bold, design: .monospaced))
+                                .foregroundColor(primaryTint)
+                        }
+
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(isRed ? Color(red: 0.14, green: 0.03, blue: 0.03) : Color(white: 0.12))
+                                Capsule()
+                                    .fill(LinearGradient(colors: [primaryTint.opacity(0.7), primaryTint], startPoint: .leading, endPoint: .trailing))
+                                    .frame(width: max(8, geo.size.width * CGFloat(pct)))
+                                    .animation(.easeOut(duration: 0.35), value: pct)
+                            }
+                        }
+                        .frame(height: 8)
+                        .frame(maxWidth: 360)
+
+                        Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W · \(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh))")
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundColor(subText)
+                            .padding(.top, 2)
+                    }
                 }
 
                 Spacer(minLength: 4)
@@ -806,24 +945,25 @@ struct DeskModeView: View {
                         let r = ble.ports[p] ?? PortReading(id: p)
                         let live = r.status == .charging
                         let isPortOn = ble.portEnabled[p] ?? true
+                        let pTint: Color = isRed ? primaryTint : p.color
                         VStack(spacing: 4) {
                             Text(p.shortLabel)
                                 .font(.system(size: 11.5, weight: .heavy, design: .monospaced))
-                                .foregroundColor(live ? p.color : UITheme.muted)
+                                .foregroundColor(live ? pTint : subText)
                             Text(!isPortOn && !live ? "OFF" : String(format: "%.1fW", r.powerW))
                                 .font(.system(size: activePorts.count == 4 ? 17 : 21, weight: .bold, design: .monospaced))
                                 .monospacedDigit()
-                                .foregroundColor(!isPortOn && !live ? UITheme.bad : (live ? .white : UITheme.dim))
+                                .foregroundColor(!isPortOn && !live ? UITheme.bad : (live ? mainText : subText.opacity(0.6)))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                             Text(String(format: "%.1fV · %.1fA", r.voltageV, r.currentA))
                                 .font(.system(size: 9.5, design: .monospaced))
-                                .foregroundColor(UITheme.muted)
+                                .foregroundColor(subText)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.75)
                             Text(r.protocolBadge)
                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundColor(live ? p.color : UITheme.dim)
+                                .foregroundColor(live ? pTint : subText.opacity(0.6))
                                 .lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
@@ -831,8 +971,8 @@ struct DeskModeView: View {
                         .padding(.horizontal, 4)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(Color(white: 0.05))
-                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(live ? p.color.opacity(0.45) : Color(white: 0.14), lineWidth: 1))
+                                .fill(isRed ? Color(red: 0.05, green: 0.01, blue: 0.01) : Color(white: 0.05))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(live ? pTint.opacity(0.48) : (isRed ? Color(red: 0.22, green: 0.05, blue: 0.05) : Color(white: 0.14)), lineWidth: 1))
                         )
                     }
                 }
