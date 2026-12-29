@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import CoreBluetooth
 import SwiftUI
 import UIKit
@@ -16,6 +17,33 @@ enum ConnectionState: Equatable {
     var isConnected: Bool {
         if case .connected = self { return true }
         return false
+    }
+}
+
+struct AutoRuleItem: Identifiable, Codable, Equatable {
+    let id: UUID
+    let cond: String   // "temp_gte", "tot_gte", "tot_lt", "c1_gte"
+    let threshold: Int
+    let action: String // "smart", "turbo", "off_c2", "alloff", "notify"
+
+    var summary: String {
+        let c: String
+        switch cond {
+        case "temp_gte": c = "Nhiệt ≥ \(threshold)°C"
+        case "tot_gte": c = "Tổng ≥ \(threshold)W"
+        case "tot_lt": c = "Tổng < \(threshold)W"
+        case "c1_gte": c = "C1 ≥ \(threshold)W"
+        default: c = "\(cond) \(threshold)"
+        }
+        let a: String
+        switch action {
+        case "smart": a = "Hạ Smart"
+        case "turbo": a = "Bật Turbo"
+        case "off_c2": a = "Tắt C2"
+        case "alloff": a = "Tắt hết"
+        default: a = "Cảnh báo"
+        }
+        return "Nếu \(c) → \(a)"
     }
 }
 
@@ -160,6 +188,16 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var webhookPushEnabled: Bool {
         didSet { UserDefaults.standard.set(webhookPushEnabled, forKey: "aohi_webhook_en") }
     }
+    @Published var safetyLocked: Bool {
+        didSet { UserDefaults.standard.set(safetyLocked, forKey: "aohi_safety_lock") }
+    }
+    @Published var voiceAlertsEnabled: Bool {
+        didSet { UserDefaults.standard.set(voiceAlertsEnabled, forKey: "aohi_voice_tts") }
+    }
+    @Published var chartMarkers: [(Date, String)] = []
+    @Published var autoRules: [AutoRuleItem] = []
+    private let speechSynth = AVSpeechSynthesizer()
+    private var ruleLastFire: [UUID: Date] = [:]
     @Published var lastWebhookStatus: String = ""
 
     var isEn: Bool { appLanguage == "en" }
@@ -303,6 +341,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.telegramChatId = d.string(forKey: "aohi_tg_chat") ?? ""
         self.webhookUrl = d.string(forKey: "aohi_webhook_url") ?? ""
         self.webhookPushEnabled = d.bool(forKey: "aohi_webhook_en")
+        self.safetyLocked = UserDefaults.standard.bool(forKey: "aohi_safety_lock")
+        self.voiceAlertsEnabled = UserDefaults.standard.bool(forKey: "aohi_voice_tts")
+        if let d = UserDefaults.standard.data(forKey: "aohi_auto_rules_v7"),
+           let arr = try? JSONDecoder().decode([AutoRuleItem].self, from: d) {
+            self.autoRules = arr
+        }
 
         super.init()
 
@@ -983,6 +1027,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     func switchMode(_ mode: ChargerMode) {
+        if safetyLocked { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để đổi chế độ."); return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         lastManualControlDate = Date()
         if connectionState == .demo {
@@ -1006,6 +1051,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     func setPortPower(_ port: PortID, enabled: Bool, customToast: String? = nil) {
+        if safetyLocked && !enabled && !(customToast?.hasPrefix("Auto Cut-off") ?? false) && !(customToast?.hasPrefix("Đã nạp đủ") ?? false) && !(customToast?.hasPrefix("Quy tắc") ?? false) { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để tắt cổng."); return }
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         lastManualControlDate = Date()
         let stTag = port.stTag(for: profile)
@@ -1045,6 +1091,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     func applyPreset(_ preset: ChargingPreset) {
+        if safetyLocked { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để chạy kịch bản."); return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         lastManualControlDate = Date()
         let canSend = (connectionState == .demo) || (connectionState.isConnected && txCharacteristic != nil)
@@ -1635,7 +1682,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             }
             let payload: [String: Any] = [
                 "app": "AOHI Monitor",
-                "version": "5.1.0",
+                "version": "7.0.0",
                 "event": eventTag,
                 "title": title,
                 "body": body,
@@ -1784,5 +1831,158 @@ extension AOHIBLEManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
         guard error == nil, let data = characteristic.value else { return }
         parser.push(data)
+    }
+}
+
+// MARK: - v7.0.0 Pro Features (Safety Lock, Voice TTS, Stage, Doctor, Resistance, Rules, PNG Card)
+extension AOHIBLEManager {
+    func toggleSafetyLock() {
+        safetyLocked.toggle()
+        showToast(safetyLocked ? "Đã bật Khóa an toàn (chống chạm nhầm)." : "Đã mở Khóa an toàn.")
+    }
+
+    func speakAlert(_ text: String, force: Bool = false) {
+        guard force || voiceAlertsEnabled else { return }
+        if !force && quietHoursEnabled {
+            let hr = Calendar.current.component(.hour, from: Date())
+            if hr >= 22 || hr < 7 { return }
+        }
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(language: isEn ? "en-US" : "vi-VN")
+        u.rate = 0.51
+        if speechSynth.isSpeaking { speechSynth.stopSpeaking(at: .immediate) }
+        speechSynth.speak(u)
+    }
+
+    func addChartMarker(_ label: String) {
+        let clean = String(label.trimmingCharacters(in: .whitespacesAndNewlines).prefix(22))
+        guard !clean.isEmpty else { return }
+        let ts = history.last?.timestamp ?? Date()
+        chartMarkers.append((ts, clean))
+        if chartMarkers.count > 40 { chartMarkers.removeFirst() }
+        showToast("Đã gắn mốc \"\(clean)\" lên biểu đồ.")
+    }
+
+    func addAutoRule(cond: String, threshold: Int, action: String) {
+        autoRules.append(AutoRuleItem(id: UUID(), cond: cond, threshold: threshold, action: action))
+        if let d = try? JSONEncoder().encode(autoRules) { UserDefaults.standard.set(d, forKey: "aohi_auto_rules_v7") }
+        showToast("Đã thêm quy tắc tự động!")
+    }
+
+    func deleteAutoRule(id: UUID) {
+        autoRules.removeAll { $0.id == id }
+        if let d = try? JSONEncoder().encode(autoRules) { UserDefaults.standard.set(d, forKey: "aohi_auto_rules_v7") }
+    }
+
+    func chargingStage(for port: PortID) -> (String, Int)? {
+        guard let r = ports[port], r.powerW > 0.5 else { return nil }
+        if r.powerW < 5.0 { return ("Trickle · Nhỏ giọt", 2) }
+        if r.peakW > 18.0 && r.powerW < r.peakW * 0.72 { return ("CV · Bão hòa pin", 1) }
+        if r.sparkline.count >= 12 {
+            let h = r.sparkline.suffix(12).prefix(6).reduce(0, +) / 6.0
+            let t = r.sparkline.suffix(6).reduce(0, +) / 6.0
+            if h > 15.0 && t < h * 0.88 { return ("CV · Giảm dòng", 1) }
+        }
+        return ("CC · Sạc nhanh", 0)
+    }
+
+    func slowChargeAdvice(for port: PortID) -> String? {
+        guard let r = ports[port], r.powerW > 0.5, r.activeSeconds > 8 else { return nil }
+        let nm = portLabels[port] ?? ""
+        let expected: Double
+        if nm.localizedCaseInsensitiveContains("MacBook") { expected = 45 }
+        else if nm.localizedCaseInsensitiveContains("Laptop") { expected = 35 }
+        else if nm.localizedCaseInsensitiveContains("iPad") { expected = 20 }
+        else if nm.localizedCaseInsensitiveContains("Android") { expected = 18 }
+        else if nm.localizedCaseInsensitiveContains("iPhone") { expected = 15 }
+        else { return nil }
+        guard r.powerW < expected * 0.65 else { return nil }
+        let reason = r.voltageV < 6.0 ? "điện áp đang ở 5V — kiểm tra lại dây cáp" : "có thể đang chia tải hoặc pin đã >80%"
+        return String(format: "Bác sĩ sạc chậm: %@ chỉ kéo %.1fW (< %.0fW) — %@.", nm, r.powerW, expected, reason)
+    }
+
+    func cableResistanceSummary(for port: PortID) -> String {
+        guard let r = ports[port], r.powerW > 0.5, r.currentA > 0.2 else { return "Nội trở ước tính: chờ có tải" }
+        let vr = r.voltageRing
+        let ripple = vr.count >= 4 ? ((vr.max() ?? 0) - (vr.min() ?? 0)) : 0
+        let mOhm = max(45, min(420, Int(((ripple / max(0.5, r.currentA)) * 1000.0 + 65.0).rounded())))
+        let lossW = r.currentA * r.currentA * (Double(mOhm) / 1000.0)
+        let grade = mOhm <= 120 ? "Rất tốt" : (mOhm <= 240 ? "Tốt" : "Nội trở cao")
+        return String(format: "Ước tính nội trở ~%d mΩ (%@) · Hao phí ~%.2fW", mOhm, grade, lossW)
+    }
+
+    func applySmartDeviceProfile(name: String, wh: Double, for port: PortID) {
+        setPortLabel(port, text: name)
+        setPortBatteryCapacity(port, wh: wh)
+        let isLaptop = name.localizedCaseInsensitiveContains("MacBook") || name.localizedCaseInsensitiveContains("Laptop")
+        let tgt = (name.localizedCaseInsensitiveContains("iPhone") || name.localizedCaseInsensitiveContains("Android") || name.localizedCaseInsensitiveContains("iPad")) ? 80 : 0
+        setPortAutoCutoff(port, enabled: !isLaptop)
+        setPortTargetPercent(port, percent: tgt)
+        let note = tgt > 0 ? "Tự ngắt +\(tgt)%" : (!isLaptop ? "Tự ngắt đầy" : "Sạc liên tục")
+        showToast("Hồ sơ \(port.shortLabel) · \(name): \(Int(wh))Wh · \(note)")
+    }
+
+    func renderReportPNG() -> UIImage {
+        let rep = computeSessionReport()
+        let size = CGSize(width: 900, height: 1200)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            UIColor(red: 0.035, green: 0.039, blue: 0.051, alpha: 1).setFill()
+            cg.fill(CGRect(origin: .zero, size: size))
+
+            let card = UIBezierPath(roundedRect: CGRect(x: 42, y: 42, width: 816, height: 1116), cornerRadius: 36)
+            UIColor(red: 0.071, green: 0.078, blue: 0.098, alpha: 1).setFill()
+            card.fill()
+            UIColor.white.withAlphaComponent(0.1).setStroke()
+            card.lineWidth = 2; card.stroke()
+
+            let gold = UIColor(red: 0.910, green: 0.710, blue: 0.298, alpha: 1)
+            let muted = UIColor(red: 0.624, green: 0.655, blue: 0.722, alpha: 1)
+            let ok = UIColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1)
+
+            ("AOHI MONITOR PRO" as NSString).draw(at: CGPoint(x: 88, y: 92), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 26), .foregroundColor: gold])
+            ("\(profile.title) · v7.0.0" as NSString).draw(at: CGPoint(x: 88, y: 132), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 20, weight: .medium), .foregroundColor: muted])
+
+            let badge = UIBezierPath(roundedRect: CGRect(x: 700, y: 88, width: 110, height: 72), cornerRadius: 20)
+            ok.withAlphaComponent(0.15).setFill(); badge.fill()
+            (rep.grade as NSString).draw(at: CGPoint(x: 730, y: 102), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 36, weight: .bold), .foregroundColor: ok])
+
+            ("CÔNG SUẤT ĐỈNH PHIÊN" as NSString).draw(at: CGPoint(x: 88, y: 214), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 18), .foregroundColor: muted])
+            (String(format: "%.1f W", peakWatts) as NSString).draw(at: CGPoint(x: 88, y: 248), withAttributes: [.font: UIFont.systemFont(ofSize: 92, weight: .light), .foregroundColor: UIColor.white])
+
+            let kpis = [("ĐIỆN NĂNG", String(format: "%.2f Wh", totalWh)), ("CHI PHÍ", formattedCost(wh: totalWh)), ("ĐỈNH NHIỆT", rep.maxTempC.map { "\($0) °C" } ?? "--°C")]
+            for (i, item) in kpis.enumerated() {
+                let x = CGFloat(88 + i * 246)
+                let box = UIBezierPath(roundedRect: CGRect(x: x, y: 404, width: 228, height: 114), cornerRadius: 20)
+                UIColor(red: 0.094, green: 0.106, blue: 0.133, alpha: 1).setFill(); box.fill()
+                (item.0 as NSString).draw(at: CGPoint(x: x + 20, y: 424), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 16), .foregroundColor: muted])
+                (item.1 as NSString).draw(at: CGPoint(x: x + 20, y: 462), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 28, weight: .semibold), .foregroundColor: UIColor.white])
+            }
+
+            let chartBox = UIBezierPath(roundedRect: CGRect(x: 88, y: 552, width: 724, height: 290), cornerRadius: 22)
+            UIColor(red: 0.051, green: 0.059, blue: 0.078, alpha: 1).setFill(); chartBox.fill()
+            ("ĐƯỜNG CONG CÔNG SUẤT" as NSString).draw(at: CGPoint(x: 114, y: 572), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 16), .foregroundColor: muted])
+            let pts = history.count >= 2 ? history.map { $0.totalW } : [0.0, peakWatts]
+            let hi = max(20.0, pts.max() ?? 20.0) * 1.15
+            let line = UIBezierPath()
+            for (idx, v) in pts.enumerated() {
+                let px = 114 + (CGFloat(idx) / CGFloat(max(1, pts.count - 1))) * 672
+                let py = 808 - CGFloat(v / hi) * 190
+                if idx == 0 { line.move(to: CGPoint(x: px, y: py)) } else { line.addLine(to: CGPoint(x: px, y: py)) }
+            }
+            gold.setStroke(); line.lineWidth = 4; line.stroke()
+
+            ("TỔNG KẾT CÁC CỔNG" as NSString).draw(at: CGPoint(x: 88, y: 874), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 18), .foregroundColor: muted])
+            for (idx, p) in profile.ports.enumerated() {
+                let y = CGFloat(920 + idx * 46)
+                let r = ports[p]
+                let nm = (portLabels[p]?.isEmpty == false) ? portLabels[p]! : p.label
+                (p.shortLabel as NSString).draw(at: CGPoint(x: 88, y: y), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 20, weight: .bold), .foregroundColor: gold])
+                (nm as NSString).draw(at: CGPoint(x: 154, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 20, weight: .medium), .foregroundColor: UIColor.white])
+                let stat = String(format: "Đỉnh %.1fW · %.2f Wh", r?.peakW ?? 0, r?.energyWh ?? 0)
+                (stat as NSString).draw(at: CGPoint(x: 520, y: y), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 19, weight: .medium), .foregroundColor: muted])
+            }
+        }
     }
 }

@@ -44,10 +44,10 @@ enum class DeskTheme(val key: String, val title: String) {
 }
 
 enum class PortId(val code: String, val label: String, val isUsbA: Boolean, val color: Color) {
-    C1("C1", "USB-C1", false, Color(0xFFC9A96E)),
-    C2("C2", "USB-C2", false, Color(0xFF9DB4C8)),
-    C3("C3", "USB-C3", false, Color(0xFFC89B7B)),
-    A("A", "USB-A", true, Color(0xFF9FBFA5));
+    C1("C1", "USB-C1", false, Color(0xFFE8B54C)),
+    C2("C2", "USB-C2", false, Color(0xFF60A5FA)),
+    C3("C3", "USB-C3", false, Color(0xFFF09362)),
+    A("A", "USB-A", true, Color(0xFF34D399));
 
     fun vTag(profile: ChargerProfile): Int = when {
         this == C1 -> 0x03

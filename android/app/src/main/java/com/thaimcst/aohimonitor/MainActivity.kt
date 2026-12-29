@@ -255,7 +255,7 @@ private fun AohiNativeRoot(
                             strokeWidth = 1f
                         )
                     },
-                    containerColor = Color(0xFF000000),
+                    containerColor = Color(0xFF0C0E12),
                     contentColor = AohiColors.Text,
                     tonalElevation = 0.dp
                 ) {
@@ -382,12 +382,30 @@ private fun AohiTopBar(state: AohiUiState, vm: AohiBleViewModel) {
             }
         }
 
-        // Desk OLED Mode button
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(AohiColors.Surface)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // Safety Lock button (v7.0)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (state.safetyLocked) AohiColors.Gold.copy(alpha = 0.16f) else AohiColors.Surface)
+                    .border(1.dp, if (state.safetyLocked) AohiColors.Gold.copy(alpha = 0.55f) else AohiColors.Line, CircleShape)
+                    .clickable { vm.toggleSafetyLock() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (state.safetyLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    contentDescription = "Khóa an toàn",
+                    tint = if (state.safetyLocked) AohiColors.Gold else AohiColors.Muted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            // Desk OLED Mode button
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(AohiColors.Surface)
                 .border(1.dp, AohiColors.Line, CircleShape)
                 .clickable { vm.setShowDeskMode(true) },
             contentAlignment = Alignment.Center

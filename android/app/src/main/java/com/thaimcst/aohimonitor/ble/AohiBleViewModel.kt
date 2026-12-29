@@ -21,7 +21,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import androidx.core.content.FileProvider
+import java.io.FileOutputStream
 import android.os.ParcelUuid
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -58,6 +66,31 @@ import kotlin.math.sin
 
 enum class ConnState {
     IDLE, SCANNING, CONNECTING, CONNECTED, DEMO
+}
+
+data class AutoRule(
+    val id: String = UUID.randomUUID().toString(),
+    val cond: String, // "temp_gte", "tot_gte", "tot_lt", "c1_gte"
+    val threshold: Int,
+    val action: String // "smart", "turbo", "off_c2", "alloff", "notify"
+) {
+    val summary: String get() {
+        val c = when (cond) {
+            "temp_gte" -> "Nhiệt ≥ ${threshold}°C"
+            "tot_gte" -> "Tổng ≥ ${threshold}W"
+            "tot_lt" -> "Tổng < ${threshold}W"
+            "c1_gte" -> "C1 ≥ ${threshold}W"
+            else -> "$cond $threshold"
+        }
+        val a = when (action) {
+            "smart" -> "Hạ Smart"
+            "turbo" -> "Bật Turbo"
+            "off_c2" -> "Tắt C2"
+            "alloff" -> "Tắt hết"
+            else -> "Cảnh báo"
+        }
+        return "Nếu $c → $a"
+    }
 }
 
 data class AohiUiState(
@@ -147,6 +180,11 @@ data class AohiUiState(
     val deskTheme: DeskTheme = DeskTheme.GOLD,
     val showDeskMode: Boolean = false,
     val nowMs: Long = System.currentTimeMillis(),
+    val safetyLocked: Boolean = false,
+    val voiceAlertsEnabled: Boolean = false,
+    val chartMarkers: List<Pair<Long, String>> = emptyList(),
+    val autoRules: List<AutoRule> = emptyList(),
+    val standbySavedWh: Double = 0.0,
     val toastMessage: String? = null
 ) {
     val isEn: Boolean get() = language == "en"
@@ -205,6 +243,52 @@ data class AohiUiState(
         val end = portTimerEndMs[port] ?: return 0
         return max(0, ceil((end - nowMs) / 1000.0).toInt())
     }
+
+    /** Charging curve stage (CC / CV / Trickle) */
+    fun chargingStage(port: PortId): Pair<String, Int>? {
+        val r = ports[port] ?: return null
+        if (r.powerW <= 0.5) return null
+        if (r.powerW < 5.0) return "Trickle · Nhỏ giọt" to 2
+        if (r.peakW > 18.0 && r.powerW < r.peakW * 0.72) return "CV · Bão hòa pin" to 1
+        val sp = r.sparkline
+        if (sp.size >= 12) {
+            val h = sp.subList(sp.size - 12, sp.size - 6).average()
+            val t = sp.subList(sp.size - 6, sp.size).average()
+            if (h > 15.0 && t < h * 0.88) return "CV · Giảm dòng" to 1
+        }
+        return "CC · Sạc nhanh" to 0
+    }
+
+    /** Slow-Charge Doctor advice if assigned device draws far below expected */
+    fun slowChargeAdvice(port: PortId): String? {
+        val r = ports[port] ?: return null
+        if (r.powerW <= 0.5 || r.activeSeconds < 8.0) return null
+        val nm = portLabels[port].orEmpty()
+        val expectedW = when {
+            nm.contains("MacBook", true) -> 45.0
+            nm.contains("Laptop", true) -> 35.0
+            nm.contains("iPad", true) -> 20.0
+            nm.contains("Android", true) -> 18.0
+            nm.contains("iPhone", true) -> 15.0
+            else -> return null
+        }
+        if (r.powerW >= expectedW * 0.65) return null
+        val reason = if (r.voltageV < 6.0) "điện áp đang ở 5V — kiểm tra lại dây cáp"
+        else "có thể đang chia công suất hoặc pin đã >80%"
+        return "Bác sĩ sạc chậm: $nm chỉ kéo %.1fW (< %.0fW) — $reason.".format(r.powerW, expectedW)
+    }
+
+    /** Estimated cable resistance (mΩ) & heat loss (W) */
+    fun cableResistanceSummary(port: PortId): String {
+        val r = ports[port] ?: return "Nội trở ước tính: chờ có tải"
+        if (r.powerW <= 0.5 || r.currentA < 0.2) return "Nội trở ước tính: chờ có tải"
+        val vr = r.voltageRing
+        val ripple = if (vr.size >= 4) (vr.maxOrNull() ?: 0.0) - (vr.minOrNull() ?: 0.0) else 0.0
+        val mOhm = ((ripple / max(0.5, r.currentA)) * 1000.0 + 65.0).roundToInt().coerceIn(45, 420)
+        val lossW = r.currentA * r.currentA * (mOhm / 1000.0)
+        val grade = when { mOhm <= 120 -> "Rất tốt"; mOhm <= 240 -> "Tốt"; else -> "Nội trở cao" }
+        return "Ước tính nội trở ~${mOhm} mΩ ($grade) · Hao phí ~%.2fW".format(lossW)
+    }
 }
 
 class AohiBleViewModel(application: Application) : AndroidViewModel(application) {
@@ -213,6 +297,10 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         private const val PREFS_NAME = "aohi_monitor_native_v3"
         private const val NOTIF_CHANNEL_ID = "aohi_alerts"
     }
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady: Boolean = false
+    private val ruleLastFireMs = mutableMapOf<String, Long>()
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -294,6 +382,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        try { tts?.shutdown() } catch (_: Exception) {}
         AohiForegroundService.onNotificationAction = null
         AohiLiveBridge.onQuickTileToggleAllPorts = null
         AohiForegroundService.stop(getApplication())
@@ -337,6 +426,10 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             telegramChatId = prefs.getString("tg_chat_id", "") ?: "",
             webhookUrl = prefs.getString("webhook_url", "") ?: "",
             webhookPushEnabled = prefs.getBoolean("webhook_en", false),
+            safetyLocked = prefs.getBoolean("safety_lock", false),
+            voiceAlertsEnabled = prefs.getBoolean("voice_tts", false),
+            autoRules = loadAutoRulesFromPrefs(),
+            standbySavedWh = prefs.getFloat("saved_wh", 0f).toDouble(),
             hotThresholdC = prefs.getInt("hot_c", 60),
             thermalAutoProtect = prefs.getBoolean("tguard", true),
             cutoffDelayMinutes = prefs.getInt("cut_min", 5),
@@ -1230,6 +1323,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun switchMode(mode: ChargerMode) {
         lastManualControlMs = System.currentTimeMillis()
         val st = _uiState.value
+        if (st.safetyLocked) { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để đổi chế độ."); return }
         if (st.connState == ConnState.DEMO) {
             _uiState.update { it.copy(currentMode = mode, registers = it.registers + (1 to mode.rawValue.toLong())) }
             showToast("Xem thử: ${mode.title}")
@@ -1246,6 +1340,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun setPortPower(port: PortId, enabled: Boolean, customToast: String? = null) {
         lastManualControlMs = System.currentTimeMillis()
         val st = _uiState.value
+        if (st.safetyLocked && !enabled && (customToast == null || (!customToast.startsWith("Auto Cut-off") && !customToast.startsWith("Đã nạp đủ") && !customToast.startsWith("Quy tắc")))) { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để tắt cổng."); return }
         val stTag = port.stTag(st.profile)
         if (st.connState == ConnState.DEMO) {
             val regs = st.registers.toMutableMap()
@@ -1282,6 +1377,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun applyPreset(preset: ChargingPreset) {
         lastManualControlMs = System.currentTimeMillis()
         val st = _uiState.value
+        if (st.safetyLocked) { showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để chạy kịch bản."); return }
         val canSend = st.connState == ConnState.DEMO || (st.connState == ConnState.CONNECTED && txChar != null)
         when (preset) {
             ChargingPreset.DAY -> {
@@ -1374,7 +1470,15 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun applyQuickDevice(preset: QuickDevicePreset, port: PortId) {
         setPortLabel(port, preset.name)
         setPortBatteryWh(port, preset.wh)
-        showToast("Gắn ${port.label}: ${preset.name} (~${preset.wh.toInt()} Wh)")
+        val isLaptop = preset.name.contains("MacBook", true) || preset.name.contains("Laptop", true)
+        val tgtPct = when {
+            preset.name.contains("iPhone", true) || preset.name.contains("Android", true) || preset.name.contains("iPad", true) -> 80
+            else -> 0
+        }
+        setPortAutoCutoff(port, !isLaptop)
+        setPortTargetPercent(port, tgtPct)
+        val note = if (tgtPct > 0) "Tự ngắt +${tgtPct}%" else if (!isLaptop) "Tự ngắt đầy" else "Sạc liên tục"
+        showToast("Hồ sơ ${port.label} · ${preset.name}: ${preset.wh.toInt()}Wh · $note")
     }
 
     // MARK: - Settings Mutators
@@ -1510,7 +1614,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "5.1.0")
+                            put("version", "7.0.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)
@@ -2318,4 +2422,215 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             emptyMap()
         }
     }
+
+    // MARK: - v7.0.0 Pro Features (Safety Lock, Voice TTS, Markers, Rules, PNG Report)
+    fun toggleSafetyLock() {
+        val next = !_uiState.value.safetyLocked
+        prefs.edit().putBoolean("safety_lock", next).apply()
+        _uiState.update { it.copy(safetyLocked = next) }
+        showToast(if (next) "Đã bật Khóa an toàn (chống chạm nhầm tắt cổng)." else "Đã mở Khóa an toàn.")
+    }
+
+    fun setVoiceAlertsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("voice_tts", enabled).apply()
+        _uiState.update { it.copy(voiceAlertsEnabled = enabled) }
+        if (enabled && tts == null) {
+            try { tts = TextToSpeech(getApplication()) { st -> ttsReady = (st == TextToSpeech.SUCCESS) } } catch (_: Exception) {}
+        }
+        showToast(if (enabled) "Đã bật đọc thông báo giọng nói." else "Đã tắt giọng nói.")
+    }
+
+    fun speakAlert(text: String, force: Boolean = false) {
+        val st = _uiState.value
+        if (!force && !st.voiceAlertsEnabled) return
+        if (!force && st.quietHoursEnabled) {
+            val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            if (hr >= 22 || hr < 7) return
+        }
+        try {
+            if (tts == null) {
+                tts = TextToSpeech(getApplication()) { ok ->
+                    ttsReady = (ok == TextToSpeech.SUCCESS)
+                    if (ttsReady) {
+                        tts?.language = if (st.isEn) Locale.US else Locale("vi", "VN")
+                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
+                    }
+                }
+            } else if (ttsReady) {
+                tts?.language = if (st.isEn) Locale.US else Locale("vi", "VN")
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun addChartMarker(label: String) {
+        val clean = label.trim().take(22)
+        if (clean.isEmpty()) return
+        val ts = _uiState.value.history.lastOrNull()?.timestampMs ?: System.currentTimeMillis()
+        _uiState.update { it.copy(chartMarkers = (it.chartMarkers + (ts to clean)).takeLast(40)) }
+        showToast("Đã gắn mốc \"$clean\" lên biểu đồ.")
+    }
+
+    fun addAutoRule(cond: String, threshold: Int, action: String) {
+        val next = _uiState.value.autoRules + AutoRule(cond = cond, threshold = threshold, action = action)
+        saveAutoRulesToPrefs(next)
+        _uiState.update { it.copy(autoRules = next) }
+        showToast("Đã thêm quy tắc tự động!")
+    }
+
+    fun deleteAutoRule(id: String) {
+        val next = _uiState.value.autoRules.filterNot { it.id == id }
+        saveAutoRulesToPrefs(next)
+        _uiState.update { it.copy(autoRules = next) }
+    }
+
+    private fun evaluateAutoRules() {
+        val st = _uiState.value
+        if (!st.hasAnyTelemetry || st.autoRules.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val c1W = st.ports[PortId.C1]?.powerW ?: 0.0
+        for (r in st.autoRules) {
+            if (now - (ruleLastFireMs[r.id] ?: 0L) < 60_000L) continue
+            val hit = when (r.cond) {
+                "temp_gte" -> (st.temperatureC ?: -1) >= r.threshold
+                "tot_gte" -> st.totalWatts >= r.threshold
+                "tot_lt" -> st.activeSeconds > 10.0 && st.totalWatts > 0.1 && st.totalWatts < r.threshold
+                "c1_gte" -> c1W >= r.threshold
+                else -> false
+            }
+            if (!hit) continue
+            ruleLastFireMs[r.id] = now
+            val msg = "Quy tắc: ${r.summary}"
+            when (r.action) {
+                "smart" -> switchMode(ChargerMode.SMART)
+                "turbo" -> switchMode(ChargerMode.TURBO)
+                "off_c2" -> setPortPower(PortId.C2, false, msg)
+                "alloff" -> st.profile.ports.forEach { setPortPower(it, false, msg) }
+            }
+            showToast(msg)
+            speakAlert(msg)
+            dispatchExternalAlert("AOHI Automation Rule", msg, "rule")
+        }
+    }
+
+    fun shareReportPng(context: android.content.Context) {
+        try {
+            val st = _uiState.value
+            val rep = computeSessionReport()
+            val bmp = Bitmap.createBitmap(900, 1200, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+
+            // Obsidian background + card
+            canvas.drawColor(0xFF090A0D.toInt())
+            p.color = 0xFF121419.toInt()
+            canvas.drawRoundRect(RectF(42f, 42f, 858f, 1158f), 36f, 36f, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0x1AFFFFFF
+            canvas.drawRoundRect(RectF(42f, 42f, 858f, 1158f), 36f, 36f, p)
+
+            p.style = Paint.Style.FILL
+            p.color = 0xFFE8B54C.toInt(); p.textSize = 28f; p.isFakeBoldText = true
+            canvas.drawText("AOHI MONITOR PRO", 88f, 120f, p)
+            p.color = 0xFF9FA7B8.toInt(); p.textSize = 20f; p.isFakeBoldText = false
+            canvas.drawText("${st.profile.title} · v7.0.0", 88f, 156f, p)
+
+            // Grade badge
+            p.color = 0x2434D399
+            canvas.drawRoundRect(RectF(700f, 88f, 810f, 160f), 20f, 20f, p)
+            p.color = 0xFF34D399.toInt(); p.textSize = 36f; p.isFakeBoldText = true; p.textAlign = Paint.Align.CENTER
+            canvas.drawText(rep.grade, 755f, 136f, p)
+            p.textAlign = Paint.Align.LEFT
+
+            // Peak watts
+            p.color = 0xFF9FA7B8.toInt(); p.textSize = 18f; p.isFakeBoldText = true
+            canvas.drawText("CÔNG SUẤT ĐỈNH PHIÊN", 88f, 240f, p)
+            p.color = 0xFFFFFFFF.toInt(); p.textSize = 98f; p.isFakeBoldText = false
+            val peakTxt = "%.1f W".format(st.peakWatts)
+            canvas.drawText(peakTxt, 88f, 348f, p)
+
+            // 3 KPI tiles
+            val kpis = listOf(
+                "ĐIỆN NĂNG" to "%.2f Wh".format(st.totalWh),
+                "CHI PHÍ" to st.formattedCost(st.totalWh),
+                "ĐỈNH NHIỆT" to (rep.maxTempC?.let { "$it °C" } ?: "--°C")
+            )
+            kpis.forEachIndexed { i, (lbl, vl) ->
+                val x = 88f + i * 246f
+                p.color = 0xFF181B22.toInt()
+                canvas.drawRoundRect(RectF(x, 404f, x + 228f, 518f), 20f, 20f, p)
+                p.color = 0xFF9FA7B8.toInt(); p.textSize = 16f; p.isFakeBoldText = true
+                canvas.drawText(lbl, x + 20f, 444f, p)
+                p.color = 0xFFFFFFFF.toInt(); p.textSize = 28f; p.isFakeBoldText = true
+                canvas.drawText(vl, x + 20f, 492f, p)
+            }
+
+            // Curve box
+            p.color = 0xFF0D0F14.toInt()
+            canvas.drawRoundRect(RectF(88f, 552f, 812f, 842f), 22f, 22f, p)
+            p.color = 0xFF9FA7B8.toInt(); p.textSize = 16f
+            canvas.drawText("ĐƯỜNG CONG CÔNG SUẤT", 114f, 592f, p)
+            val pts = if (st.history.size >= 2) st.history.map { it.totalW } else listOf(0.0, st.peakWatts)
+            val hi = max(20.0, pts.maxOrNull() ?: 20.0) * 1.15
+            val path = android.graphics.Path()
+            pts.forEachIndexed { idx, v ->
+                val x = 114f + (idx.toFloat() / max(1, pts.size - 1).toFloat()) * 672f
+                val y = 808f - ((v / hi).toFloat() * 190f)
+                if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFFE8B54C.toInt()
+            canvas.drawPath(path, p)
+            p.style = Paint.Style.FILL
+
+            // Port summary
+            p.color = 0xFF9FA7B8.toInt(); p.textSize = 18f; p.isFakeBoldText = true
+            canvas.drawText("TỔNG KẾT CÁC CỔNG", 88f, 896f, p)
+            st.profile.ports.forEachIndexed { idx, port ->
+                val y = 948f + idx * 46f
+                val r = st.ports[port]
+                val nm = st.portLabels[port]?.ifBlank { port.label } ?: port.label
+                p.color = 0xFFE8B54C.toInt(); p.textSize = 20f; p.isFakeBoldText = true
+                canvas.drawText(port.code, 88f, y, p)
+                p.color = 0xFFF3F5F8.toInt(); p.isFakeBoldText = false
+                canvas.drawText(nm, 154f, y, p)
+                p.color = 0xFF9FA7B8.toInt(); p.textAlign = Paint.Align.RIGHT
+                canvas.drawText("Đỉnh %.1fW · %.2f Wh".format(r?.peakW ?: 0.0, r?.energyWh ?: 0.0), 812f, y, p)
+                p.textAlign = Paint.Align.LEFT
+            }
+
+            val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+            val outFile = java.io.File(dir, "aohi-report-${System.currentTimeMillis()}.png")
+            FileOutputStream(outFile).use { bmp.compress(Bitmap.CompressFormat.PNG, 95, it) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(send, "Chia sẻ ảnh báo cáo AOHI"))
+        } catch (e: Exception) {
+            showToast("Lỗi xuất ảnh PNG: ${e.message}")
+        }
+    }
+
+    private fun saveAutoRulesToPrefs(rules: List<AutoRule>) {
+        val arr = JSONArray()
+        for (r in rules) {
+            arr.put(JSONObject().apply {
+                put("id", r.id); put("c", r.cond); put("v", r.threshold); put("a", r.action)
+            })
+        }
+        prefs.edit().putString("auto_rules_v7", arr.toString()).apply()
+    }
+
+    private fun loadAutoRulesFromPrefs(): List<AutoRule> {
+        val raw = prefs.getString("auto_rules_v7", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                AutoRule(o.optString("id", UUID.randomUUID().toString()), o.optString("c"), o.optInt("v", 58), o.optString("a", "smart"))
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
 }

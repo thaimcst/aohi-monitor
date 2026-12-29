@@ -4,6 +4,7 @@ import UIKit
 struct ContentView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var selectedPort: PortID = .c1
+    @State private var activeTab: Int = 0
     @State private var showSettings = false
     @State private var draftPortName = ""
 
@@ -27,33 +28,53 @@ struct ContentView: View {
         ZStack(alignment: .top) {
             UITheme.bg.ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: 13) {
-                    topNavBar
-                    connectionStrip
-                    if ble.isOverheated { thermalAlertBanner }
-                    if ble.powerCapExceeded && ble.powerCapWatts > 0 { powerCapAlertBanner }
-                    heroChargerStage
-                    modeTileGrid
-                    presetsRow
-                    compactPortStrip
-                    folderPortInspector
-                    dualMetricCards
-                    keepScreenOnCard
-                    PowerChartView(history: ble.history, profile: ble.profile)
-                    PortLabWaveformCardView()
-                    SessionHistoryCardView()
-                    CableBenchmarkCardView()
-                    DailyEnergyCardView()
-                    SessionReportCardView()
-                    ClockScheduleCardView()
-                    PdEventTimelineCardView()
-                    DeviceInfoCardView(info: ble.deviceInfo, profile: ble.profile)
-                    DiagnosticsCardView()
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        topNavBar
+                        if ble.isOverheated { thermalAlertBanner }
+                        if ble.powerCapExceeded && ble.powerCapWatts > 0 { powerCapAlertBanner }
+
+                        if activeTab == 0 {
+                            heroChargerStage
+                            modeTileGrid
+                            presetsRow
+                            compactPortStrip
+                            connectionStrip
+                        } else if activeTab == 1 {
+                            folderPortInspector
+                        } else if activeTab == 2 {
+                            dualMetricCards
+                            PowerChartView(history: ble.history, profile: ble.profile)
+                            quickMarkerBar
+                            PortLabWaveformCardView()
+                            DailyEnergyCardView()
+                            SessionReportCardView()
+                            SessionHistoryCardView()
+                            CableBenchmarkCardView()
+                        } else {
+                            keepScreenOnCard
+                            v7ProSettingsCard
+                            ClockScheduleCardView()
+                            PdEventTimelineCardView()
+                            DeviceInfoCardView(info: ble.deviceInfo, profile: ble.profile)
+                            DiagnosticsCardView()
+                        }
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.top, 8)
+                    .padding(.bottom, 26)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
-                .padding(.bottom, 34)
+
+                // v7.0 Obsidian Studio 4-Tab Bar
+                HStack(spacing: 0) {
+                    tabBarItem(0, ble.tr("Tổng quan", "Overview"), "gauge")
+                    tabBarItem(1, ble.tr("Cổng sạc", "Ports"), "power")
+                    tabBarItem(2, ble.tr("Thống kê", "Analytics"), "waveform.path.ecg")
+                    tabBarItem(3, ble.tr("Cài đặt", "Settings"), "gearshape")
+                }
+                .padding(.top, 8).padding(.bottom, 6)
+                .background(UITheme.surface.opacity(0.96).overlay(Rectangle().fill(UITheme.line).frame(height: 1), alignment: .top))
             }
 
             if let toast = ble.toastMessage {
@@ -138,19 +159,16 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button {
-                    ble.notifyNearFull.toggle()
-                    ble.showToast(ble.notifyNearFull ? "Đã bật báo gần đầy" : "Đã tắt báo gần đầy")
-                } label: {
-                    Image(systemName: ble.notifyNearFull ? "bell.fill" : "bell.slash")
+                Button { ble.toggleSafetyLock() } label: {
+                    Image(systemName: ble.safetyLocked ? "lock.fill" : "lock.open")
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 36, height: 36)
                         .background(
                             Circle()
-                                .fill(ble.notifyNearFull ? ble.accentColor.opacity(0.15) : UITheme.surface)
-                                .overlay(Circle().stroke(ble.notifyNearFull ? ble.accentColor.opacity(0.45) : UITheme.line, lineWidth: 1))
+                                .fill(ble.safetyLocked ? ble.accentColor.opacity(0.16) : UITheme.surface)
+                                .overlay(Circle().stroke(ble.safetyLocked ? ble.accentColor.opacity(0.5) : UITheme.line, lineWidth: 1))
                         )
-                        .foregroundColor(ble.notifyNearFull ? ble.accentColor : UITheme.muted)
+                        .foregroundColor(ble.safetyLocked ? ble.accentColor : UITheme.muted)
                 }
                 .buttonStyle(.plain)
 
@@ -229,75 +247,218 @@ struct ContentView: View {
         .background(RoundedRectangle(cornerRadius: 14).fill(ble.accentColor.opacity(0.18)).overlay(RoundedRectangle(cornerRadius: 14).stroke(ble.accentColor.opacity(0.55), lineWidth: 1)))
     }
 
-    // MARK: - Hero (v5.1 Luxury Minimal hairline dial)
+    // MARK: - Hero (v7.0 Obsidian Studio 270° Precision Gauge)
     private var heroChargerStage: some View {
         let maxW = ble.profile.maxWatts
         let pct = min(1.0, max(0.0, ble.totalWatts / maxW))
         let live = ble.totalWatts > 0.5
+        let cardShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
-        return VStack(spacing: 20) {
+        return VStack(spacing: 12) {
             HStack {
-                Circle().fill(live ? UITheme.gold : UITheme.dim).frame(width: 6, height: 6)
+                HStack(spacing: 6) {
+                    Circle().fill(live ? UITheme.gold : UITheme.dim).frame(width: 7, height: 7)
+                    Text(live ? ble.tr("Đang sạc", "Charging") : ble.tr("Đang chờ", "Standby"))
+                        .font(.system(size: 11.5, weight: .medium)).foregroundColor(UITheme.muted)
+                }
                 Spacer()
                 Text("\(Int(maxW))W")
-                    .font(.system(size: 10, design: .monospaced)).tracking(2)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundColor(UITheme.muted)
+                    .padding(.horizontal, 9).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.white.opacity(0.04)).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
             }
-            hairlineDial(pct: pct)
+
+            obsidianDial(pct: pct, maxW: maxW)
+
             VStack(spacing: 0) {
                 Rectangle().fill(UITheme.line).frame(height: 1)
-                HStack {
-                    Text("\(String(format: "%.2f", ble.totalWh)) Wh · \(ble.formattedCost(wh: ble.totalWh)) · \(UITheme.formatDuration(ble.activeSeconds))")
-                        .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
-                    Spacer()
-                    Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W")
-                        .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.gold)
+                HStack(spacing: 0) {
+                    VStack(spacing: 3) {
+                        Text(ble.tr("Điện năng", "Energy")).font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                        Text(String(format: "%.2f Wh", ble.totalWh)).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.text)
+                    }.frame(maxWidth: .infinity)
+                    Rectangle().fill(UITheme.line).frame(width: 1, height: 26)
+                    VStack(spacing: 3) {
+                        Text(ble.tr("Thời gian", "Duration")).font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                        Text(UITheme.formatDuration(ble.activeSeconds)).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.text)
+                    }.frame(maxWidth: .infinity)
+                    Rectangle().fill(UITheme.line).frame(width: 1, height: 26)
+                    VStack(spacing: 3) {
+                        Text(ble.tr("Nhiệt độ", "Temp")).font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                        Text(ble.temperatureC.map { "\($0)°C" } ?? "--°C").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundColor(UITheme.goldHi)
+                    }.frame(maxWidth: .infinity)
                 }
-                .padding(.vertical, 12).padding(.horizontal, 2)
-                Rectangle().fill(UITheme.line).frame(height: 1)
+                .padding(.top, 12)
             }
         }
-        .padding(.top, 6).padding(.bottom, 10)
+        .padding(.horizontal, 18).padding(.vertical, 18)
+        .background(
+            cardShape
+                .fill(LinearGradient(colors: [UITheme.glassTop, UITheme.glassBottom], startPoint: .top, endPoint: .bottom))
+                .overlay(cardShape.stroke(UITheme.line, lineWidth: 1))
+        )
     }
 
-    private func hairlineDial(pct: Double) -> some View {
-        ZStack {
-            Circle().stroke(Color.white.opacity(0.09), lineWidth: 1)
-            ChronoTickShape(count: 60, length: 3, skipEvery: 5)
-                .stroke(Color.white.opacity(0.16), lineWidth: 0.8)
-                .padding(8)
-            ChronoTickShape(count: 12, length: 7)
-                .stroke(UITheme.gold.opacity(0.75), lineWidth: 1.2)
-                .padding(8)
-            Circle().stroke(Color.white.opacity(0.06), lineWidth: 1.5).padding(22)
+    private func obsidianDial(pct: Double, maxW: Double) -> some View {
+        let sweep = 0.75 * pct
+        return ZStack {
+            ChronoTickShape(count: 48, length: 4)
+                .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                .padding(4)
             Circle()
-                .trim(from: 0, to: pct)
-                .stroke(UITheme.gold, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .padding(22)
+                .trim(from: 0, to: 0.75)
+                .stroke(Color.white.opacity(0.07), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(16)
+            Circle()
+                .trim(from: 0, to: sweep)
+                .stroke(LinearGradient(colors: [UITheme.gold, UITheme.goldHi], startPoint: .bottomLeading, endPoint: .topTrailing),
+                        style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(135))
+                .padding(16)
                 .opacity(pct > 0.002 ? 1 : 0)
 
             VStack(spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(hasAnyTelemetry ? "\(Int(ble.totalWatts.rounded()))" : "0")
-                        .font(.system(size: 84, weight: .ultraLight))
-                        .tracking(-2)
-                        .foregroundColor(UITheme.gold)
-                    Text("W").font(.system(size: 22, weight: .light)).foregroundColor(UITheme.gold)
-                }
-                Text("CURRENT OUTPUT")
-                    .font(.system(size: 10)).tracking(2.4)
+                Text(ble.tr("CÔNG SUẤT", "POWER"))
+                    .font(.system(size: 10, weight: .semibold)).tracking(1.6)
                     .foregroundColor(UITheme.muted)
-                HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                    Text(hasAnyTelemetry ? "\(Int(ble.totalWatts.rounded()))" : "0")
+                        .font(.system(size: 58, weight: .light))
+                        .tracking(-2).foregroundColor(.white)
+                    Text("W").font(.system(size: 19, weight: .medium)).foregroundColor(UITheme.gold)
+                }
+                Text("\(Int((pct * 100).rounded()))% / \(Int(maxW))W")
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(Capsule().fill(Color.white.opacity(0.045)).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                HStack(spacing: 6) {
                     ForEach(activePorts) { p in
-                        miniPortChip(p.shortLabel, on: ble.ports[p]?.status == .charging)
+                        let on = ble.ports[p]?.status == .charging
+                        Text(p.shortLabel)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(on ? UITheme.gold.opacity(0.14) : Color.white.opacity(0.035)))
+                            .foregroundColor(on ? UITheme.goldHi : UITheme.dim)
                     }
                 }
-                .padding(.top, 8)
+                .padding(.top, 4)
+            }
+            .padding(.top, 8)
+        }
+        .frame(width: 232, height: 212)
+        .animation(.easeOut(duration: 0.55), value: pct)
+    }
+
+    private func tabBarItem(_ idx: Int, _ label: String, _ icon: String) -> some View {
+        let on = activeTab == idx
+        return Button { activeTab = idx } label: {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 18, weight: on ? .semibold : .regular))
+                Text(label).font(.system(size: 10.5, weight: on ? .semibold : .regular))
+            }
+            .frame(maxWidth: .infinity)
+            .foregroundColor(on ? UITheme.gold : UITheme.muted)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var quickMarkerBar: some View {
+        HStack(spacing: 8) {
+            Text("Mốc biểu đồ (\(ble.chartMarkers.count))")
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(UITheme.text)
+            Spacer()
+            Button { ble.addChartMarker("Bật game") } label: {
+                Text("+ Game").font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                    .foregroundColor(UITheme.text)
+            }.buttonStyle(.plain)
+            Button { ble.addChartMarker("Đổi cáp") } label: {
+                Text("+ Cáp").font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                    .foregroundColor(UITheme.text)
+            }.buttonStyle(.plain)
+            Button { ble.addChartMarker("Mốc #\(ble.chartMarkers.count + 1)") } label: {
+                Text("+ Mốc").font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.gold.opacity(0.14)).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.gold.opacity(0.4), lineWidth: 1)))
+                    .foregroundColor(UITheme.goldHi)
+            }.buttonStyle(.plain)
+        }
+        .instrumentCard(padding: 12)
+    }
+
+    private var v7ProSettingsCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text("Tính năng thông minh v7.0")
+                .font(.system(size: 13.5, weight: .bold)).foregroundColor(UITheme.text)
+
+            Toggle(isOn: $ble.voiceAlertsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Đọc thông báo giọng nói (TTS)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(UITheme.text)
+                    Text("Tự đọc khi đầy pin, lỏng cáp, quá nhiệt").font(.system(size: 11)).foregroundColor(UITheme.muted)
+                }
+            }
+            .tint(UITheme.gold)
+
+            Button { ble.speakAlert("AOHI Monitor sẵn sàng thông báo bằng giọng nói.", force: true) } label: {
+                Text("Nghe thử giọng nói").font(.system(size: 11.5, weight: .semibold))
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+                    .foregroundColor(UITheme.text)
+            }.buttonStyle(.plain)
+
+            Divider().background(UITheme.line)
+
+            Text("Biểu giá điện EVN (\(ble.kwhPriceVND) đ/kWh)")
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(UITheme.text)
+            HStack(spacing: 6) {
+                ForEach([("B1", 1806), ("B3", 2167), ("B4", 2729), ("B5", 3050), ("B6", 3151)], id: \.0) { lbl, pr in
+                    Button { ble.kwhPriceVND = pr } label: {
+                        Text(lbl).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .frame(maxWidth: .infinity).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(ble.kwhPriceVND == pr ? UITheme.gold.opacity(0.16) : UITheme.surface2)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(ble.kwhPriceVND == pr ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                            .foregroundColor(ble.kwhPriceVND == pr ? UITheme.goldHi : UITheme.muted)
+                    }.buttonStyle(.plain)
+                }
+            }
+
+            Divider().background(UITheme.line)
+
+            Text("Quy tắc tự động (IF–THEN · \(ble.autoRules.count) luật)")
+                .font(.system(size: 12, weight: .semibold)).foregroundColor(UITheme.text)
+            HStack(spacing: 6) {
+                Button { ble.addAutoRule(cond: "temp_gte", threshold: 58, action: "smart") } label: {
+                    Text("≥58°C→Smart").font(.system(size: 10.5, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+                Button { ble.addAutoRule(cond: "tot_lt", threshold: 3, action: "alloff") } label: {
+                    Text("<3W→Tắt hết").font(.system(size: 10.5, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+                Button { ble.addAutoRule(cond: "c1_gte", threshold: 90, action: "turbo") } label: {
+                    Text("C1≥90W→Turbo").font(.system(size: 10.5, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+            }
+            ForEach(ble.autoRules) { r in
+                HStack {
+                    Text(r.summary).font(.system(size: 11.5)).foregroundColor(UITheme.text)
+                    Spacer()
+                    Button { ble.deleteAutoRule(id: r.id) } label: {
+                        Text("Xóa").font(.system(size: 11, weight: .bold)).foregroundColor(UITheme.bad)
+                    }.buttonStyle(.plain)
+                }
             }
         }
-        .frame(width: 280, height: 280)
-        .animation(.easeOut(duration: 0.6), value: pct)
+        .instrumentCard()
     }
 
     private func portSlotView(label: String, isUSBA: Bool, active: Bool) -> some View {
@@ -698,39 +859,35 @@ struct ContentView: View {
     private func cableAnalyzerRow(for port: PortID) -> some View {
         let cable = ble.cableRatingInfo(for: port)
         let ripple = ble.voltageRippleInfo(for: port)
-        return HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                Image(systemName: "cable.connector")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(cable.isEmarker ? ble.accentColor : UITheme.muted)
-                Text(cable.label)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(cable.isEmarker ? ble.accentColor : UITheme.text)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+        let stage = ble.chargingStage(for: port)
+        let doctor = ble.slowChargeAdvice(for: port)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text("Cáp: \(cable.label)").font(.system(size: 11.5, weight: .semibold, design: .monospaced)).foregroundColor(cable.isEmarker ? UITheme.goldHi : UITheme.text)
+                Spacer()
+                Text(ripple.text).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(ripple.isStable ? UITheme.ok : UITheme.warn)
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 4) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundColor(ripple.isStable ? UITheme.ok : UITheme.warn)
-                Text(ripple.text)
-                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
-                    .foregroundColor(ripple.isStable ? UITheme.ok : UITheme.warn)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+            HStack {
+                Text(ble.cableResistanceSummary(for: port)).font(.system(size: 10.5, design: .monospaced)).foregroundColor(UITheme.muted)
+                Spacer()
+                if let st = stage {
+                    let col: Color = st.1 == 2 ? UITheme.ok : (st.1 == 1 ? UITheme.warn : UITheme.goldHi)
+                    Text(st.0).font(.system(size: 10, weight: .semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(col.opacity(0.14)))
+                        .foregroundColor(col)
+                }
+            }
+            if let doc = doctor {
+                Text(doc).font(.system(size: 11)).foregroundColor(UITheme.goldHi)
+                    .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.warn.opacity(0.12)).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.warn.opacity(0.35), lineWidth: 1)))
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.black.opacity(0.36))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(UITheme.line, lineWidth: 1))
-        )
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
     }
 
-    // MARK: - Target % Auto Cut-off Selector
     private func targetPercentPickerRow(for port: PortID, currentPct: Int) -> some View {
         let tgt = ble.portTargetPct[port] ?? 0
         return VStack(alignment: .leading, spacing: 6) {

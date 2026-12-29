@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090A0D">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="./manifest.json">
 <meta name="description" content="AOHI Smart Charger Monitor (170W AOC-C024 & 240W AOC-C025) — Giám sát công suất, điều khiển từng cổng, tự ngắt đầy pin, hẹn giờ và bảo vệ nhiệt qua Web Bluetooth.">
 <title>AOHI Monitor · 170W / 240W</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121419'/%3E%3Cpolygon points='17 4 7 18 16 18 15 28 25 14 16 14 17 4' fill='%23E8B54C'/%3E%3C/svg%3E">
@@ -682,6 +685,67 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
   .ports-desktop-wrap{max-width:680px;margin:0 auto}
   .hero-stage{padding:26px 22px 20px}
 }
+
+/* v7.0 Pro additions — clean, cohesive Obsidian Studio styling */
+.doctor-box{
+  display:none;padding:10px 12px;border-radius:12px;
+  background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.34);
+  font-size:12px;color:#FDE68A;line-height:1.45;
+}
+.doctor-box.show{display:block}
+.marker-bar{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.marker-bar input{
+  flex:1;min-width:120px;padding:7px 10px;border-radius:9px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:12px;
+}
+.marker-bar input:focus{border-color:var(--gold-line);outline:none}
+.ov-box{
+  margin-top:10px;padding:11px;border-radius:12px;
+  background:var(--surface-2);border:1px solid var(--line);
+}
+.ov-sel-row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+.ov-sel-row select{width:100%;min-width:0}
+.ov-canvas-wrap{height:130px;border-radius:9px;background:#0B0D11;border:1px solid var(--line);overflow:hidden}
+.ov-canvas-wrap canvas{width:100%;height:100%;display:block}
+.evn-saved{
+  margin-top:8px;padding:8px 10px;border-radius:10px;
+  background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.24);
+  font-size:11.5px;color:#A7F3D0;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;
+}
+.report-btn-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rule-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);font-size:12px;
+}
+.rule-builder{display:grid;grid-template-columns:1fr 74px;gap:6px;align-items:center}
+.rule-builder select,.rule-builder input{width:100%;min-width:0}
+.hud-overlay{
+  position:fixed;inset:0;z-index:95;display:none;flex-direction:column;
+  align-items:center;justify-content:center;gap:14px;padding:20px;
+  background:#090A0D;
+}
+.hud-overlay.open{display:flex}
+.hud-overlay.bg-chroma{background:#00B140}
+.hud-overlay.bg-clear{background:transparent}
+.hud-card{
+  display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:center;
+  padding:14px 20px;border-radius:18px;
+  background:rgba(14,16,22,.92);border:1px solid rgba(255,255,255,.14);
+  box-shadow:0 18px 40px rgba(0,0,0,.55);
+}
+.hud-main{display:flex;align-items:baseline;gap:4px;padding-right:14px;border-right:1px solid rgba(255,255,255,.12)}
+.hud-main b{font:600 42px/1 var(--mono);color:#fff;letter-spacing:-.04em}
+.hud-main span{font:600 18px var(--sans);color:var(--gold)}
+.hud-ports{display:flex;gap:12px;align-items:center}
+.hud-p{text-align:center}
+.hud-p small{display:block;font:600 10px var(--mono);color:var(--pcol)}
+.hud-p b{display:block;font:600 16px var(--mono);color:#fff}
+.hud-ctrls{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+body.hud-standalone .app,body.hud-standalone .tab-bar{display:none!important}
+body.hud-standalone{background:transparent!important}
+body.hud-standalone .hud-overlay{display:flex;background:transparent}
+body.hud-standalone .hud-ctrls{opacity:.15;transition:opacity .2s}
+body.hud-standalone .hud-ctrls:hover{opacity:1}
 </style>
 </head>
 <body>
@@ -705,7 +769,10 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
       <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mô phỏng" aria-label="Xem thử" style="width:34px;padding:0">
         <svg id="demoIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </button>
-      <button class="icon-btn" id="btnDeskMode" title="Màn hình đồng hồ OLED" aria-label="OLED">
+      <button class="icon-btn" id="btnSafetyLock" title="Khóa an toàn chống chạm nhầm" aria-label="Khóa an toàn" style="width:34px;padding:0">
+        <svg id="lockIcon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+      </button>
+      <button class="icon-btn" id="btnDeskMode" title="Màn hình đồng hồ OLED" aria-label="OLED" style="width:34px;padding:0">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
       </button>
       <button class="icon-btn on" id="btnBellQuick" style="display:none" aria-label="Thông báo"></button>
@@ -739,6 +806,7 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
     <span id="heatMsg">Cảnh báo: Nhiệt độ củ sạc cao!</span>
     <span id="heatVal" style="font-family:var(--mono)"></span>
   </div>
+  <div class="banner" id="slowBanner" role="status" style="background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.36);color:#FDE68A"><span id="slowMsg">Phát hiện sạc chậm bất thường</span></div>
   <div class="banner" id="capBanner" role="alert" style="background:rgba(232,181,76,.14);border-color:var(--gold-line);color:var(--gold-hi)">
     <span id="capMsg">Vượt giới hạn công suất Power Cap!</span>
     <span id="capVal" style="font-family:var(--mono)"></span>
@@ -873,6 +941,7 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
             <span id="pdState">USB-C1 · Trống</span>
           </div>
           <div class="port-badges">
+            <span class="t-pill" id="pdStagePill" style="display:none">CC Sạc nhanh</span>
             <span class="dev-hint" id="pdDevHint" style="display:none">Laptop PD</span>
             <span class="t-pill" id="pdProto">–</span>
           </div>
@@ -951,9 +1020,11 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <span class="bat-pct" id="pdBatAdded">+0% · ETA –</span>
         </div>
 
+        <div class="doctor-box" id="pdDoctorBox"></div>
         <div class="cable-box">
           <span>Cáp: <b class="cable-badge" id="pdCable">Chưa đo tải</b></span>
           <span class="ripple-badge" id="pdRipple">Ổn định: –</span>
+          <span style="width:100%;font:400 11px var(--mono);color:var(--muted)" id="pdCableRes">Nội trở ước tính: chờ thay đổi tải</span>
         </div>
 
         <!-- Upgraded Sparkline -->
@@ -1022,6 +1093,12 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <div class="chart-tip" id="chartTip"></div>
         </div>
         <div class="legend" id="chartLegend"></div>
+        <div class="marker-bar">
+          <input id="markerInput" placeholder="Ghi chú mốc…" maxlength="24">
+          <button class="mini-btn gold" id="btnAddMarker">+ Mốc</button>
+          <button class="mini-btn" data-qmark="Bật game">Game</button>
+          <button class="mini-btn" data-qmark="Đổi cáp">Cáp</button>
+        </div>
       </section>
 
       <!-- Per-Port 3-Layer Lab Oscilloscope (V / A / W) -->
@@ -1060,6 +1137,10 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
           <div class="daily-kpi"><small>30 ngày</small><b id="day30Wh">0.0 Wh</b><span id="day30Cost">0 đ</span></div>
         </div>
         <div class="daily-bars" id="dailyBars"></div>
+        <div class="evn-saved" id="evnSavedNote">
+          <span>Tiết kiệm chống sạc ngâm: <b id="evnSavedWh">0.0 Wh</b></span>
+          <span id="evnSavedCo2">0 g CO₂</span>
+        </div>
       </section>
 
       <!-- Session Curve Report -->
@@ -1082,7 +1163,10 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <div id="repDist" style="display:flex;justify-content:space-between;font:500 10.5px var(--mono);color:var(--muted);margin-bottom:12px">
           <span>Nhanh 0%</span><span>Vừa 0%</span><span>Nhỏ giọt 0%</span>
         </div>
-        <button class="mini-btn gold" id="btnCopyReport" style="width:100%;height:36px">Sao chép báo cáo</button>
+        <div class="report-btn-row">
+          <button class="mini-btn" id="btnCopyReport" style="height:36px">Chép chữ</button>
+          <button class="mini-btn gold" id="btnDlReportPng" style="height:36px">Tải ảnh PNG</button>
+        </div>
       </section>
     </div>
 
@@ -1102,6 +1186,15 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </div>
         <div class="sess-list" id="sessList">
           <div style="font-size:12px;color:var(--dim);padding:4px 0">Chưa có phiên nào được lưu.</div>
+        </div>
+        <div class="ov-box" id="overlayWrap" style="display:none">
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:6px">So sánh chồng 2 phiên trên biểu đồ</div>
+          <div class="ov-sel-row">
+            <select id="ovSessA" class="sel-clean"></select>
+            <select id="ovSessB" class="sel-clean"></select>
+          </div>
+          <div class="ov-canvas-wrap"><canvas id="overlayCanvas"></canvas></div>
+          <div id="ovSummary" style="margin-top:6px;font:400 11px var(--mono);color:var(--muted)">Chọn 2 phiên có lưu đường cong để so sánh.</div>
         </div>
       </div>
     </details>
@@ -1184,6 +1277,13 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <input class="ios-switch" type="checkbox" id="optBell" checked>
       </div>
       <div class="opt-row">
+        <label for="optVoice"><b>Đọc thông báo giọng nói (TTS)</b><small>Tự đọc tiếng Việt / Anh khi đầy pin, lỏng cáp, quá nhiệt</small></label>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="mini-btn" id="btnTestVoice" style="height:26px;font-size:11px">Thử</button>
+          <input class="ios-switch" type="checkbox" id="optVoice">
+        </div>
+      </div>
+      <div class="opt-row">
         <label for="optUnplugAlert"><b>Cảnh báo lỏng cáp đột ngột</b><small>Báo ngay khi đang sạc &gt; 10W tụt về 0W</small></label>
         <input class="ios-switch" type="checkbox" id="optUnplugAlert" checked>
       </div>
@@ -1205,6 +1305,41 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </div>
       </div>
     </section>
+
+    <!-- IF-THEN Automation Rules -->
+    <details class="card" id="rulesDetails">
+      <summary>
+        <span>Quy tắc tự động (IF–THEN)</span>
+        <span class="t-pill" id="rulesCount">0 luật</span>
+      </summary>
+      <div class="acc-body">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="mini-btn" data-qrule="temp_gte:58:smart">+ Nhiệt ≥58°C → Smart</button>
+          <button class="mini-btn" data-qrule="tot_lt:3:alloff">+ Tổng &lt;3W → Tắt hết</button>
+          <button class="mini-btn" data-qrule="c1_gte:90:turbo">+ C1 ≥90W → Turbo</button>
+        </div>
+        <div class="rule-builder">
+          <select id="ruleCondSel" class="sel-clean">
+            <option value="temp_gte">Nếu Nhiệt độ ≥ (°C)</option>
+            <option value="tot_gte">Nếu Tổng công suất ≥ (W)</option>
+            <option value="tot_lt">Nếu Tổng công suất &lt; (W)</option>
+            <option value="c1_gte">Nếu USB-C1 ≥ (W)</option>
+          </select>
+          <input type="number" id="ruleValInput" class="sel-clean" value="58" min="1" max="240">
+        </div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <select id="ruleActSel" class="sel-clean" style="flex:1">
+            <option value="smart">→ Hạ sang Smart Mode</option>
+            <option value="turbo">→ Chuyển sang Turbo Mode</option>
+            <option value="off_c2">→ Tắt cổng phụ (USB-C2)</option>
+            <option value="alloff">→ Tắt khẩn cấp tất cả cổng</option>
+            <option value="notify">→ Thông báo + Telegram + Giọng nói</option>
+          </select>
+          <button class="mini-btn gold" id="btnAddRule">Thêm luật</button>
+        </div>
+        <div class="sess-list" id="rulesList"><div style="font-size:12px;color:var(--dim)">Chưa có quy tắc tự động nào.</div></div>
+      </div>
+    </details>
 
     <!-- Clock Schedule -->
     <details class="card" id="schedDetails">
@@ -1244,6 +1379,18 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         </select>
       </div>
       <div class="opt-row">
+        <label for="evnTierSel"><b>Biểu giá điện EVN</b><small>Chọn bậc thang EVN hoặc tự nhập</small></label>
+        <select id="evnTierSel">
+          <option value="custom">Tự nhập</option>
+          <option value="1806">Bậc 1 · 1.806 đ</option>
+          <option value="1866">Bậc 2 · 1.866 đ</option>
+          <option value="2167">Bậc 3 · 2.167 đ</option>
+          <option value="2729">Bậc 4 · 2.729 đ</option>
+          <option value="3050">Bậc 5 · 3.050 đ</option>
+          <option value="3151">Bậc 6 · 3.151 đ</option>
+        </select>
+      </div>
+      <div class="opt-row">
         <label for="kwhPrice"><b>Đơn giá điện (VNĐ / kWh)</b></label>
         <input type="number" id="kwhPrice" value="3000" min="500" max="20000" step="100">
       </div>
@@ -1259,6 +1406,10 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <input class="ios-switch" type="checkbox" id="optEco">
       </div>
       <div style="display:flex;gap:8px;margin:12px 0 8px">
+        <button class="tool-btn" id="btnOpenHud" style="flex:1;border-color:var(--gold-line);color:var(--gold-hi)">Mở HUD quay OBS</button>
+        <button class="tool-btn" id="btnInstallPwa" style="flex:1;display:none">Cài App (PWA)</button>
+      </div>
+      <div style="display:flex;gap:8px;margin:0 0 8px">
         <button class="tool-btn" id="btnExportJson" style="flex:1">Xuất sao lưu JSON</button>
         <button class="tool-btn" id="btnImportJson" style="flex:1">Khôi phục JSON</button>
         <input type="file" id="jsonRestoreInput" accept=".json,application/json" style="display:none">
@@ -1284,6 +1435,13 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
         <div class="info-item"><small>MAC</small><b id="infMac">–</b></div>
         <div class="info-item"><small>Số sê-ri</small><b id="infSerial">–</b></div>
         <div class="info-item"><small>MCU từng cổng</small><b id="infPorts">–</b></div>
+      </div>
+      <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span style="font-size:12px;font-weight:600;color:var(--text)">Danh sách củ sạc đã nhớ (Multi-Charger)</span>
+          <button class="mini-btn" id="btnRenameCharger" style="height:26px;font-size:11px">Đặt tên củ này</button>
+        </div>
+        <div class="sess-list" id="chargerList" style="margin-top:0"><div style="font-size:11.5px;color:var(--dim)">Kết nối hoặc bật Demo để lưu theo MAC củ sạc.</div></div>
       </div>
     </section>
 
@@ -1397,6 +1555,22 @@ body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transit
     <div class="desk-sub" id="deskSub">0% / 170W · 0.00 Wh · 0 đ</div>
   </div>
   <div class="desk-ports" id="deskPorts"></div>
+</div>
+
+<!-- OBS / Reviewer Floating Power HUD -->
+<div class="hud-overlay" id="hudOverlay" aria-hidden="true">
+  <div class="hud-card">
+    <div class="hud-main"><b id="hudW">0.0</b><span>W</span></div>
+    <div class="hud-ports" id="hudPorts"></div>
+    <div style="padding-left:10px;border-left:1px solid rgba(255,255,255,.12);font:600 13px var(--mono);color:var(--gold)" id="hudTemp">--°C</div>
+  </div>
+  <div class="hud-ctrls">
+    <button class="mini-btn" data-hudbg="dark">Đen mờ</button>
+    <button class="mini-btn" data-hudbg="chroma">Phông xanh OBS</button>
+    <button class="mini-btn" data-hudbg="clear">Trong suốt</button>
+    <button class="mini-btn gold" id="btnCopyHudUrl">Chép link ?hud=1</button>
+    <button class="mini-btn danger" id="btnCloseHud">Đóng HUD</button>
+  </div>
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
@@ -1608,7 +1782,7 @@ function applyProfile(code) {
   const is4 = ports.length === 4;
 
   $('navTitle').textContent = next.title;
-  $('wmMax').textContent = `${next.maxWatts}W`;
+  $('wmMax').textContent = `${next.maxWatts}W`; if ($('heroPct')) $('heroPct').textContent = `0% / ${next.maxWatts}W`;
 
   // Hero bezel slots & mini OLED labels
   $('bezelSlots').innerHTML = ports.map(p =>
@@ -1708,6 +1882,7 @@ $('pdBatCap').addEventListener('change', e => {
 
 /* ==================== PORT HARDWARE POWER CONTROL (CMD 5) ==================== */
 function sendPortPower(port, wantOn, reason = '') {
+  if (safetyLocked && !wantOn && !reason.startsWith('Auto Cut-off') && !reason.startsWith('Đã nạp đủ') && !reason.startsWith('Quy tắc')) { showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng để tắt cổng.'); return false; }
   lastManualControlMs = Date.now();
   if (demoTimer) {
     PORT_ENABLED[port.id] = wantOn;
@@ -1747,6 +1922,7 @@ $('btnAllOn').addEventListener('click', () => {
 
 // 1-Tap Charging Presets
 function applyChargingPreset(preset) {
+  if (safetyLocked) { showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng để chạy kịch bản.'); return; }
   lastManualControlMs = Date.now();
   const sendMode = m => {
     if (demoTimer) { S[1] = m; }
@@ -1842,7 +2018,7 @@ function renderPdTimeline() {
 $('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
 
 $('btnExportJson').addEventListener('click', () => {
-  const dump = { app: 'AOHI Monitor', version: '6.0.0', exportedAt: Date.now(), storage: {} };
+  const dump = { app: 'AOHI Monitor', version: '7.0.0', exportedAt: Date.now(), storage: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -1964,7 +2140,7 @@ if ($('optWebhookEn')) {
     const curW = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
     const tStr = S[2] != null ? `${S[2]}°C` : '–';
     dispatchWebExternalAlert(
-      tr('AOHI Monitor v6.0.0 · Tin thử nghiệm', 'AOHI Monitor v6.0.0 · Test Alert'),
+      tr('AOHI Monitor v7.0.0 · Tin thử nghiệm', 'AOHI Monitor v7.0.0 · Test Alert'),
       tr(`Kết nối Webhook/Telegram OK · Tổng ${curW.toFixed(1)}W · Nhiệt ${tStr}`, `Webhook/Telegram connected · Total ${curW.toFixed(1)}W · Temp ${tStr}`),
       'test',
       true
@@ -2008,7 +2184,7 @@ async function dispatchWebExternalAlert(title, body, eventTag = 'alert', force =
   if (hasWh) {
     const payload = JSON.stringify({
       source: 'AOHI Monitor',
-      version: '6.0.0',
+      version: '7.0.0',
       model: activeProfile.code,
       event: eventTag,
       title,
@@ -2246,17 +2422,33 @@ document.querySelectorAll('#targetPctPills [data-tpct]').forEach(btn => {
 });
 
 // 1-Tap Quick Device Picker (sets both name + Wh capacity)
+const DEVICE_PROFILES = {
+  'MacBook Pro': { wh: 72, autoCut: false, tgtPct: 0, minFastW: 45 },
+  'iPhone':      { wh: 18, autoCut: true,  tgtPct: 80, minFastW: 15 },
+  'Android':     { wh: 20, autoCut: true,  tgtPct: 80, minFastW: 18 },
+  'iPad':        { wh: 32, autoCut: true,  tgtPct: 80, minFastW: 20 },
+  'Laptop':      { wh: 58, autoCut: false, tgtPct: 0, minFastW: 35 },
+  'Pin dự phòng':{ wh: 99, autoCut: true,  tgtPct: 0, minFastW: 30 },
+  'Tai nghe':    { wh: 5,  autoCut: true,  tgtPct: 0, minFastW: 1 }
+};
 document.querySelectorAll('#quickDevRow [data-qname]').forEach(btn => {
   btn.addEventListener('click', () => {
     const nm = btn.dataset.qname;
-    const wh = Number(btn.dataset.qwh) || 20;
+    const prof = DEVICE_PROFILES[nm] || { wh: Number(btn.dataset.qwh) || 20, autoCut: true, tgtPct: 0, minFastW: 0 };
     store.set('aohi_name_' + selectedPort, nm);
-    PORT_BAT_WH[selectedPort] = wh;
-    store.set('aohi_batwh_' + selectedPort, wh);
+    PORT_BAT_WH[selectedPort] = prof.wh;
+    store.set('aohi_batwh_' + selectedPort, prof.wh);
+    PORT_AUTOCUT[selectedPort] = prof.autoCut;
+    store.set('aohi_autocut_' + selectedPort, prof.autoCut);
+    PORT_TARGET_PCT[selectedPort] = prof.tgtPct;
+    store.set('aohi_tgtpct_' + selectedPort, prof.tgtPct);
     $('pdWho').value = nm;
-    $('pdBatCap').value = String(wh);
+    $('pdBatCap').value = String(prof.wh);
     renderSelectedPortPanel();
-    showToast(`Gắn ${selectedPort}: ${nm} (~${wh} Wh)`);
+    renderTelemetry(false);
+    const notes = [`${prof.wh}Wh`, prof.autoCut ? 'Tự ngắt đầy' : 'Sạc liên tục'];
+    if (prof.tgtPct) notes.push(`Ngắt +${prof.tgtPct}%`);
+    showToast(`Hồ sơ ${selectedPort} · ${nm}: ${notes.join(' · ')}`);
   });
 });
 
@@ -2513,6 +2705,23 @@ function drawMainChart() {
   activeProfile.ports.forEach(p => drawS(d => d.pw[p.id] || 0, p.hex, 1.6, 0));
   drawS(d => d.tot, '#ffffff', 2.1, 0.12);
 
+  // Draw user Chart Markers (v7.0)
+  if (typeof CHART_MARKERS !== 'undefined' && CHART_MARKERS.length) {
+    ctx.save();
+    CHART_MARKERS.forEach(mk => {
+      if (mk.t < t0 || mk.t > t1) return;
+      const mx = xAt(mk.t);
+      ctx.strokeStyle = 'rgba(232,181,76,0.75)';
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(mx, padT); ctx.lineTo(mx, padT + ph); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(232,181,76,0.92)';
+      ctx.font = '600 9.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
+      ctx.textAlign = mx > w - 70 ? 'right' : 'left';
+      ctx.fillText(mk.label, mx + (mx > w - 70 ? -4 : 4), padT + 9);
+    });
+    ctx.restore();
+  }
   if (hoverIdx >= 0 && hoverIdx < data.length) {
     const pt = data[hoverIdx], cx = xAt(pt.t);
     ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.setLineDash([3, 3]);
@@ -2646,12 +2855,14 @@ function saveChargingSession(reason = 'Lưu thủ công', portFilter = null) {
     wh: Number((portFilter ? PSTATS[portFilter].wh : totalWh).toFixed(2)),
     peak: Number((portFilter ? PSTATS[portFilter].peak : peakW).toFixed(1)),
     sec: Math.round(portFilter ? PSTATS[portFilter].sec : activeSec),
-    cost: fmtVnd(portFilter ? PSTATS[portFilter].wh : totalWh)
+    cost: fmtVnd(portFilter ? PSTATS[portFilter].wh : totalWh),
+    curve: sampleCurveForSession(portFilter)
   };
   SESSIONS.unshift(entry);
   if (SESSIONS.length > 30) SESSIONS.pop();
   store.set('aohi_saved_sessions_v1', SESSIONS);
   renderSessions();
+  if (typeof syncOverlaySelectors === 'function') syncOverlaySelectors();
   showToast(`Đã lưu phiên sạc (${entry.wh} Wh · đỉnh ${entry.peak}W)`);
 }
 
@@ -2763,6 +2974,7 @@ function renderSelectedPortPanel() {
   }
 
   drawPortSpark(SPARK[p.id], p.hex);
+  if (typeof renderPortV7Insights === 'function') renderPortV7Insights(p, v, a, w, live);
   updateTimersUI();
 }
 
@@ -2777,6 +2989,7 @@ function renderDeviceInfo() {
   const fws = activeProfile.ports.map(p => DEV.portFws[p.fwTag] || '–').join(' · ');
   $('infPorts').textContent = Object.keys(DEV.portFws).length ? fws : '–';
   if (DEV.model) $('statusSub').textContent = `${DEV.model} · FW ${DEV.fw || '–'} · MAC ${DEV.mac || '–'}`;
+  if (typeof recordChargerRegistry === 'function') recordChargerRegistry();
   renderSelectedPortPanel();
 }
 
@@ -2842,7 +3055,7 @@ function renderTelemetry(record = true) {
         saveChargingSession(`Đạt +${hit}% (${p.id})`, p.id);
         sendPortPower(p, false, `Đã nạp đủ +${hit}% pin — tự ngắt nguồn ${nm}!`);
         nativeNotify(`Đạt mục tiêu +${hit}% (${nm})`, `AOHI Monitor đã tự ngắt nguồn ${p.label} để bảo vệ pin.`);
-        playChime();
+        playChime(); speakAlert(`${nm} đã nạp đủ ${hit} phần trăm và tự ngắt nguồn.`);
       }
     }
 
@@ -2852,7 +3065,7 @@ function renderTelemetry(record = true) {
       const msg = `${nm} vừa rớt đột ngột từ ${ps.prevW.toFixed(1)}W xuống 0W — kiểm tra lỏng cáp!`;
       showToast(`⚠ Cảnh báo lỏng cáp: ${msg}`);
       nativeNotify(`Cảnh báo lỏng cáp ${nm}!`, msg);
-      playChime();
+      playChime(); speakAlert(`Cảnh báo lỏng cáp ${nm}.`);
     }
     if (record) ps.prevW = w;
 
@@ -2868,7 +3081,7 @@ function renderTelemetry(record = true) {
             saveChargingSession(`Tự ngắt đầy pin (${p.id})`, p.id);
             sendPortPower(p, false, `Auto Cut-off: Đã tự ngắt nguồn ${nm} sau khi sạc đầy!`);
             nativeNotify(`Đã tự ngắt nguồn ${nm}`, `Công suất duy trì < 2W nên cổng ${p.label} đã được ngắt an toàn.`);
-            playChime();
+            playChime(); speakAlert(`${nm} đã sạc đầy và tự ngắt nguồn.`); if (typeof addStandbySavings === 'function') addStandbySavings(1.4);
           } else if ($('optBell').checked) {
             showToast(`${nm} có vẻ đã sạc gần đầy (${w.toFixed(1)} W)`);
             nativeNotify(`Thiết bị sắp đầy pin`, `${nm} đang ở ${w.toFixed(1)} W.`);
@@ -2938,7 +3151,7 @@ function renderTelemetry(record = true) {
         showToast(`Bảo vệ nhiệt (${temp}°C): Đã tự hạ từ Turbo → Smart Mode!`);
         addPdEvent('BẢO VỆ', `Quá nhiệt ${temp}°C — tự hạ Turbo → Smart`, 'warn');
         dispatchWebExternalAlert('AOHI Thermal Guard', `Quá nhiệt ${temp}°C — đã tự hạ Turbo → Smart Mode`, 'thermal');
-        playChime();
+        playChime(); speakAlert(`Cảnh báo củ sạc đạt ${temp} độ C, đã hạ sang chế độ thông minh.`);
       }
     } else if (temp >= hotLim - 10) {
       $('tempPill').textContent = 'Ấm'; $('tempPill').className = 't-pill warm';
@@ -3037,6 +3250,7 @@ function renderTelemetry(record = true) {
   renderSelectedPortPanel();
   drawMainChart();
   drawPortLabScope();
+  if (typeof onTelemetryV7 === 'function') onTelemetryV7(totW, temp, active, hasAny);
   if ($('diagDetails').open) renderLogs();
 }
 
@@ -3267,6 +3481,7 @@ $('btnConnect').addEventListener('click', async () => {
 
 document.querySelectorAll('[data-m]').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (safetyLocked) { showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng để đổi chế độ.'); return; }
     const m = Number(btn.dataset.m);
     lastManualControlMs = Date.now();
     if (demoTimer) { S[1] = m; renderTelemetry(false); showToast(`Xem thử: ${MODE_NAME[m]}`); return; }
@@ -3430,11 +3645,15 @@ document.querySelectorAll('[data-spd]').forEach(b => b.addEventListener('click',
 /* ==================== EXPORT, RESET, SETTINGS ==================== */
 function buildCsv() {
   const ports = activeProfile.ports;
-  const head = ['Thời gian', 'Chế độ', 'Nhiệt độ (°C)', 'Tổng (W)', ...ports.flatMap(p => [`${p.id} (V)`, `${p.id} (A)`, `${p.id} (W)`])].join(',') + '\n';
-  return head + HISTORY.map(r => [
-    new Date(r.t).toLocaleTimeString('vi-VN'), MODE_NAME[r.mode] || '', r.temp ?? '', r.tot.toFixed(1),
-    ...ports.flatMap(p => [(r.vi[p.id]?.[0] || 0).toFixed(2), (r.vi[p.id]?.[1] || 0).toFixed(2), (r.pw[p.id] || 0).toFixed(1)])
-  ].join(',')).join('\n');
+  const head = ['Thời gian', 'Chế độ', 'Nhiệt độ (°C)', 'Tổng (W)', ...ports.flatMap(p => [`${p.id} (V)`, `${p.id} (A)`, `${p.id} (W)`]), 'Mốc ghi chú'].join(',') + '\n';
+  return head + HISTORY.map(r => {
+    const mk = (typeof CHART_MARKERS !== 'undefined' ? CHART_MARKERS.find(m => Math.abs(m.t - r.t) < 1200) : null);
+    return [
+      new Date(r.t).toLocaleTimeString('vi-VN'), MODE_NAME[r.mode] || '', r.temp ?? '', r.tot.toFixed(1),
+      ...ports.flatMap(p => [(r.vi[p.id]?.[0] || 0).toFixed(2), (r.vi[p.id]?.[1] || 0).toFixed(2), (r.pw[p.id] || 0).toFixed(1)]),
+      mk ? `"${mk.label.replace(/"/g, '""')}"` : ''
+    ].join(',');
+  }).join('\n');
 }
 $('btnCsvDl').addEventListener('click', () => {
   if (!HISTORY.length) return showToast('Chưa có dữ liệu lịch sử.');
@@ -3468,7 +3687,7 @@ $('btnReset').addEventListener('click', () => {
 });
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
 
-/* ==================== 4-TAB APP NAVIGATION (v6.0.0) ==================== */
+/* ==================== 4-TAB APP NAVIGATION (v7.0.0) ==================== */
 let activeTab = 'overview';
 function switchTab(name) {
   activeTab = name;
@@ -3532,6 +3751,520 @@ $('hotThreshold').value = String(store.get('aohi_hot', '60'));
 $('cutDelayMin').value = String(store.get('aohi_cutmin', '5'));
 $('kwhPrice').value = String(store.get('aohi_kwh', '3000'));
 loadSession();
+
+/* ==================== v7.0.0 PRO FEATURES ENGINE ==================== */
+// 1. Safety Lock
+let safetyLocked = store.get('aohi_safety_lock', '0') === '1';
+function syncSafetyLockUI() {
+  const b = $('btnSafetyLock'), ic = $('lockIcon');
+  if (!b || !ic) return;
+  b.classList.toggle('on', safetyLocked);
+  ic.innerHTML = safetyLocked
+    ? '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
+    : '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>';
+}
+if ($('btnSafetyLock')) {
+  $('btnSafetyLock').addEventListener('click', () => {
+    safetyLocked = !safetyLocked;
+    store.set('aohi_safety_lock', safetyLocked ? '1' : '0');
+    syncSafetyLockUI();
+    showToast(safetyLocked ? 'Đã bật Khóa an toàn (chống chạm nhầm tắt cổng).' : 'Đã mở Khóa an toàn.');
+  });
+  syncSafetyLockUI();
+}
+
+// 2. Voice Alerts (Web Speech TTS)
+let voiceEnabled = store.get('aohi_voice_tts', '0') === '1';
+if ($('optVoice')) {
+  $('optVoice').checked = voiceEnabled;
+  $('optVoice').addEventListener('change', e => {
+    voiceEnabled = e.target.checked;
+    store.set('aohi_voice_tts', voiceEnabled ? '1' : '0');
+    showToast(voiceEnabled ? 'Đã bật đọc thông báo giọng nói.' : 'Đã tắt giọng nói.');
+  });
+}
+function speakAlert(text) {
+  if (!voiceEnabled || !('speechSynthesis' in window)) return;
+  try {
+    if ($('optQuietHours') && $('optQuietHours').checked) {
+      const hr = new Date().getHours();
+      if (hr >= 22 || hr < 7) return;
+    }
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = appLang === 'en' ? 'en-US' : 'vi-VN';
+    u.rate = 1.02;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+if ($('btnTestVoice')) {
+  $('btnTestVoice').addEventListener('click', () => {
+    const prev = voiceEnabled; voiceEnabled = true;
+    speakAlert(tr('AOHI Monitor sẵn sàng thông báo bằng giọng nói.', 'AOHI Monitor voice alerts ready.'));
+    voiceEnabled = prev;
+  });
+}
+
+// 3. Charging Stage (CC / CV / Trickle) + Slow-Charge Doctor + Cable Resistance (mΩ)
+const CABLE_REF_V = {}; // { pid: { vLow, aLow, vHigh, aHigh } }
+function detectChargingStage(pid, w, peakWPort) {
+  if (w <= 0.5) return null;
+  if (w < 5) return { code: 'TRICKLE', label: 'Trickle · Nhỏ giọt', cls: 't-pill ok' };
+  const arr = SPARK[pid] || [];
+  if (peakWPort > 18 && w < peakWPort * 0.72) return { code: 'CV', label: 'CV · Bão hòa pin', cls: 't-pill warm' };
+  if (arr.length >= 12) {
+    const head = arr.slice(-12, -6).reduce((a, b) => a + b, 0) / 6;
+    const tail = arr.slice(-6).reduce((a, b) => a + b, 0) / 6;
+    if (head > 15 && tail < head * 0.88) return { code: 'CV', label: 'CV · Giảm dòng', cls: 't-pill warm' };
+  }
+  return { code: 'CC', label: 'CC · Sạc nhanh', cls: 't-pill' };
+}
+
+function renderPortV7Insights(p, v, a, w, live) {
+  // Stage pill
+  const stEl = $('pdStagePill');
+  const stage = detectChargingStage(p.id, w, PSTATS[p.id].peak);
+  if (stEl) {
+    if (stage) {
+      stEl.style.display = 'inline-block';
+      stEl.textContent = stage.label;
+      stEl.className = stage.cls;
+    } else stEl.style.display = 'none';
+  }
+  // Curve-aware ETA adjustment during CV/Trickle
+  if (stage && stage.code === 'CV' && $('pdBatAdded')) {
+    const cur = $('pdBatAdded').textContent;
+    if (cur.includes('Còn ~') && !cur.includes('(CV)')) $('pdBatAdded').textContent = cur + ' (CV)';
+  }
+
+  // Slow-Charge Doctor
+  const docEl = $('pdDoctorBox');
+  const devName = store.get('aohi_name_' + p.id, '') || '';
+  const prof = DEVICE_PROFILES[devName];
+  if (docEl) {
+    if (live && prof && prof.minFastW >= 15 && w < prof.minFastW * 0.65 && PSTATS[p.id].sec > 6) {
+      const reason = v < 6
+        ? 'điện áp đang kẹt ở 5V — kiểm tra lại dây cáp hoặc rút cắm lại'
+        : (activeProfile.ports.filter(x => (S[x.pTag] || 0) > 5).length > 1 ? 'đang chia công suất với cổng khác (thử chuyển Turbo)' : 'có thể pin đã trên 80% hoặc cáp giới hạn 3A');
+      docEl.textContent = `Bác sĩ sạc chậm: ${devName} đang kéo ${w.toFixed(1)}W (thấp hơn mức sạc nhanh ~${prof.minFastW}W) — ${reason}.`;
+      docEl.classList.add('show');
+    } else {
+      docEl.classList.remove('show');
+    }
+  }
+
+  // Cable Resistance estimator (mΩ) & Heat Loss (W)
+  const resEl = $('pdCableRes');
+  if (live && v > 4 && a > 0.2) {
+    const ref = CABLE_REF_V[p.id] || { vLow: v, aLow: a, vHigh: v, aHigh: a };
+    // Reset reference if PD voltage step changed (> 1.5V jump)
+    if (Math.abs(v - ref.vLow) > 1.5) {
+      CABLE_REF_V[p.id] = { vLow: v, aLow: a, vHigh: v, aHigh: a };
+    } else {
+      if (a < ref.aLow) { ref.aLow = a; ref.vLow = v; }
+      if (a > ref.aHigh) { ref.aHigh = a; ref.vHigh = v; }
+      CABLE_REF_V[p.id] = ref;
+    }
+    const r = CABLE_REF_V[p.id];
+    const dI = r.aHigh - r.aLow;
+    const dV = Math.max(0, r.vLow - r.vHigh);
+    if (resEl) {
+      if (dI >= 0.45 && dV > 0.005) {
+        const mOhm = Math.min(950, Math.round((dV / dI) * 1000));
+        const lossW = (a * a * (mOhm / 1000));
+        const grade = mOhm <= 120 ? 'Rất tốt' : mOhm <= 240 ? 'Tốt' : 'Nội trở cao';
+        resEl.textContent = `Nội trở cáp ~${mOhm} mΩ (${grade}) · Hao phí ~${lossW.toFixed(2)}W`;
+      } else {
+        const vr = V_RING[p.id] || [];
+        const ripple = vr.length >= 4 ? (Math.max(...vr) - Math.min(...vr)) : 0;
+        const estMOhm = Math.round(Math.max(45, Math.min(320, (ripple / Math.max(0.5, a)) * 1000 + 65)));
+        const estLoss = (a * a * (estMOhm / 1000));
+        resEl.textContent = `Ước tính nội trở ~${estMOhm} mΩ · Hao phí nhiệt ~${estLoss.toFixed(2)}W`;
+      }
+    }
+  } else if (resEl) {
+    resEl.textContent = 'Nội trở ước tính: chờ có tải';
+  }
+}
+
+// 4. Chart Markers
+const CHART_MARKERS = [];
+function addChartMarker(label) {
+  const txt = String(label || '').trim();
+  if (!txt) return;
+  const nowT = HISTORY.length ? HISTORY[HISTORY.length - 1].t : Date.now();
+  CHART_MARKERS.push({ t: nowT, label: txt.slice(0, 22) });
+  if (CHART_MARKERS.length > 40) CHART_MARKERS.shift();
+  drawMainChart();
+  showToast(`Đã gắn mốc "${txt}" lên biểu đồ.`);
+}
+if ($('btnAddMarker')) {
+  $('btnAddMarker').addEventListener('click', () => {
+    addChartMarker($('markerInput').value || 'Mốc');
+    $('markerInput').value = '';
+  });
+}
+document.querySelectorAll('[data-qmark]').forEach(b => b.addEventListener('click', () => addChartMarker(b.dataset.qmark)));
+
+// 5. Multi-Session Curve Overlay Comparison
+function sampleCurveForSession(portFilter) {
+  if (!HISTORY.length) return [];
+  const pts = HISTORY.map(r => portFilter ? (r.pw[portFilter] || 0) : r.tot);
+  const out = [], n = 48;
+  for (let i = 0; i < n; i++) {
+    const idx = Math.min(pts.length - 1, Math.floor((i * (pts.length - 1)) / Math.max(1, n - 1)));
+    out.push(Number(pts[idx].toFixed(1)));
+  }
+  return out;
+}
+function syncOverlaySelectors() {
+  const wrap = $('overlayWrap'), selA = $('ovSessA'), selB = $('ovSessB');
+  if (!wrap || !selA || !selB) return;
+  const withCurve = SESSIONS.filter(s => Array.isArray(s.curve) && s.curve.length >= 2);
+  wrap.style.display = withCurve.length >= 2 ? 'block' : 'none';
+  if (withCurve.length < 2) return;
+  const opts = withCurve.map((s, i) => `<option value="${s.id}">${s.title} (${s.wh}Wh · ${s.at})</option>`).join('');
+  selA.innerHTML = opts; selB.innerHTML = opts;
+  selB.selectedIndex = Math.min(1, withCurve.length - 1);
+  drawSessionOverlay();
+}
+function drawSessionOverlay() {
+  const canvas = $('overlayCanvas'), selA = $('ovSessA'), selB = $('ovSessB'), sum = $('ovSummary');
+  if (!canvas || !selA || !selB) return;
+  const sA = SESSIONS.find(x => String(x.id) === selA.value);
+  const sB = SESSIONS.find(x => String(x.id) === selB.value);
+  if (!sA || !sB || !sA.curve || !sB.curve) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = canvas.parentElement.clientWidth || 300, h = canvas.parentElement.clientHeight || 130;
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const padL = 8, padR = 8, padT = 12, padB = 14, pw = w - padL - padR, ph = h - padT - padB;
+  const maxW = Math.max(20, ...sA.curve, ...sB.curve) * 1.12;
+  for (let k = 0; k <= 3; k++) {
+    const y = padT + ph * k / 3;
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+  }
+  const plot = (arr, color) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    arr.forEach((v, i) => {
+      const x = padL + (i / Math.max(1, arr.length - 1)) * pw;
+      const y = padT + ph - (v / maxW) * ph;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.stroke();
+  };
+  plot(sA.curve, '#E8B54C');
+  plot(sB.curve, '#60A5FA');
+  const diffPeak = (sA.peak - sB.peak).toFixed(1);
+  if (sum) sum.textContent = `Vàng: ${sA.title} (${sA.peak}W) vs Xanh: ${sB.title} (${sB.peak}W) · Chênh đỉnh ${diffPeak > 0 ? '+' : ''}${diffPeak}W`;
+}
+if ($('ovSessA')) $('ovSessA').addEventListener('change', drawSessionOverlay);
+if ($('ovSessB')) $('ovSessB').addEventListener('change', drawSessionOverlay);
+if ($('historyDetails')) $('historyDetails').addEventListener('toggle', () => { if ($('historyDetails').open) requestAnimationFrame(syncOverlaySelectors); });
+syncOverlaySelectors();
+
+// 6. Shareable PNG Report Card (900x1200 Obsidian Studio)
+function downloadReportPng() {
+  const c = document.createElement('canvas');
+  c.width = 900; c.height = 1200;
+  const ctx = c.getContext('2d');
+  // Background
+  ctx.fillStyle = '#090A0D'; ctx.fillRect(0, 0, 900, 1200);
+  const grd = ctx.createRadialGradient(450, 80, 20, 450, 220, 560);
+  grd.addColorStop(0, 'rgba(232,181,76,0.16)'); grd.addColorStop(1, 'rgba(9,10,13,0)');
+  ctx.fillStyle = grd; ctx.fillRect(0, 0, 900, 700);
+  // Card frame
+  const rr = (x, y, w, h, r) => {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  };
+  rr(42, 42, 816, 1116, 36); ctx.fillStyle = '#121419'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = 2; ctx.stroke();
+
+  // Header
+  ctx.fillStyle = '#E8B54C'; ctx.font = '700 26px sans-serif'; ctx.fillText('AOHI MONITOR PRO', 88, 120);
+  ctx.fillStyle = '#9FA7B8'; ctx.font = '500 20px monospace';
+  ctx.fillText(`${activeProfile.title} · ${new Date().toLocaleString('vi-VN')}`, 88, 156);
+
+  // Grade badge
+  const grade = $('repGrade') ? $('repGrade').textContent : 'A';
+  rr(700, 88, 110, 72, 20); ctx.fillStyle = 'rgba(52,211,153,0.14)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(52,211,153,0.45)'; ctx.stroke();
+  ctx.fillStyle = '#34D399'; ctx.font = '700 36px monospace'; ctx.textAlign = 'center';
+  ctx.fillText(grade, 755, 136); ctx.textAlign = 'left';
+
+  // Big Peak & Total Wh
+  ctx.fillStyle = '#9FA7B8'; ctx.font = '600 18px sans-serif'; ctx.fillText('CÔNG SUẤT ĐỈNH PHIÊN', 88, 240);
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '300 108px sans-serif'; ctx.fillText(`${peakW.toFixed(1)}`, 88, 352);
+  const wMetrics = ctx.measureText(`${peakW.toFixed(1)}`).width;
+  ctx.fillStyle = '#E8B54C'; ctx.font = '600 40px sans-serif'; ctx.fillText('W', 98 + wMetrics, 352);
+
+  // 3 KPI boxes
+  const kpis = [
+    ['ĐIỆN NĂNG', `${totalWh.toFixed(2)} Wh`],
+    ['CHI PHÍ', fmtVnd(totalWh)],
+    ['ĐỈNH NHIỆT', $('repMaxT') ? $('repMaxT').textContent : '--°C']
+  ];
+  kpis.forEach(([lbl, val], i) => {
+    const x = 88 + i * 246;
+    rr(x, 404, 228, 114, 20); ctx.fillStyle = '#181B22'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
+    ctx.fillStyle = '#9FA7B8'; ctx.font = '600 16px sans-serif'; ctx.fillText(lbl, x + 22, 444);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '600 30px monospace'; ctx.fillText(val, x + 22, 492);
+  });
+
+  // Charging curve box
+  rr(88, 552, 724, 290, 22); ctx.fillStyle = '#0D0F14'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke();
+  ctx.fillStyle = '#9FA7B8'; ctx.font = '600 16px sans-serif'; ctx.fillText('ĐƯỜNG CONG CÔNG SUẤT', 114, 592);
+  const pts = HISTORY.length >= 2 ? HISTORY.map(r => r.tot) : [0, peakW];
+  const hi = Math.max(20, ...pts) * 1.15;
+  ctx.beginPath();
+  pts.forEach((v, i) => {
+    const x = 114 + (i / Math.max(1, pts.length - 1)) * 672;
+    const y = 808 - (v / hi) * 190;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  });
+  ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 4; ctx.stroke();
+
+  // Port breakdown
+  ctx.fillStyle = '#9FA7B8'; ctx.font = '600 18px sans-serif'; ctx.fillText('TỔNG KẾT CÁC CỔNG', 88, 896);
+  activeProfile.ports.forEach((p, idx) => {
+    const y = 924 + idx * 46;
+    const ps = PSTATS[p.id];
+    const nm = store.get('aohi_name_' + p.id, '') || p.label;
+    ctx.fillStyle = p.hex; ctx.font = '700 20px monospace'; ctx.fillText(p.id, 88, y + 24);
+    ctx.fillStyle = '#F3F5F8'; ctx.font = '500 20px sans-serif'; ctx.fillText(nm, 152, y + 24);
+    ctx.fillStyle = '#9FA7B8'; ctx.font = '500 20px monospace'; ctx.textAlign = 'right';
+    ctx.fillText(`Đỉnh ${ps.peak.toFixed(1)}W · ${ps.wh.toFixed(2)} Wh`, 812, y + 24);
+    ctx.textAlign = 'left';
+  });
+
+  // Footer
+  ctx.fillStyle = '#61697A'; ctx.font = '500 16px monospace';
+  ctx.fillText('thaimcst.github.io/aohi-monitor · v7.0.0', 88, 1126);
+
+  const a = document.createElement('a');
+  a.href = c.toDataURL('image/png');
+  a.download = `aohi-report-${Date.now()}.png`;
+  a.click();
+  showToast('Đã tải ảnh báo cáo PNG!');
+}
+if ($('btnDlReportPng')) $('btnDlReportPng').addEventListener('click', downloadReportPng);
+
+// 7. EVN 6-Tier Tariff + Standby Energy & CO2 Savings
+let standbySavedWh = Number(store.get('aohi_saved_wh', 0)) || 0;
+function renderStandbySavings() {
+  if ($('evnSavedWh')) $('evnSavedWh').textContent = `${standbySavedWh.toFixed(1)} Wh`;
+  if ($('evnSavedCo2')) $('evnSavedCo2').textContent = `${Math.round(standbySavedWh * 0.68)} g CO₂`;
+}
+function addStandbySavings(wh) {
+  standbySavedWh += wh;
+  store.set('aohi_saved_wh', standbySavedWh.toFixed(2));
+  renderStandbySavings();
+}
+renderStandbySavings();
+if ($('evnTierSel')) {
+  const curPrice = String($('kwhPrice').value);
+  if ([...$('evnTierSel').options].some(o => o.value === curPrice)) $('evnTierSel').value = curPrice;
+  $('evnTierSel').addEventListener('change', e => {
+    if (e.target.value !== 'custom') {
+      $('kwhPrice').value = e.target.value;
+      $('kwhPrice').dispatchEvent(new Event('change'));
+      showToast(`Áp dụng giá điện EVN: ${Number(e.target.value).toLocaleString('vi-VN')} đ/kWh`);
+    }
+  });
+}
+
+// 8. IF-THEN Automation Rules Engine
+let AUTO_RULES = store.get('aohi_rules_v7', []);
+if (!Array.isArray(AUTO_RULES)) AUTO_RULES = [];
+const RULE_LAST_FIRE = {};
+const COND_TXT = { temp_gte: 'Nhiệt ≥', tot_gte: 'Tổng W ≥', tot_lt: 'Tổng W <', c1_gte: 'C1 W ≥' };
+const ACT_TXT = { smart: 'Hạ Smart', turbo: 'Bật Turbo', off_c2: 'Tắt C2', alloff: 'Tắt hết', notify: 'Cảnh báo' };
+
+function renderRules() {
+  if ($('rulesCount')) $('rulesCount').textContent = `${AUTO_RULES.length} luật`;
+  const list = $('rulesList'); if (!list) return;
+  list.innerHTML = AUTO_RULES.length
+    ? AUTO_RULES.map(r => `
+        <div class="rule-item">
+          <div style="min-width:0;flex:1">
+            <b style="color:var(--text)">Nếu ${COND_TXT[r.cond] || r.cond} ${r.val}</b>
+            <span style="color:var(--gold);margin-left:6px">→ ${ACT_TXT[r.act] || r.act}</span>
+          </div>
+          <button class="mini-btn danger" data-rdel="${r.id}" style="height:26px;padding:0 8px">Xóa</button>
+        </div>
+      `).join('')
+    : '<div style="font-size:12px;color:var(--dim)">Chưa có quy tắc tự động nào.</div>';
+  list.querySelectorAll('[data-rdel]').forEach(b => b.addEventListener('click', () => {
+    AUTO_RULES = AUTO_RULES.filter(x => String(x.id) !== b.dataset.rdel);
+    store.set('aohi_rules_v7', AUTO_RULES); renderRules();
+  }));
+}
+function addAutoRule(cond, val, act) {
+  AUTO_RULES.push({ id: Date.now() + Math.floor(Math.random() * 99), cond, val: Number(val) || 50, act });
+  store.set('aohi_rules_v7', AUTO_RULES); renderRules();
+  showToast('Đã thêm quy tắc tự động!');
+}
+if ($('btnAddRule')) {
+  $('btnAddRule').addEventListener('click', () => addAutoRule($('ruleCondSel').value, $('ruleValInput').value, $('ruleActSel').value));
+}
+document.querySelectorAll('[data-qrule]').forEach(b => b.addEventListener('click', () => {
+  const [cond, val, act] = b.dataset.qrule.split(':');
+  addAutoRule(cond, val, act);
+}));
+renderRules();
+
+function evaluateAutoRules(totW, temp, hasAny) {
+  if (!hasAny || !AUTO_RULES.length) return;
+  const now = Date.now();
+  const c1W = (S[activeProfile.ports[0].pTag] || 0) / 10;
+  AUTO_RULES.forEach(r => {
+    if (now - (RULE_LAST_FIRE[r.id] || 0) < 60000) return;
+    let hit = false;
+    if (r.cond === 'temp_gte' && temp != null && temp >= r.val) hit = true;
+    else if (r.cond === 'tot_gte' && totW >= r.val) hit = true;
+    else if (r.cond === 'tot_lt' && activeSec > 10 && totW > 0.1 && totW < r.val) hit = true;
+    else if (r.cond === 'c1_gte' && c1W >= r.val) hit = true;
+    if (!hit) return;
+    RULE_LAST_FIRE[r.id] = now;
+    const msg = `Quy tắc: ${COND_TXT[r.cond]} ${r.val} → ${ACT_TXT[r.act]}`;
+    addPdEvent('RULE', msg, 'warn');
+    if (r.act === 'smart') { if (demoTimer) S[1] = 2; else if (isOnline && txChar) sendFrame(5, [0x01, 0x01, 2]); }
+    else if (r.act === 'turbo') { if (demoTimer) S[1] = 1; else if (isOnline && txChar) sendFrame(5, [0x01, 0x01, 1]); }
+    else if (r.act === 'off_c2') { const p2 = activeProfile.ports.find(x => x.id === 'C2'); if (p2) sendPortPower(p2, false, msg); }
+    else if (r.act === 'alloff') { activeProfile.ports.forEach(p => sendPortPower(p, false, msg)); }
+    showToast(msg);
+    dispatchWebExternalAlert('AOHI Automation Rule', msg, 'rule');
+    speakAlert(msg);
+  });
+}
+
+// 9. Multi-Charger MAC Registry
+let CHARGERS = store.get('aohi_chargers_v7', {});
+if (!CHARGERS || typeof CHARGERS !== 'object') CHARGERS = {};
+function recordChargerRegistry() {
+  const mac = DEV.mac || '';
+  if (!mac) return;
+  if (!CHARGERS[mac]) {
+    CHARGERS[mac] = { mac, model: DEV.model || activeProfile.code, name: activeProfile.title, wh: 0, seen: Date.now() };
+  } else {
+    CHARGERS[mac].seen = Date.now();
+    if (DEV.model) CHARGERS[mac].model = DEV.model;
+  }
+  store.set('aohi_chargers_v7', CHARGERS);
+  renderChargerList();
+}
+function renderChargerList() {
+  const box = $('chargerList'); if (!box) return;
+  const arr = Object.values(CHARGERS).sort((a, b) => (b.seen || 0) - (a.seen || 0));
+  if (!arr.length) return;
+  box.innerHTML = arr.map(c => `
+    <div class="sess-item" style="padding:8px 10px">
+      <div style="min-width:0">
+        <strong>${c.name} ${c.mac === DEV.mac ? '<span style="color:var(--ok);font-size:10px">● Đang dùng</span>' : ''}</strong>
+        <small>${c.model} · ${c.mac}</small>
+      </div>
+      <div class="sess-right"><b>${(c.wh || 0).toFixed(1)} Wh</b></div>
+    </div>
+  `).join('');
+}
+renderChargerList();
+if ($('btnRenameCharger')) {
+  $('btnRenameCharger').addEventListener('click', () => {
+    const mac = DEV.mac;
+    if (!mac) return showToast('Hãy kết nối hoặc bật Demo để đặt tên củ sạc.');
+    const cur = (CHARGERS[mac] && CHARGERS[mac].name) || activeProfile.title;
+    const next = prompt('Nhập tên gợi nhớ cho củ sạc này (vd: Bàn làm việc 240W):', cur);
+    if (next && next.trim()) {
+      CHARGERS[mac] = { ...(CHARGERS[mac] || { mac, model: DEV.model || activeProfile.code, wh: 0 }), name: next.trim(), seen: Date.now() };
+      store.set('aohi_chargers_v7', CHARGERS);
+      $('navTitle').textContent = next.trim();
+      renderChargerList();
+      showToast(`Đã lưu tên củ sạc: ${next.trim()}`);
+    }
+  });
+}
+
+// 10. OBS / Reviewer HUD Overlay & ?hud=1 mode
+function syncHud(totW, temp, hasAny) {
+  const ov = $('hudOverlay');
+  if (!ov || (!ov.classList.contains('open') && !document.body.classList.contains('hud-standalone'))) return;
+  if ($('hudW')) $('hudW').textContent = hasAny ? totW.toFixed(1) : '0.0';
+  if ($('hudTemp')) $('hudTemp').textContent = temp == null ? '--°C' : `${temp}°C`;
+  const hp = $('hudPorts');
+  if (hp) {
+    hp.innerHTML = activeProfile.ports.map(p => {
+      const w = (S[p.pTag] ?? 0) / 10;
+      return `<div class="hud-p" style="--pcol:${p.hex}"><small>${p.id}</small><b>${w.toFixed(1)}W</b></div>`;
+    }).join('');
+  }
+}
+if ($('btnOpenHud')) $('btnOpenHud').addEventListener('click', () => { $('hudOverlay').classList.add('open'); syncHud(0, S[2], true); });
+if ($('btnCloseHud')) $('btnCloseHud').addEventListener('click', () => { $('hudOverlay').classList.remove('open'); document.body.classList.remove('hud-standalone'); });
+document.querySelectorAll('[data-hudbg]').forEach(b => b.addEventListener('click', () => {
+  const ov = $('hudOverlay'); ov.classList.remove('bg-chroma', 'bg-clear');
+  if (b.dataset.hudbg === 'chroma') ov.classList.add('bg-chroma');
+  else if (b.dataset.hudbg === 'clear') ov.classList.add('bg-clear');
+}));
+if ($('btnCopyHudUrl')) {
+  $('btnCopyHudUrl').addEventListener('click', async () => {
+    const url = location.origin + location.pathname + '?hud=1';
+    try { await navigator.clipboard.writeText(url); showToast('Đã chép link OBS Browser Source (?hud=1)!'); }
+    catch { showToast(url); }
+  });
+}
+if (new URLSearchParams(location.search).get('hud') === '1') {
+  document.body.classList.add('hud-standalone');
+}
+
+// Live telemetry hook for v7.0
+function onTelemetryV7(totW, temp, active, hasAny) {
+  evaluateAutoRules(totW, temp, hasAny);
+  syncHud(totW, temp, hasAny);
+  // Check Slow-Charge banner on Overview across active ports
+  const slowPorts = activeProfile.ports.filter(p => {
+    const w = (S[p.pTag] || 0) / 10;
+    const nm = store.get('aohi_name_' + p.id, '') || '';
+    const prof = DEVICE_PROFILES[nm];
+    return w > 0.5 && prof && prof.minFastW >= 15 && w < prof.minFastW * 0.65 && PSTATS[p.id].sec > 8;
+  });
+  const sb = $('slowBanner');
+  if (sb) {
+    if (slowPorts.length) {
+      const p0 = slowPorts[0], nm = store.get('aohi_name_' + p0.id, '') || p0.id;
+      $('slowMsg').textContent = `Sạc chậm bất thường trên ${p0.id} (${nm}: ${((S[p0.pTag] || 0) / 10).toFixed(1)}W) — kiểm tra cáp hoặc chế độ chia tải.`;
+      sb.classList.add('show');
+    } else sb.classList.remove('show');
+  }
+  if (DEV.mac && CHARGERS[DEV.mac] && totW > 0.5) {
+    CHARGERS[DEV.mac].wh = totalWh;
+  }
+}
+
+// 11. PWA Service Worker & Install Prompt
+let deferredPwaPrompt = null;
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  if ($('btnInstallPwa')) $('btnInstallPwa').style.display = 'block';
+});
+if ($('btnInstallPwa')) {
+  $('btnInstallPwa').addEventListener('click', async () => {
+    if (!deferredPwaPrompt) return;
+    deferredPwaPrompt.prompt();
+    await deferredPwaPrompt.userChoice;
+    deferredPwaPrompt = null;
+    $('btnInstallPwa').style.display = 'none';
+  });
+}
+
+
 applyProfile('C024');
 applyWebLanguage(appLang);
 renderSessions();

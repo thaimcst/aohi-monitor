@@ -90,6 +90,7 @@ fun AnalyticsScreen(
             MultiPortPowerChartCanvas(
                 samples = filteredHistory,
                 profile = state.profile,
+                markers = state.chartMarkers,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(145.dp)
@@ -106,6 +107,22 @@ fun AnalyticsScreen(
 
         // Per-Port 3-Layer Lab Waveform (V / A / W Oscilloscope)
         PortLabWaveformCard(state = state, samples = filteredHistory)
+
+        // v7.0 Quick Chart Markers
+        AohiCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Gắn mốc biểu đồ (${state.chartMarkers.size})", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PillButton("+ Game", selected = false) { vm.addChartMarker("Bật game") }
+                    PillButton("+ Đổi cáp", selected = false) { vm.addChartMarker("Đổi cáp") }
+                    PillButton("+ Mốc", selected = true) { vm.addChartMarker("Mốc #${state.chartMarkers.size + 1}") }
+                }
+            }
+        }
 
         // Session Curve & Health Report Card
         AohiCard {
@@ -162,8 +179,14 @@ fun AnalyticsScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            PillButton("Chia sẻ / Sao chép báo cáo đẹp", selected = true, modifier = Modifier.fillMaxWidth()) {
-                onShareReport()
+            val ctxLocal = androidx.compose.ui.platform.LocalContext.current
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton("Chép báo cáo chữ", selected = false, modifier = Modifier.weight(1f)) {
+                    onShareReport()
+                }
+                PillButton("Tải ảnh PNG", selected = true, modifier = Modifier.weight(1f)) {
+                    vm.shareReportPng(ctxLocal)
+                }
             }
         }
 
@@ -970,6 +993,13 @@ fun SettingsScreen(
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
+            SettingSwitchRow("Đọc thông báo giọng nói (TTS)", "Tự đọc tiếng Việt / Anh khi đầy pin, lỏng cáp, quá nhiệt", state.voiceAlertsEnabled) {
+                vm.setVoiceAlertsEnabled(it)
+            }
+            Spacer(Modifier.height(4.dp))
+            PillButton("Nghe thử giọng nói", selected = false) { vm.speakAlert("AOHI Monitor sẵn sàng thông báo bằng giọng nói.", force = true) }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+
             SettingSwitchRow("Giờ yên lặng ban đêm (22:00 – 07:00)", "Tắt chuông thông báo đêm nhưng Auto Cut-off & Lịch vẫn chạy ngầm", state.quietHoursEnabled) {
                 vm.setQuietHours(it)
             }
@@ -1002,6 +1032,12 @@ fun SettingsScreen(
                     PillButton("+500", selected = false) { vm.setKwhPrice(min(10000, state.kwhPriceVnd + 500)) }
                 }
             }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("B1" to 1806, "B3" to 2167, "B4" to 2729, "B5" to 3050, "B6" to 3151).forEach { (lbl, pr) ->
+                    PillButton(lbl, selected = state.kwhPriceVnd == pr, modifier = Modifier.weight(1f)) { vm.setKwhPrice(pr) }
+                }
+            }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
             Text("Mẫu củ sạc (chế độ Xem thử)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
@@ -1012,6 +1048,30 @@ fun SettingsScreen(
                 }
                 PillButton("240W · AOC-C025 (4 cổng)", selected = state.demoProfile == ChargerProfile.C025, modifier = Modifier.weight(1f)) {
                     vm.switchDemoProfile(ChargerProfile.C025)
+                }
+            }
+        }
+
+        // v7.0 IF-THEN Automation Rules
+        AohiCard {
+            Text("Quy tắc tự động (IF–THEN · ${state.autoRules.size} luật)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("≥58°C→Smart", selected = false, modifier = Modifier.weight(1f)) { vm.addAutoRule("temp_gte", 58, "smart") }
+                PillButton("<3W→Tắt hết", selected = false, modifier = Modifier.weight(1f)) { vm.addAutoRule("tot_lt", 3, "alloff") }
+                PillButton("C1≥90W→Turbo", selected = false, modifier = Modifier.weight(1f)) { vm.addAutoRule("c1_gte", 90, "turbo") }
+            }
+            if (state.autoRules.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                state.autoRules.forEach { r ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(r.summary, fontSize = 11.5.sp, color = AohiColors.Text, modifier = Modifier.weight(1f))
+                        Text("Xóa", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AohiColors.Bad, modifier = Modifier.clickable { vm.deleteAutoRule(r.id) }.padding(4.dp))
+                    }
                 }
             }
         }

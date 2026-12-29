@@ -325,7 +325,7 @@ struct DailyEnergyCardView: View {
 struct SessionReportCardView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var showShareSheet = false
-    @State private var shareText = ""
+    @State private var shareItems: [Any] = []
 
     private func gradeColor(_ g: String) -> Color {
         switch g {
@@ -414,12 +414,12 @@ struct SessionReportCardView: View {
                 .buttonStyle(.plain)
 
                 Button {
-                    shareText = ble.buildShareableReportText()
+                    shareItems = [ble.renderReportPNG()]
                     showShareSheet = true
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "square.and.arrow.up").font(.system(size: 11, weight: .bold))
-                        Text("Chia sẻ báo cáo").font(.system(size: 12, weight: .bold))
+                        Image(systemName: "photo").font(.system(size: 11, weight: .bold))
+                        Text("Chia sẻ ảnh PNG").font(.system(size: 12, weight: .bold))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 11).fill(ble.accentColor))
@@ -430,7 +430,7 @@ struct SessionReportCardView: View {
         }
         .instrumentCard()
         .sheet(isPresented: $showShareSheet) {
-            ActivityShareSheet(items: [shareText])
+            ActivityShareSheet(items: shareItems)
         }
     }
 

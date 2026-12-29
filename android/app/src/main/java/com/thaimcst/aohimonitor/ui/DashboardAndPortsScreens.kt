@@ -703,6 +703,45 @@ fun PortControlScreen(state: AohiUiState, vm: AohiBleViewModel) {
                     color = if (isStable) AohiColors.Ok else AohiColors.Warn
                 )
             }
+            // v7.0 Charging stage + Cable resistance + Slow-Charge Doctor
+            val stageInfo = state.chargingStage(p)
+            val doctorMsg = state.slowChargeAdvice(p)
+            val resSummary = state.cableResistanceSummary(p)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(resSummary, fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted, modifier = Modifier.weight(1f))
+                if (stageInfo != null) {
+                    val sc = when (stageInfo.second) { 2 -> AohiColors.Ok; 1 -> AohiColors.Warn; else -> AohiColors.Gold }
+                    Text(
+                        stageInfo.first,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = sc,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(sc.copy(alpha = 0.14f))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (doctorMsg != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    doctorMsg,
+                    fontSize = 11.sp,
+                    color = Color(0xFFFDE68A),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AohiColors.Warn.copy(alpha = 0.12f))
+                        .border(1.dp, AohiColors.Warn.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                        .padding(9.dp)
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
 
