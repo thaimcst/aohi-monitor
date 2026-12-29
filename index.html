@@ -2974,7 +2974,7 @@ function renderSelectedPortPanel() {
   }
 
   drawPortSpark(SPARK[p.id], p.hex);
-  if (typeof renderPortV7Insights === 'function') renderPortV7Insights(p, v, a, w, live);
+  if (typeof renderPortV7Insights === 'function') renderPortV7Insights(p, mV / 1000, mA / 1000, w, live);
   updateTimersUI();
 }
 
@@ -3191,7 +3191,7 @@ function renderTelemetry(record = true) {
   if (record && hasAny) {
     ports.forEach(p => {
       const mV = S[p.vTag] ?? 0, mA = S[p.iTag] ?? 0, w = (S[p.pTag] ?? 0) / 10;
-      const proto = detectProtocol(p.id, mV, mA, w);
+      const proto = detectProtocol(p, mV, mA, w);
       const prev = LAST_PORT_PROTO[p.id];
       if (prev && prev !== proto && proto !== '–') {
         if (w > 0.5) addPdEvent('PD', `${p.short}: ${prev} → ${proto} (${w.toFixed(1)}W)`, 'ok');
@@ -3333,8 +3333,15 @@ function sendFrame(cmd, data = []) {
   const pkt = buildFrame(seq++, cmd, data);
   txQueue = txQueue.then(async () => {
     if (!txChar || !isOnline) return;
-    if (typeof txChar.writeValueWithoutResponse === 'function') await txChar.writeValueWithoutResponse(pkt);
-    else await txChar.writeValue(pkt);
+    const props = txChar.properties;
+    if ((!props || props.writeWithoutResponse) && typeof txChar.writeValueWithoutResponse === 'function') {
+      try { await txChar.writeValueWithoutResponse(pkt); }
+      catch { if (typeof txChar.writeValueWithResponse === 'function') await txChar.writeValueWithResponse(pkt); else await txChar.writeValue(pkt); }
+    } else if (typeof txChar.writeValueWithResponse === 'function') {
+      await txChar.writeValueWithResponse(pkt);
+    } else {
+      await txChar.writeValue(pkt);
+    }
     txFrames++;
     if (cmd !== 4) addLog('TX', cmd, new Uint8Array(data));
   }).catch(e => { if (cmd === 4) pollInFlight = false; setStatus('err', 'Lỗi BLE: ' + e.message, 'Lỗi gửi'); });
