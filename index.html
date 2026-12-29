@@ -3,237 +3,598 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<meta name="description" content="AOHI Smart Charger Monitor (170W AOC-C024 & 240W AOC-C025) — Điều khiển từng cổng, tự ngắt đầy pin, hẹn giờ, bảo vệ nhiệt và theo dõi công suất qua Web Bluetooth.">
-<title>AOHI Smart Charger · 170W / 240W</title>
+<meta name="theme-color" content="#090A0D">
+<meta name="description" content="AOHI Smart Charger Monitor (170W AOC-C024 & 240W AOC-C025) — Giám sát công suất, điều khiển từng cổng, tự ngắt đầy pin, hẹn giờ và bảo vệ nhiệt qua Web Bluetooth.">
+<title>AOHI Monitor · 170W / 240W</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23121419'/%3E%3Cpolygon points='17 4 7 18 16 18 15 28 25 14 16 14 17 4' fill='%23E8B54C'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{
   color-scheme:dark;
-  --bg:#030406;
-  --card:rgba(20,22,27,.74);
-  --card-solid:#12141a;
-  --card-2:rgba(30,33,41,.72);
-  --card-3:rgba(42,46,56,.78);
-  --line:rgba(255,255,255,.085);
-  --line-hi:rgba(255,255,255,.19);
-  --rim-top:rgba(255,255,255,.15);
-  --text:#f5f6fa;
-  --muted:#8f96a6;
-  --dim:#596070;
-  --gold:#c9a96e;
-  --gold-hi:#dcc28f;
-  --gold-soft:rgba(201,169,110,.14);
-  --gold-ink:#140e00;
-  --c1:#c9a96e;
-  --c2:#9db4c8;
-  --c3:#c89b7b;
-  --ca:#9fbfa5;
-  --ok:#9fbfa5;
-  --warn:#b8955a;
-  --bad:#f87171;
-  --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;
-  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,sans-serif;
-  --glass-shadow:0 16px 40px -14px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.11);
+  --bg:#090A0D;
+  --surface:#121419;
+  --surface-2:#181B22;
+  --surface-3:#20242E;
+  --line:rgba(255,255,255,.075);
+  --line-hi:rgba(255,255,255,.14);
+  --text:#F3F5F8;
+  --muted:#9FA7B8;
+  --dim:#61697A;
+  --gold:#E8B54C;
+  --gold-hi:#F4CD78;
+  --gold-soft:rgba(232,181,76,.12);
+  --gold-line:rgba(232,181,76,.34);
+  --gold-ink:#140F04;
+  --c1:#E8B54C;
+  --c2:#60A5FA;
+  --c3:#F09362;
+  --ca:#34D399;
+  --ok:#34D399;
+  --warn:#F59E0B;
+  --bad:#F87171;
+  --sans:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Inter,sans-serif;
+  --mono:"JetBrains Mono","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r-card:18px;
+  --r-sm:12px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{
   margin:0;min-height:100%;
   background:
-    radial-gradient(640px 420px at 50% -60px,rgba(201,169,110,.095),transparent 68%),
-    radial-gradient(520px 360px at 85% 22%,rgba(148,163,184,.065),transparent 70%),
+    radial-gradient(ellipse 85% 38% at 50% -6%,rgba(232,181,76,.075),transparent 65%),
     var(--bg);
   background-attachment:fixed;
-  color:var(--text);font:14px/1.45 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+  color:var(--text);
+  font:14px/1.5 var(--sans);
+  font-variant-numeric:tabular-nums;
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
 }
 button,input,select{font:inherit;color:inherit}
-button{border:0;background:none;cursor:pointer;transition:transform .16s cubic-bezier(.22,1,.36,1),background-color .2s ease,border-color .2s ease,box-shadow .22s ease,opacity .2s ease}
-button:active:not(:disabled){transform:scale(.965)}
-button:disabled{opacity:.42;cursor:not-allowed}
+button{
+  border:0;background:none;cursor:pointer;
+  transition:transform .14s ease,background-color .18s ease,border-color .18s ease,color .18s ease,opacity .18s ease;
+}
+button:active:not(:disabled){transform:scale(.97)}
+button:disabled{opacity:.4;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+code{font-family:var(--mono);font-size:11.5px;color:var(--gold-hi)}
 
-.app{max-width:468px;margin:0 auto;padding:12px 15px calc(40px + env(safe-area-inset-bottom))}
-@media(min-width:880px){
-  .app{max-width:980px;padding:22px 26px 48px}
-  .desktop-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* Shell */
+.app{
+  max-width:460px;margin:0 auto;
+  padding:calc(12px + env(safe-area-inset-top)) 16px calc(92px + env(safe-area-inset-bottom));
+}
+@media(min-width:860px){
+  .app{max-width:920px;padding:22px 28px 48px}
 }
 
-/* Floating Obsidian-Glass Nav Bar */
+/* Top Header */
 .nav{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;
-  padding:8px 10px;margin-bottom:12px;border-radius:999px;
-  background:linear-gradient(180deg,rgba(28,31,38,.78),rgba(15,17,22,.82));
-  border:1px solid var(--line);box-shadow:var(--glass-shadow);
-  backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%);
-  position:sticky;top:calc(8px + env(safe-area-inset-top));z-index:40;
-}
-.nav-left,.nav-right{display:flex;align-items:center;gap:6px;flex:none}
-.icon-btn{
-  width:36px;height:36px;border-radius:50%;flex:none;
-  background:rgba(255,255,255,.045);border:1px solid var(--line);color:var(--text);
-  display:grid;place-items:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
-}
-.icon-btn:hover{background:rgba(255,255,255,.1);border-color:var(--line-hi)}
-.icon-btn.on{color:var(--gold-hi);border-color:rgba(201,169,110,.42);background:rgba(201,169,110,.15);box-shadow:0 0 16px -4px rgba(201,169,110,.45),inset 0 1px 0 rgba(255,220,130,.28)}
-.nav-title{text-align:center;min-width:0;flex:1}
-.nav-title h1{margin:0;font-size:15.5px;font-weight:700;letter-spacing:-.025em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nav-sub{display:flex;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--muted);margin-top:1px}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none}
-.dot.live{background:var(--ok);box-shadow:0 0 0 3px rgba(143,191,154,.2),0 0 10px rgba(143,191,154,.6)}
-.dot.busy{background:var(--gold);animation:pulse 1.1s ease-in-out infinite}
-.dot.demo{background:var(--c2);box-shadow:0 0 0 3px rgba(157,180,200,.22),0 0 10px rgba(157,180,200,.55)}
-.dot.err{background:var(--bad)}
-
-/* Connect Strip */
-.connect-strip{
   display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:10px 11px 10px 15px;border-radius:20px;
-  background:linear-gradient(165deg,rgba(26,29,36,.78),rgba(13,15,20,.86));
-  border:1px solid var(--line);box-shadow:var(--glass-shadow);
-  backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);
-  margin-bottom:14px;
+  margin-bottom:14px;padding:2px 0;
 }
-.connect-msg{min-width:0;flex:1}
-.connect-msg strong{display:block;font-size:12.5px;font-weight:650;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.connect-msg small{display:block;font-size:10.5px;color:var(--muted);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.pill-act{min-height:35px;padding:0 16px;border-radius:999px;font-size:12.5px;font-weight:750;letter-spacing:-.01em;flex:none;display:inline-flex;align-items:center;gap:5px}
-.pill-gold{
-  background:linear-gradient(180deg,#dcc28f,#b8955a);color:var(--gold-ink);
-  box-shadow:0 8px 20px -6px rgba(201,169,110,.55),inset 0 1px 0 rgba(255,255,255,.55);
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
+.brand-mark{
+  width:34px;height:34px;border-radius:10px;flex:none;
+  background:linear-gradient(145deg,#20242E,#121419);
+  border:1px solid var(--line-hi);
+  display:grid;place-items:center;color:var(--gold);
 }
-.pill-gold:hover{filter:brightness(1.06)}
-.pill-danger{background:rgba(248,113,113,.14);color:#fecaca;border:1px solid rgba(248,113,113,.38)}
+.brand-text{min-width:0}
+.brand-text h1{
+  margin:0;font-size:15.5px;font-weight:600;letter-spacing:-.02em;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.nav-sub{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-top:1px}
+.dot{width:6.5px;height:6.5px;border-radius:50%;background:var(--dim);flex:none}
+.dot.live{background:var(--ok)}
+.dot.busy{background:var(--gold);animation:pulse 1.2s ease-in-out infinite}
+.dot.demo{background:var(--c2)}
+.dot.err{background:var(--bad)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+
+.nav-actions{display:flex;align-items:center;gap:6px;flex:none}
+.icon-btn{
+  height:34px;min-width:34px;padding:0 9px;border-radius:10px;
+  background:var(--surface);border:1px solid var(--line);color:var(--muted);
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  font-size:12px;font-weight:500;
+}
+.icon-btn:hover{border-color:var(--line-hi);color:var(--text)}
+.icon-btn.on{color:var(--gold);border-color:var(--gold-line);background:var(--gold-soft)}
+.pill-act{
+  height:34px;padding:0 14px;border-radius:10px;
+  font-size:12.5px;font-weight:600;letter-spacing:-.01em;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;
+}
+.pill-gold{background:var(--gold);color:var(--gold-ink)}
+.pill-gold:hover{background:var(--gold-hi)}
+.pill-danger{background:rgba(248,113,113,.13);color:#FCA5A5;border:1px solid rgba(248,113,113,.34)}
+
+/* Desktop Top Tabs (hidden on mobile; bottom bar used on mobile) */
+.desktop-tabs{display:none}
+@media(min-width:860px){
+  .desktop-tabs{
+    display:inline-flex;gap:4px;padding:4px;border-radius:14px;
+    background:var(--surface);border:1px solid var(--line);
+    margin-bottom:18px;
+  }
+  .desktop-tabs .tab-btn{
+    display:inline-flex;align-items:center;gap:7px;padding:8px 16px;border-radius:10px;
+    font-size:13px;font-weight:500;color:var(--muted);
+  }
+  .desktop-tabs .tab-btn:hover{color:var(--text)}
+  .desktop-tabs .tab-btn.on{background:var(--surface-3);color:var(--text)}
+  .desktop-tabs .tab-btn.on svg{color:var(--gold)}
+}
+
+/* Mobile Floating Bottom Tab Bar */
+.tab-bar{
+  position:fixed;left:0;right:0;bottom:0;z-index:50;
+  padding:8px 12px calc(10px + env(safe-area-inset-bottom));
+  background:rgba(12,14,18,.88);
+  border-top:1px solid var(--line);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  display:grid;grid-template-columns:repeat(4,1fr);gap:4px;
+}
+.tab-bar .tab-btn{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  padding:6px 4px;border-radius:12px;color:var(--muted);font-size:10.5px;font-weight:500;
+}
+.tab-bar .tab-btn svg{width:20px;height:20px}
+.tab-bar .tab-btn.on{color:var(--gold)}
+@media(min-width:860px){.tab-bar{display:none}}
+
+/* Tab Panes */
+.tab-pane{display:none}
+.tab-pane.active{display:block;animation:paneIn .2s ease}
+@keyframes paneIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* Subtle Notice Line (keeps statusMsg/statusSub accessible without bulky banner) */
+.status-line{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 13px;margin-bottom:14px;border-radius:12px;
+  background:var(--surface);border:1px solid var(--line);
+  font-size:12px;
+}
+.status-line strong{font-weight:500;color:var(--text);display:block;line-height:1.35}
+.status-line small{display:block;font-size:11px;color:var(--muted);font-family:var(--mono);margin-top:2px;word-break:break-word}
 
 /* Alert Banners */
 .banner{
-  display:none;align-items:center;justify-content:space-between;gap:8px;
-  padding:11px 15px;border-radius:16px;margin-bottom:12px;
-  background:linear-gradient(135deg,rgba(153,27,27,.55),rgba(69,10,10,.65));
-  border:1px solid rgba(248,113,113,.45);color:#fecaca;font-size:12.5px;font-weight:650;
-  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  display:none;align-items:center;justify-content:space-between;gap:10px;
+  padding:11px 14px;border-radius:14px;margin-bottom:12px;
+  background:rgba(153,27,27,.32);border:1px solid rgba(248,113,113,.38);
+  color:#FECACA;font-size:12.5px;font-weight:500;
 }
 .banner.show{display:flex}
 
-/* Hero Titanium Chrono Stage (Apple Watch Ultra 3D Luminous Dial) */
+/* Overview Desktop 2-col layout */
+.ov-layout{display:flex;flex-direction:column;gap:14px}
+@media(min-width:860px){
+  .ov-layout{display:grid;grid-template-columns:1fr 1.05fr;gap:18px;align-items:start}
+}
+
+/* Hero Precision Gauge Card */
 .hero-stage{
-  position:relative;overflow:hidden;border-radius:26px;margin-bottom:14px;
-  background:
-    radial-gradient(100% 75% at 50% 0%,rgba(201,169,110,.11),transparent 62%),
-    linear-gradient(168deg,rgba(31,34,43,.84) 0%,rgba(14,16,21,.92) 56%,rgba(8,9,12,.97) 100%);
-  border:1px solid rgba(255,255,255,.13);
-  box-shadow:0 24px 52px -18px rgba(0,0,0,.9),inset 0 1px 0 rgba(255,255,255,.18);
-  backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
-  padding:18px 16px 14px;
-  display:flex;flex-direction:column;align-items:center;gap:12px;
+  position:relative;border-radius:24px;padding:20px 18px 16px;
+  background:linear-gradient(180deg,#151820 0%,#101217 100%);
+  border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  display:flex;flex-direction:column;align-items:center;gap:14px;
 }
-.hero-stage::before{
-  content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;
-  background:linear-gradient(135deg,rgba(255,255,255,.07) 0%,transparent 38%,transparent 65%,rgba(201,169,110,.04) 100%);
+.hero-top-row{
+  width:100%;display:flex;align-items:center;justify-content:space-between;
 }
+.hero-live-tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:500;color:var(--muted)}
+.oled-ring{width:7px;height:7px;border-radius:50%;background:var(--dim);transition:background-color .25s ease}
+.oled-ring.live{background:var(--gold)}
 .wm-max{
-  position:absolute;top:12px;right:16px;pointer-events:none;user-select:none;
-  font:800 11px/1 var(--mono);letter-spacing:.12em;color:rgba(212,216,226,.55);
-  padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);
+  font:500 11px/1 var(--mono);color:var(--muted);
+  padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);
 }
-.chrono-dial{position:relative;z-index:2;width:236px;height:198px;display:flex;align-items:center;justify-content:center}
-.chrono-svg{width:236px;height:198px;display:block;overflow:visible}
+
+.chrono-dial{position:relative;width:236px;height:212px;display:flex;align-items:center;justify-content:center}
+.chrono-svg{width:236px;height:212px;display:block;overflow:visible}
 .chrono-readout{
   position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  padding-top:16px;pointer-events:none;
+  padding-top:8px;pointer-events:none;
 }
-.chrono-label{font:700 9.5px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
-.oled-watts{font:800 46px/1 var(--mono);color:#fff;letter-spacing:-.045em;text-shadow:0 4px 24px rgba(201,169,110,.22)}
-.oled-watts small{font-size:18px;font-weight:700;color:var(--gold-hi);margin-left:2px;letter-spacing:0}
-.oled-mini-ports{display:flex;gap:5px;margin-top:10px}
+.chrono-label{font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.oled-watts{
+  display:flex;align-items:baseline;justify-content:center;
+  font:300 62px/1 var(--sans);letter-spacing:-.045em;color:#fff;
+}
+.oled-watts small{font:500 20px/1 var(--sans);color:var(--gold);margin-left:3px;letter-spacing:0}
+.hero-pct-pill{
+  margin-top:8px;font:500 11px/1 var(--mono);color:var(--muted);
+  padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.045);border:1px solid var(--line);
+}
+.oled-mini-ports{display:flex;gap:6px;margin-top:10px}
 .oled-mini-ports span{
-  font:700 9px/1 var(--mono);padding:3px 7px;border-radius:999px;
-  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);color:var(--dim);
-  transition:all .22s ease;
+  font:500 10px/1 var(--mono);padding:3px 7px;border-radius:6px;
+  background:rgba(255,255,255,.035);color:var(--dim);transition:all .2s ease;
 }
-.oled-mini-ports span.on{
-  background:rgba(201,169,110,.16);border-color:rgba(201,169,110,.45);color:var(--gold-hi);
-  box-shadow:0 0 12px -2px rgba(201,169,110,.5);
-}
-.oled-ring{
-  position:absolute;top:14px;left:16px;width:9px;height:9px;border-radius:50%;
-  background:rgba(255,255,255,.15);transition:all .25s ease;z-index:2;
-}
-.oled-ring.live{background:var(--gold);box-shadow:0 0 0 4px rgba(201,169,110,.18),0 0 14px rgba(201,169,110,.85)}
+.oled-mini-ports span.on{background:var(--gold-soft);color:var(--gold-hi)}
 
-/* Machined Titanium Port Bezel Strip */
-.charger-rig{position:relative;z-index:2;width:100%;display:flex;flex-direction:column;align-items:center;gap:10px}
-.unit-ports{
-  width:min(248px,100%);height:52px;border-radius:15px;padding:4px;
-  background:linear-gradient(180deg,#525763,#252830 55%,#181a20);
-  box-shadow:0 12px 24px -8px rgba(0,0,0,.78),inset 0 1px 0 rgba(255,255,255,.32);
-  display:flex;align-items:center;justify-content:center;
-}
-.port-bezel{width:100%;height:100%;border-radius:11px;padding:2.5px;background:linear-gradient(180deg,#dcc28f,#9c7f4c);box-shadow:inset 0 1px 1px rgba(255,255,255,.5)}
-.port-plate{width:100%;height:100%;border-radius:9px;background:linear-gradient(180deg,#23262e,#14161b);display:flex;align-items:center;justify-content:space-around;padding:0 10px}
-.slot-wrap{display:flex;flex-direction:column;align-items:center;gap:2px}
-.slot-c{width:8px;height:19px;border-radius:99px;background:#08090c;border:1.5px solid #484d59;position:relative;transition:box-shadow .25s ease,border-color .25s ease}
-.slot-c::after{content:"";position:absolute;inset:3.5px 2px;border-radius:2px;background:#c9a96e}
-.slot-a{width:11px;height:19px;border-radius:3px;background:#08090c;border:1.5px solid #484d59;position:relative;transition:box-shadow .25s ease,border-color .25s ease}
-.slot-a::after{content:"";position:absolute;left:2px;top:3px;bottom:3px;width:3px;background:#c9a96e;border-radius:1px}
-.slot-wrap.on .slot-c,.slot-wrap.on .slot-a{border-color:#dcc28f;box-shadow:0 0 12px rgba(201,169,110,.9)}
-.slot-lbl{font:800 7.5px/1 var(--mono);color:#9aa1b2}
-.slot-wrap.on .slot-lbl{color:#dcc28f}
+.charger-rig{display:none}
 
 .hero-footer{
-  position:relative;z-index:2;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
-  font-size:11px;color:var(--muted);padding:8px 11px;border-radius:13px;
-  background:rgba(0,0,0,.36);border:1px solid rgba(255,255,255,.065);flex-wrap:wrap;
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-top:12px;border-top:1px solid var(--line);
+  font:500 11.5px var(--mono);color:var(--muted);
 }
-.hero-chip{
-  padding:3px 9px;border-radius:999px;
-  background:rgba(255,255,255,.065);border:1px solid rgba(255,255,255,.12);
-  font:700 10.5px var(--mono);color:#fff;
-}
+.hero-chip{font:500 11px var(--mono);color:var(--gold)}
 
-/* 3 Mode Tiles — Obsidian Glass with Champagne Specular Active State */
-.mode-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+/* Section Label */
+.sec-head{
+  display:flex;align-items:center;justify-content:space-between;
+  margin:4px 2px 8px;
+}
+.sec-label{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+
+/* Segmented Mode Control (Apple/Tesla style) */
+.mode-grid{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+  padding:4px;border-radius:16px;background:var(--surface);border:1px solid var(--line);
+}
 .mode-tile{
-  background:linear-gradient(165deg,rgba(25,28,35,.78),rgba(13,15,20,.88));
-  border:1px solid var(--line);border-radius:20px;box-shadow:var(--glass-shadow);
-  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-  padding:14px 8px 13px;display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:11px 6px;border-radius:12px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  color:var(--muted);border:1px solid transparent;
 }
-.mode-tile:hover{border-color:var(--line-hi);transform:translateY(-1px)}
-.mode-tile svg{width:28px;height:28px;color:var(--muted);transition:color .2s ease,filter .2s ease}
-.mode-tile strong{font-size:12.5px;font-weight:700;letter-spacing:-.01em;color:var(--muted)}
-.mode-tile small{font-size:10px;color:var(--dim)}
-.mode-tile.on{
-  background:linear-gradient(175deg,rgba(201,169,110,.20) 0%,rgba(22,23,28,.9) 76%);
-  border-color:rgba(255,196,46,.52);
-  box-shadow:0 14px 28px -12px rgba(201,169,110,.32),inset 0 1px 0 rgba(255,232,160,.36);
-}
-.mode-tile.on svg{color:var(--gold-hi);filter:drop-shadow(0 0 8px rgba(201,169,110,.55))}
-.mode-tile.on strong{color:#fff}
-.mode-tile.on small{color:var(--gold-hi)}
-.mode-tile.pending{border-style:dashed;border-color:var(--gold)}
-.mode-tile.pending svg{color:var(--gold);animation:pulse 1s infinite}
+.mode-tile:hover{color:var(--text);background:rgba(255,255,255,.03)}
+.mode-tile svg{width:19px;height:19px;color:var(--muted)}
+.mode-tile strong{font-size:12px;font-weight:600;color:var(--text)}
+.mode-tile small{font-size:10.5px;color:var(--muted)}
+.mode-tile.on{background:var(--surface-3);border-color:var(--gold-line)}
+.mode-tile.on svg,.mode-tile.on strong{color:var(--gold-hi)}
+.mode-tile.on small{color:var(--muted)}
+.mode-tile.pending{border:1px dashed var(--gold)}
 
-/* 1-Tap Charging Presets */
-.presets-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+/* 1-Tap Charging Presets (Clean horizontal pills) */
+.presets-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .preset-btn{
-  padding:9px 6px;border-radius:15px;
-  background:linear-gradient(165deg,rgba(24,27,34,.74),rgba(13,15,20,.86));
-  border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
-  display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;
+  padding:10px 8px;border-radius:14px;
+  background:var(--surface);border:1px solid var(--line);
+  display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;
 }
-.preset-btn:hover{border-color:var(--line-hi);background:rgba(36,40,50,.78)}
-.preset-btn strong{font-size:11.5px;font-weight:700;color:#fff}
-.preset-btn small{font-size:9.5px;color:var(--muted)}
+.preset-btn:hover{border-color:var(--line-hi);background:var(--surface-2)}
+.preset-top{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-size:12px;font-weight:600}
+.preset-top svg{width:14px;height:14px;color:var(--gold);flex:none}
+.preset-btn small{font-size:10.5px;color:var(--muted)}
 
-/* Cable Quality & Stability Box */
+/* Live Port List (B&O / Apple Health grouped rows) */
+.port-strip{
+  display:flex;flex-direction:column;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  overflow:hidden;
+}
+.pcol{
+  display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:12px;
+  padding:13px 14px;cursor:pointer;position:relative;
+  border-bottom:1px solid var(--line);transition:background-color .16s ease;
+}
+.pcol:last-child{border-bottom:0}
+.pcol:hover{background:rgba(255,255,255,.025)}
+.pcol.sel{background:rgba(232,181,76,.045)}
+.p-pill{
+  width:42px;height:42px;border-radius:12px;
+  background:var(--surface-2);border:1px solid var(--line);
+  display:grid;place-items:center;
+  font:600 12px/1 var(--mono);color:var(--muted);
+}
+.pcol.live .p-pill{
+  background:color-mix(in srgb,var(--pcol) 14%,transparent);
+  border-color:color-mix(in srgb,var(--pcol) 38%,transparent);
+  color:var(--pcol);
+}
+.pcol.attached .p-pill{color:var(--text);border-color:var(--line-hi)}
+.p-mid{min-width:0;display:flex;flex-direction:column;gap:4px}
+.p-mid-top{display:flex;align-items:center;gap:7px;min-width:0}
+.p-name{font-size:13.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p-proto{
+  font:500 10.5px/1 var(--mono);padding:3px 7px;border-radius:6px;
+  background:var(--surface-2);color:var(--muted);white-space:nowrap;flex:none;
+}
+.pcol.live .p-proto{
+  background:color-mix(in srgb,var(--pcol) 12%,transparent);
+  color:var(--pcol);
+}
+.p-vi{font:400 11.5px/1 var(--mono);color:var(--muted)}
+.p-bar{height:3px;width:100%;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:2px}
+.p-bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--pcol);transition:width .35s ease}
+.p-right{display:flex;align-items:center;gap:8px;text-align:right}
+.p-watt{font:600 17px/1 var(--mono);color:var(--dim);letter-spacing:-.02em}
+.pcol.live .p-watt{color:#fff}
+.pcol.off .p-watt{color:var(--bad);font-size:13px}
+.p-timer-tag{display:block;font:500 10px var(--mono);color:var(--gold);margin-top:2px}
+.p-chev{color:var(--dim);flex:none}
+
+/* Cards */
+.card,details.card,.folder-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:16px;margin-bottom:14px;
+}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.card-title{font-size:13.5px;font-weight:600;color:var(--text);letter-spacing:-.01em}
+
+/* Buttons & Pills */
+.mini-btn{
+  height:30px;padding:0 11px;border-radius:9px;
+  background:var(--surface-2);border:1px solid var(--line);
+  font-size:12px;font-weight:500;color:var(--text);white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.mini-btn:hover{border-color:var(--line-hi);background:var(--surface-3)}
+.mini-btn.danger{color:#FCA5A5;border-color:rgba(248,113,113,.3);background:rgba(248,113,113,.08)}
+.mini-btn.gold{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-hi)}
+
+.seg-pills{
+  display:inline-flex;gap:3px;padding:3px;border-radius:10px;
+  background:var(--surface-2);border:1px solid var(--line);flex:none;
+}
+.seg-pill{
+  padding:5px 10px;border-radius:7px;font-size:11.5px;font-weight:500;color:var(--muted);white-space:nowrap;
+}
+.seg-pill.on{background:var(--surface-3);color:var(--gold-hi)}
+
+/* Port Control Tab */
+.folder-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;
+}
+.folder-head-title{font-size:13.5px;font-weight:600;color:var(--text)}
+.folder-head-sub{font:400 11.5px var(--mono);color:var(--muted);margin-left:6px}
+.master-btns{display:flex;gap:6px}
+.folder-tabs{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:4px;
+  padding:4px;border-radius:13px;background:var(--surface-2);border:1px solid var(--line);
+  margin-bottom:14px;
+}
+.folder-tabs.cols-4{grid-template-columns:repeat(4,1fr)}
+.ftab{
+  padding:8px 4px;border-radius:9px;font:600 12.5px var(--mono);color:var(--muted);
+  text-align:center;
+}
+.ftab.on{background:var(--surface-3);color:var(--tabc,var(--gold))}
+
+.folder-body{display:flex;flex-direction:column;gap:12px}
+.port-detail-top{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+}
+.port-detail-state{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--text)}
+.port-badges{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dev-hint{
+  font-size:11px;font-weight:500;color:var(--gold-hi);white-space:nowrap;
+  padding:3px 8px;border-radius:6px;background:var(--gold-soft);border:1px solid var(--gold-line);
+}
+
+.ctrl-box{
+  background:var(--surface-2);border:1px solid var(--line);border-radius:14px;
+  padding:12px 14px;display:flex;flex-direction:column;gap:12px;
+}
+.ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ctrl-row label{flex:1;min-width:0;cursor:pointer}
+.ctrl-row label span{display:block;font-size:13px;font-weight:500;color:var(--text)}
+.ctrl-row label small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.ctrl-divider{height:1px;background:var(--line)}
+.ctrl-subhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px;margin-bottom:7px}
+.ctrl-subhead span:first-child{font-weight:500;color:var(--text)}
+
+.timer-row{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}
+.tbtn{
+  padding:7px 2px;border-radius:9px;background:var(--surface);border:1px solid var(--line);
+  font:500 11.5px var(--mono);color:var(--muted);text-align:center;
+}
+.tbtn:hover{border-color:var(--line-hi);color:var(--text)}
+.tbtn.on{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-hi);font-weight:600}
+
+/* 2x2 Port Stats (Spacious, never wraps awkwardly) */
+.port-detail-metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:600px){.port-detail-metrics{grid-template-columns:repeat(4,1fr)}}
+.pdm{
+  padding:11px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+}
+.pdm small{display:block;font-size:11px;color:var(--muted)}
+.pdm b{display:block;margin-top:4px;font:600 15px var(--mono);color:#fff}
+
+/* Battery & Cable */
+.bat-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+  font-size:12px;
+}
+.bat-row label{display:flex;align-items:center;gap:8px;color:var(--muted);white-space:nowrap}
+.bat-row select,.opt-row select,.opt-row input[type=number],.sel-clean{
+  background:var(--surface);color:var(--text);border:1px solid var(--line-hi);
+  border-radius:9px;padding:6px 10px;font-size:12px;font-weight:500;
+}
+.bat-pct{font:600 12px var(--mono);color:var(--ok);white-space:nowrap}
+
 .cable-box{
   display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  padding:9px 11px;border-radius:13px;background:rgba(4,5,8,.5);border:1px solid rgba(255,255,255,.075);
-  font-size:11px;color:var(--muted);
+  padding:10px 12px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+  font-size:12px;color:var(--muted);
 }
-.cable-badge{font:700 11px var(--mono);color:var(--gold-hi)}
-.ripple-badge{font:600 11px var(--mono);color:var(--text)}
+.cable-badge{font:600 12px var(--mono);color:var(--gold-hi)}
+.ripple-badge{font:500 11.5px var(--mono);color:var(--text)}
 
-/* Full-screen Desk OLED Power Meter Mode */
+/* Sparkline (crisp card, never flat brown box) */
+.spark-wrap{
+  padding:10px 12px 6px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+}
+.spark-head{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-bottom:4px}
+.spark-svg{width:100%;height:50px;display:block}
+
+/* Quick device chips */
+.quick-dev-row{display:flex;gap:6px;flex-wrap:wrap}
+.qdev-btn{
+  padding:6px 10px;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface-2);color:var(--muted);font-size:11.5px;font-weight:500;
+}
+.qdev-btn:hover,.qdev-btn.on{border-color:var(--gold-line);color:var(--gold-hi);background:var(--gold-soft)}
+
+.who-input,.wh-input{
+  width:100%;padding:10px 12px;border-radius:11px;
+  background:var(--surface-2);border:1px solid var(--line);
+  color:var(--text);font-size:12.5px;
+}
+.who-input::placeholder,.wh-input::placeholder{color:var(--dim)}
+.who-input:focus,.wh-input:focus{border-color:var(--gold-line);outline:none}
+
+/* Analytics Tab */
+.an-grid{display:flex;flex-direction:column;gap:0}
+@media(min-width:860px){
+  .an-two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+}
+.dual-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.metric-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  padding:14px;display:flex;flex-direction:column;gap:6px;min-width:0;
+}
+.metric-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.metric-lbl{font-size:12px;font-weight:500;color:var(--muted);white-space:nowrap}
+.metric-val{font:300 32px/1.05 var(--sans);letter-spacing:-.035em;color:#fff}
+.metric-val small{font:500 14px var(--sans);color:var(--muted);margin-left:2px}
+.metric-sub{font:400 11px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-chart{width:100%;height:46px;display:block;margin-top:2px}
+
+.t-pill{
+  font:500 10.5px/1 var(--mono);padding:4px 8px;border-radius:999px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap;
+}
+.t-pill.ok{color:var(--ok);border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.09)}
+.t-pill.warm{color:var(--warn);border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.1)}
+.t-pill.hot{color:var(--bad);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.12)}
+
+.chart-box,.lab-scope-box{
+  position:relative;height:184px;border-radius:12px;overflow:hidden;
+  background:#0D0F14;border:1px solid var(--line);margin-bottom:10px;
+}
+.chart-box canvas,.lab-scope-box canvas{width:100%;height:100%;display:block}
+.chart-tip{
+  position:absolute;top:8px;left:8px;pointer-events:none;display:none;
+  padding:5px 9px;border-radius:8px;background:rgba(12,14,18,.94);border:1px solid var(--line-hi);
+  font:500 11px var(--mono);color:#fff;
+}
+.legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--muted)}
+.leg{display:inline-flex;align-items:center;gap:5px}
+.leg i{width:8px;height:3px;border-radius:2px;display:inline-block}
+
+/* Daily Energy & Report */
+.daily-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.daily-kpi{
+  padding:10px 8px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);
+  text-align:center;
+}
+.daily-kpi small{display:block;font-size:10.5px;color:var(--muted)}
+.daily-kpi b{display:block;margin-top:3px;font:600 14px var(--mono);color:#fff}
+.daily-kpi span{display:block;margin-top:2px;font:500 10.5px var(--mono);color:var(--gold)}
+.daily-bars{
+  display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;
+  height:104px;padding:12px 8px 6px;border-radius:12px;background:#0D0F14;border:1px solid var(--line);
+}
+.dbar-col{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.dbar-val{font:500 9.5px var(--mono);color:var(--muted)}
+.dbar-track{width:100%;max-width:24px;flex:1;display:flex;align-items:flex-end;background:rgba(255,255,255,.04);border-radius:6px;overflow:hidden}
+.dbar-fill{width:100%;border-radius:6px;background:rgba(232,181,76,.48);min-height:3px;transition:height .3s ease}
+.dbar-col.today .dbar-fill{background:var(--gold)}
+.dbar-col.today .dbar-lbl{color:var(--gold);font-weight:600}
+.dbar-lbl{font:500 10px var(--mono);color:var(--dim)}
+
+/* Benchmark & Sessions */
+.bench-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.bench-slot{padding:11px;border-radius:12px;background:var(--surface-2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.bench-slot.win{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.06)}
+.bench-slot h4{margin:0;font-size:12.5px;display:flex;justify-content:space-between;align-items:center}
+.bench-stat{font:400 11.5px/1.5 var(--mono);color:var(--muted)}
+.bench-stat b{color:#fff}
+.bench-winner{padding:9px 11px;border-radius:10px;background:var(--gold-soft);border:1px solid var(--gold-line);font-size:12px;font-weight:500;color:var(--gold-hi);text-align:center}
+
+.sess-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.sess-item{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:9px 11px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);
+}
+.sess-item strong{display:block;font-size:12.5px;font-weight:500;color:var(--text)}
+.sess-item small{display:block;font-size:11px;color:var(--muted);font-family:var(--mono)}
+.sess-right{text-align:right;font-family:var(--mono);font-size:11px;color:var(--muted)}
+.sess-right b{display:block;font-size:12.5px;color:var(--gold)}
+
+/* Settings & Grouped Lists */
+.ios-switch{
+  appearance:none;-webkit-appearance:none;flex:none;cursor:pointer;
+  width:44px;height:26px;border-radius:999px;
+  background:#282C37;border:1px solid rgba(255,255,255,.08);
+  position:relative;transition:background-color .2s ease;
+}
+.ios-switch::after{
+  content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;
+  background:#fff;transition:transform .2s cubic-bezier(.22,1,.36,1);
+}
+.ios-switch:checked{background:var(--gold);border-color:var(--gold)}
+.ios-switch:checked::after{transform:translateX(18px)}
+
+.opt-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 0;border-bottom:1px solid var(--line);
+}
+.opt-row:first-child{padding-top:2px}
+.opt-row:last-child{border-bottom:0;padding-bottom:2px}
+.opt-row label{flex:1;min-width:0}
+.opt-row label b{font-weight:500;color:var(--text);font-size:13px}
+.opt-row label small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.opt-row input[type=number]{width:92px;text-align:right;font-family:var(--mono)}
+
+.wh-box{
+  display:flex;flex-direction:column;gap:8px;padding:12px;margin:10px 0;
+  border-radius:13px;background:var(--surface-2);border:1px solid var(--line);
+}
+.wh-status{font-size:11.5px;color:var(--muted);flex:1}
+
+.info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.info-item{padding:10px 11px;border-radius:11px;background:var(--surface-2);border:1px solid var(--line);min-width:0}
+.info-item small{display:block;font-size:10.5px;color:var(--muted)}
+.info-item b{display:block;margin-top:3px;font:500 11px var(--mono);color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.tool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.tool-btn{
+  padding:9px 6px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line);
+  font-size:12px;font-weight:500;color:var(--text);text-align:center;
+}
+.tool-btn:hover{border-color:var(--line-hi);background:var(--surface-3)}
+
+details.card{padding:0;overflow:hidden}
+details.card>summary{
+  list-style:none;cursor:pointer;padding:15px 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:13.5px;font-weight:600;color:var(--text);
+}
+details.card>summary::-webkit-details-marker{display:none}
+.acc-body{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+
+.probe-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:6px}
+.probe-row input{background:var(--surface-2);color:var(--text);border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;width:62px;font:500 12px var(--mono)}
+.replay-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-top:6px}
+.file-lbl{
+  display:inline-flex;align-items:center;height:30px;padding:0 11px;border-radius:9px;
+  background:var(--surface-2);border:1px solid var(--line-hi);font-size:12px;font-weight:500;cursor:pointer;
+}
+.file-lbl input{display:none}
+.reg-wrap{display:flex;flex-wrap:wrap;gap:5px;padding-top:4px}
+.reg-tag{font:500 10.5px var(--mono);padding:3px 7px;border-radius:6px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted)}
+.reg-tag b{color:var(--text)}
+.log-area{
+  max-height:180px;overflow:auto;padding:10px;border-radius:10px;
+  background:#0B0D11;border:1px solid var(--line);font:400 10.5px/1.5 var(--mono);color:var(--muted);
+}
+.log-row .tx{color:var(--gold)}.log-row .rx{color:var(--ok)}
+
+/* Full-screen Desk OLED Overlay */
 .desk-overlay{
   position:fixed;inset:0;z-index:90;background:#000;color:#fff;
   display:none;flex-direction:column;justify-content:space-between;
@@ -241,663 +602,415 @@ button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visi
 }
 .desk-overlay.open{display:flex}
 .desk-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.desk-clock{font:700 22px/1 var(--mono);color:var(--muted);letter-spacing:.02em}
-.desk-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin:auto 0;width:100%}
+.desk-clock{font:500 20px/1 var(--mono);color:var(--muted)}
+.desk-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;margin:auto 0;width:100%}
 .desk-watts{display:flex;align-items:baseline;justify-content:center;gap:8px}
-.desk-watts strong{font:800 clamp(64px,18vw,116px)/1 var(--mono);letter-spacing:-.05em;color:#fff}
-.desk-watts span{font:700 clamp(24px,6vw,42px)/1 var(--mono);color:var(--gold)}
-.desk-bar{width:min(540px,100%);height:10px;border-radius:999px;background:#19191d;overflow:hidden}
-.desk-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#b8955a,#c9a96e,#e6d3a8);border-radius:999px;transition:width .35s ease}
-.desk-sub{font:500 13px var(--mono);color:var(--muted);text-align:center}
+.desk-watts strong{font:300 clamp(64px,18vw,116px)/1 var(--sans);letter-spacing:-.05em;color:#fff}
+.desk-watts span{font:500 clamp(24px,6vw,42px)/1 var(--sans);color:var(--gold)}
+.desk-bar{width:min(500px,100%);height:6px;border-radius:999px;background:#191B21;overflow:hidden}
+.desk-bar i{display:block;height:100%;width:0;background:var(--gold);border-radius:999px;transition:width .35s ease}
+.desk-sub{font:400 13px var(--mono);color:var(--muted);text-align:center}
 .desk-ports{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(680px,100%);margin:0 auto}
 .desk-ports.cols-4{grid-template-columns:repeat(4,1fr)}
-.desk-p{
-  padding:12px 10px;border-radius:18px;background:rgba(20,22,28,.85);border:1px solid var(--line);
-  display:flex;flex-direction:column;align-items:center;gap:4px;
-}
-.desk-p.live{border-color:color-mix(in srgb,var(--pcol) 55%,transparent)}
-.desk-p small{font:700 11px var(--mono);color:var(--pcol)}
-.desk-p b{font:800 24px/1.05 var(--mono);color:#fff}
-.desk-p span{font:500 10.5px var(--mono);color:var(--muted)}
+.desk-p{padding:12px 10px;border-radius:14px;background:#101217;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px}
+.desk-p.live{border-color:color-mix(in srgb,var(--pcol) 48%,transparent)}
+.desk-p small{font:600 11px var(--mono);color:var(--pcol)}
+.desk-p b{font:500 22px/1.1 var(--mono);color:#fff}
+.desk-p span{font:400 10.5px var(--mono);color:var(--muted)}
 .desk-themes{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
-.desk-tbtn{
-  padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:#101013;
-  color:var(--muted);font:600 11px var(--sans);cursor:pointer;
-}
-.desk-tbtn.on{background:rgba(201,169,110,.16);border-color:rgba(201,169,110,.55);color:var(--gold)}
-.desk-gauge-wrap{display:none;position:relative;width:min(300px,76vw);aspect-ratio:1/1;align-items:center;justify-content:center}
+.desk-tbtn{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#101217;color:var(--muted);font-size:11.5px;font-weight:500}
+.desk-tbtn.on{background:var(--gold-soft);border-color:var(--gold-line);color:var(--gold-hi)}
+.desk-gauge-wrap{display:none;position:relative;width:min(280px,74vw);aspect-ratio:1/1;align-items:center;justify-content:center}
 .desk-gauge-wrap svg{width:100%;height:100%;overflow:visible}
 .desk-gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
-.desk-gauge-center strong{font:800 clamp(44px,12vw,68px)/1 var(--mono);color:#fff;letter-spacing:-.04em}
-.desk-gauge-center span{font:700 14px var(--mono);color:var(--gold)}
+.desk-gauge-center strong{font:300 clamp(44px,12vw,64px)/1 var(--sans);color:#fff;letter-spacing:-.04em}
+.desk-gauge-center span{font:500 13px var(--mono);color:var(--gold)}
 .desk-overlay.theme-gauge .desk-watts,.desk-overlay.theme-gauge .desk-bar{display:none}
 .desk-overlay.theme-gauge .desk-gauge-wrap{display:flex}
 .desk-overlay.theme-red{color:#ff453a}
-.desk-overlay.theme-red .desk-clock{color:#7f1d1d}
-.desk-overlay.theme-red .desk-watts strong{color:#ff453a;text-shadow:0 0 24px rgba(255,69,58,.22)}
+.desk-overlay.theme-red .desk-clock,.desk-overlay.theme-red .desk-sub,.desk-overlay.theme-red .desk-p span{color:#8c2420}
+.desk-overlay.theme-red .desk-watts strong,.desk-overlay.theme-red .desk-p small,.desk-overlay.theme-red .desk-p b{color:#ff453a}
 .desk-overlay.theme-red .desk-watts span{color:#b91c1c}
-.desk-overlay.theme-red .desk-bar{background:#1a0707}
-.desk-overlay.theme-red .desk-bar i{background:linear-gradient(90deg,#7f1d1d,#dc2626,#ff453a)}
-.desk-overlay.theme-red .desk-sub{color:#991b1b}
-.desk-overlay.theme-red .desk-p{background:#090202;border-color:#2a0b0b}
-.desk-overlay.theme-red .desk-p.live{border-color:#991b1b}
-.desk-overlay.theme-red .desk-p small,.desk-overlay.theme-red .desk-p b{color:#ff453a}
-.desk-overlay.theme-red .desk-p span{color:#7f1d1d}
-.desk-overlay.theme-red .desk-tbtn.on{background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.5);color:#ff453a}
+.desk-overlay.theme-red .desk-bar{background:#1a0707}.desk-overlay.theme-red .desk-bar i{background:#ff453a}
+.desk-overlay.theme-red .desk-p{background:#090202;border-color:#2a0b0b}.desk-overlay.theme-red .desk-p.live{border-color:#991b1b}
+.desk-overlay.theme-red .desk-tbtn.on{background:rgba(255,69,58,.15);border-color:rgba(255,69,58,.45);color:#ff453a}
 
-/* Quick Device Picker & Auto Device Hint */
-.quick-dev-row{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
-.quick-dev-row::-webkit-scrollbar{display:none}
-.qdev-btn{
-  flex:0 0 auto;padding:5px 10px;border-radius:999px;border:1px solid var(--line);
-  background:rgba(5,6,9,.45);color:var(--muted);font:600 10.5px var(--sans);cursor:pointer;white-space:nowrap;
-}
-.qdev-btn:hover,.qdev-btn.on{border-color:rgba(201,169,110,.5);color:var(--gold-hi);background:rgba(201,169,110,.14)}
-.dev-hint{font:600 10.5px var(--sans);color:var(--gold-hi);padding:2px 8px;border-radius:999px;background:rgba(201,169,110,.13);border:1px solid rgba(201,169,110,.3)}
-
-/* 7-Day / 30-Day Energy Dashboard */
-.daily-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
-.daily-kpi{padding:10px 8px;border-radius:14px;background:rgba(8,9,13,.55);border:1px solid rgba(255,255,255,.075);text-align:center}
-.daily-kpi small{display:block;font-size:10px;color:var(--muted)}
-.daily-kpi b{display:block;margin-top:3px;font:700 14px var(--mono);color:#fff}
-.daily-kpi span{display:block;margin-top:1px;font:600 10px var(--mono);color:var(--gold-hi)}
-.daily-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;align-items:end;height:96px;padding:10px 6px 4px;border-radius:14px;background:rgba(4,5,8,.55);border:1px solid var(--line)}
-.dbar-col{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
-.dbar-val{font:600 9px var(--mono);color:var(--muted)}
-.dbar-track{width:100%;max-width:26px;flex:1;display:flex;align-items:flex-end;background:rgba(255,255,255,.045);border-radius:6px;overflow:hidden}
-.dbar-fill{width:100%;border-radius:6px;background:linear-gradient(180deg,#dcc28f,#9c7f4c);min-height:3px;transition:height .3s ease}
-.dbar-col.today .dbar-fill{background:linear-gradient(180deg,#e6d3a8,#c9a96e)}
-.dbar-col.today .dbar-lbl{color:var(--gold-hi);font-weight:700}
-.dbar-lbl{font:600 9.5px var(--mono);color:var(--dim)}
-
-/* Cable Benchmark A vs B */
-.bench-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.bench-slot{padding:11px;border-radius:14px;background:rgba(8,9,13,.55);border:1px solid var(--line);display:flex;flex-direction:column;gap:5px}
-.bench-slot.win{border-color:rgba(143,191,154,.52);background:rgba(143,191,154,.08)}
-.bench-slot h4{margin:0;font-size:12px;display:flex;justify-content:space-between;align-items:center;color:#fff}
-.bench-stat{font:600 11px/1.45 var(--mono);color:var(--muted)}
-.bench-stat b{color:#fff}
-.bench-winner{padding:9px 11px;border-radius:12px;background:rgba(201,169,110,.13);border:1px solid rgba(201,169,110,.35);font:600 12px var(--sans);color:var(--gold-hi);text-align:center}
-
-/* Probe row in diagnostics */
-.probe-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:6px}
-.probe-row input{background:rgba(5,6,9,.72);color:#fff;border:1px solid var(--line-hi);border-radius:9px;padding:5px 8px;width:64px;font:600 12px var(--mono)}
-
-/* Compact Live Port Strip (3 or 4 cols dynamic!) */
-.port-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;text-align:center}
-.port-strip.cols-4{grid-template-columns:repeat(4,1fr)}
-.pcol{
-  padding:10px 4px 10px;border-radius:18px;
-  background:linear-gradient(165deg,rgba(24,27,34,.72),rgba(12,14,19,.84));
-  border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
-  cursor:pointer;transition:transform .16s ease,background-color .2s ease,border-color .2s ease,box-shadow .2s ease;min-width:0;
-}
-.pcol:hover{border-color:var(--line-hi)}
-.pcol.sel{
-  background:linear-gradient(165deg,rgba(36,40,50,.86),rgba(18,20,27,.92));
-  border-color:rgba(255,255,255,.26);
-  box-shadow:0 12px 24px -10px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.18);
-}
-.p-pill{
-  display:inline-flex;align-items:center;justify-content:center;gap:3px;
-  min-width:52px;padding:4px 9px;border-radius:999px;
-  background:rgba(255,255,255,.05);color:var(--muted);font:700 11.5px/1 var(--sans);
-  margin-bottom:7px;border:1px solid var(--line);
-}
-.pcol.live .p-pill{background:color-mix(in srgb,var(--pcol) 18%,#111318);color:var(--pcol);border-color:color-mix(in srgb,var(--pcol) 48%,transparent)}
-.pcol.attached .p-pill{color:#fff;border-color:var(--line-hi)}
-.p-watt{font:800 20px/1.1 var(--mono);letter-spacing:-.035em;color:var(--text)}
-.pcol.live .p-watt{color:#fff}
-.pcol.off .p-watt{color:var(--bad)}
-.p-vi{margin-top:3px;font:500 10px/1.2 var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p-proto{display:inline-block;margin-top:5px;padding:2px 6px;border-radius:7px;font:600 9.5px/1.2 var(--mono);background:rgba(255,255,255,.05);color:var(--dim)}
-.pcol.live .p-proto{background:color-mix(in srgb,var(--pcol) 15%,transparent);color:var(--pcol)}
-.p-timer-tag{display:block;margin-top:3px;font:700 9.5px var(--mono);color:var(--gold-hi)}
-
-/* Folder-Tabbed Port Control Card — Smoked Titanium Glass */
-.folder-card{
-  background:linear-gradient(168deg,rgba(25,28,35,.8),rgba(13,15,20,.9));
-  border:1px solid var(--line);border-radius:22px;overflow:hidden;margin-bottom:14px;
-  box-shadow:var(--glass-shadow);backdrop-filter:blur(22px) saturate(145%);-webkit-backdrop-filter:blur(22px) saturate(145%);
-}
-.folder-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 15px 9px;font-size:12px;color:var(--muted)}
-.master-btns{display:flex;gap:6px}
-.mini-btn{
-  padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;
-  background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--text);
-}
-.mini-btn:hover{background:rgba(255,255,255,.12);border-color:var(--line-hi)}
-.mini-btn.danger{color:#fecaca;border-color:rgba(248,113,113,.38);background:rgba(248,113,113,.13)}
-.folder-tabs{display:grid;grid-template-columns:repeat(3,1fr);background:transparent;padding:0 8px;gap:4px}
-.folder-tabs.cols-4{grid-template-columns:repeat(4,1fr)}
-.ftab{height:40px;font-size:14px;font-weight:750;color:var(--muted);border-radius:14px 14px 0 0;position:relative}
-.ftab.on{background:rgba(255,255,255,.06);color:#fff;border-top:1px solid rgba(255,255,255,.12)}
-.ftab.on::after{content:"";position:absolute;bottom:0;left:22%;right:22%;height:2.5px;border-radius:99px;background:var(--tabc);box-shadow:0 0 10px var(--tabc)}
-.folder-body{background:rgba(6,8,12,.45);border-top:1px solid rgba(255,255,255,.06);padding:14px 15px 16px;display:flex;flex-direction:column;gap:11px}
-.port-detail-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.port-detail-state{font-size:13px;font-weight:700;display:flex;align-items:center;gap:7px;min-width:0}
-.ctrl-box{
-  display:flex;flex-direction:column;gap:10px;
-  padding:12px 13px;border-radius:16px;background:rgba(4,5,8,.52);border:1px solid rgba(255,255,255,.075);
-}
-.ctrl-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.ctrl-row label{display:flex;flex-direction:column;gap:1px;cursor:pointer;min-width:0}
-.ctrl-row label span{font-size:13px;font-weight:650;color:#fff}
-.ctrl-row label small{font-size:11px;color:var(--muted)}
-.ctrl-divider{height:1px;background:rgba(255,255,255,.07)}
-
-/* Timer pills */
-.timer-row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-.tbtn{
-  padding:5px 10px;border-radius:999px;font:650 11px var(--mono);
-  background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--muted);
-}
-.tbtn.on{background:linear-gradient(180deg,#dcc28f,#b8955a);color:var(--gold-ink);border-color:transparent;box-shadow:0 4px 12px -4px rgba(201,169,110,.6)}
-
-.port-detail-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-.pdm{padding:9px 5px;border-radius:13px;background:rgba(4,5,8,.52);border:1px solid rgba(255,255,255,.07);text-align:center;min-width:0}
-.pdm small{display:block;font-size:9.5px;color:var(--muted)}
-.pdm b{display:block;margin-top:2px;font:700 12.5px var(--mono);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-/* Battery estimator bar */
-.bat-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--muted)}
-.bat-row select{background:rgba(6,8,12,.82);color:#fff;border:1px solid var(--line-hi);border-radius:10px;padding:5px 9px;font-size:11.5px}
-.bat-pct{font:700 12.5px var(--mono);color:var(--ok)}
-
-.spark-svg{width:100%;height:46px;display:block;border-radius:13px;background:rgba(4,5,8,.55);border:1px solid rgba(255,255,255,.07)}
-.who-row{display:flex;align-items:center;gap:8px}
-.who-input{flex:1;padding:9px 12px;border-radius:12px;background:rgba(4,5,8,.58);border:1px solid var(--line);color:var(--text);font-size:13px}
-.who-input::placeholder{color:var(--dim)}
-.who-input:focus{border-color:rgba(201,169,110,.5)}
-
-/* Dual Metric Cards */
-.dual-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:13px}
-.metric-card{
-  background:linear-gradient(168deg,rgba(25,28,35,.78),rgba(13,15,20,.88));
-  border:1px solid var(--line);border-radius:20px;box-shadow:var(--glass-shadow);
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  padding:14px 14px 12px;display:flex;flex-direction:column;gap:5px;min-width:0;
-}
-.metric-head{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.metric-lbl{font-size:11.5px;font-weight:600;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.metric-val{font:800 28px/1.05 var(--mono);letter-spacing:-.04em;color:#fff}
-.metric-val small{font-size:14px;color:var(--muted);font-weight:650;margin-left:2px}
-.metric-sub{font:500 10.5px var(--mono);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mini-chart{width:100%;height:54px;display:block;margin-top:2px;border-radius:9px;overflow:hidden}
-.t-pill{font-size:10.5px;font-weight:700;padding:2.5px 8px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--muted);white-space:nowrap}
-.t-pill.ok{color:var(--ok);background:rgba(143,191,154,.13);border-color:rgba(143,191,154,.28)}
-.t-pill.warm{color:var(--warn);background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.32)}
-.t-pill.hot{color:var(--bad);background:rgba(248,113,113,.18);border-color:rgba(248,113,113,.38)}
-
-/* Switches */
-.switch-card{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 16px;
-  border-radius:20px;background:linear-gradient(168deg,rgba(25,28,35,.78),rgba(13,15,20,.88));
-  border:1px solid var(--line);box-shadow:var(--glass-shadow);margin-bottom:13px;
-}
-.switch-card label{display:flex;flex-direction:column;gap:2px;font-size:13.5px;font-weight:650;cursor:pointer}
-.switch-card label small{font-size:11.5px;font-weight:400;color:var(--muted)}
-.ios-switch{appearance:none;width:48px;height:28px;border-radius:999px;background:rgba(255,255,255,.14);position:relative;flex:none;cursor:pointer;transition:background .2s ease}
-.ios-switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.45);transition:transform .2s cubic-bezier(.22,1,.36,1)}
-.ios-switch:checked{background:linear-gradient(180deg,#dcc28f,#b8955a)}
-.ios-switch:checked::after{transform:translateX(20px)}
-
-/* Cards & Charts — Frosted Obsidian Titanium */
-.card{
-  background:linear-gradient(168deg,rgba(25,28,35,.78),rgba(13,15,20,.9));
-  border:1px solid var(--line);border-radius:22px;box-shadow:var(--glass-shadow);
-  backdrop-filter:blur(20px) saturate(140%);-webkit-backdrop-filter:blur(20px) saturate(140%);
-  padding:15px 16px;margin-bottom:13px;
-}
-.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.card-title{font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-.seg-pills{display:flex;gap:5px}
-.seg-pill{padding:4.5px 11px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(255,255,255,.055);color:var(--muted);border:1px solid var(--line)}
-.seg-pill.on{background:#f5f6fa;color:#050608;border-color:#f5f6fa;box-shadow:0 4px 12px -4px rgba(255,255,255,.4)}
-.chart-box{position:relative;width:100%;height:178px;border-radius:16px;background:rgba(4,5,8,.72);border:1px solid rgba(255,255,255,.075);overflow:hidden;touch-action:none}
-.chart-box canvas{width:100%;height:100%;display:block}
-.chart-tip{position:absolute;top:8px;left:8px;pointer-events:none;display:none;padding:5px 9px;border-radius:9px;background:rgba(8,10,14,.92);border:1px solid var(--line-hi);font:500 11px var(--mono);color:#fff;backdrop-filter:blur(10px)}
-.legend{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:11.5px;color:var(--muted)}
-.leg{display:inline-flex;align-items:center;gap:5px}
-.leg i{width:10px;height:3px;border-radius:99px;display:inline-block}
-
-/* Session History List */
-.sess-list{display:flex;flex-direction:column;gap:7px;max-height:220px;overflow-y:auto}
-.sess-item{
-  padding:10px 12px;border-radius:14px;background:rgba(6,8,12,.58);border:1px solid rgba(255,255,255,.07);
-  display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;
-}
-.sess-item strong{display:block;color:#fff;font-size:12.5px}
-.sess-item small{display:block;color:var(--muted);font-size:11px;font-family:var(--mono)}
-.sess-right{text-align:right;font-family:var(--mono);flex:none}
-.sess-right b{display:block;color:var(--gold-hi);font-size:13px}
-
-/* Info & Tools */
-.info-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.info-item{padding:10px 12px;border-radius:14px;background:rgba(6,8,12,.55);border:1px solid rgba(255,255,255,.07);min-width:0}
-.info-item small{display:block;font-size:10.5px;color:var(--muted)}
-.info-item b{display:block;margin-top:2px;font:650 12px var(--mono);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-.tool-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
-.tool-btn{min-height:38px;border-radius:13px;background:rgba(255,255,255,.055);border:1px solid var(--line);font-size:12px;font-weight:650;color:var(--text);padding:0 4px}
-.tool-btn:hover{background:rgba(255,255,255,.11);border-color:var(--line-hi)}
-
-/* Accordions */
-details.card{padding:0;overflow:hidden}
-details.card>summary{list-style:none;padding:14px 16px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:700;letter-spacing:-.01em}
-details.card>summary::-webkit-details-marker{display:none}
-.acc-body{padding:0 16px 16px;border-top:1px solid rgba(255,255,255,.07);display:flex;flex-direction:column;gap:11px}
-.opt-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px}
-.opt-row select,.opt-row input[type=number]{background:rgba(6,8,12,.8);color:#fff;border:1px solid var(--line-hi);border-radius:11px;padding:6px 10px;width:116px}
-.replay-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding-top:10px}
-.file-lbl{display:inline-flex;align-items:center;padding:7px 12px;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid var(--line-hi);font-size:12px;font-weight:650;cursor:pointer}
-.file-lbl input{display:none}
-.reg-wrap{display:flex;flex-wrap:wrap;gap:6px;font:500 11px var(--mono)}
-.reg-tag{padding:3px 7px;border-radius:8px;background:rgba(4,5,8,.72);border:1px solid var(--line);color:var(--muted)}
-.reg-tag b{color:#fff}
-.log-area{max-height:145px;overflow-y:auto;padding:10px;border-radius:13px;background:rgba(4,5,8,.72);border:1px solid var(--line);font:500 11px/1.55 var(--mono);color:var(--muted)}
-.log-row{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.log-row .tx{color:var(--gold-hi)}
-.log-row .rx{color:var(--c2)}
-
+/* Toast */
 #toast{
-  position:fixed;left:16px;right:16px;top:calc(12px + env(safe-area-inset-top));max-width:420px;margin:auto;
-  padding:12px 16px;border-radius:16px;background:rgba(22,25,33,.92);border:1px solid rgba(255,196,46,.48);
-  color:#fff;font-size:13px;font-weight:650;text-align:center;
-  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
-  transform:translateY(-160%);opacity:0;transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .28s ease;z-index:60;
-  box-shadow:0 16px 36px rgba(0,0,0,.78);
+  position:fixed;left:50%;bottom:calc(78px + env(safe-area-inset-bottom));z-index:100;
+  transform:translate(-50%,16px);opacity:0;pointer-events:none;
+  max-width:min(90vw,400px);padding:11px 16px;border-radius:12px;
+  background:#1A1D25;border:1px solid var(--line-hi);color:#fff;
+  font-size:12.5px;font-weight:500;text-align:center;
+  box-shadow:0 16px 36px rgba(0,0,0,.6);
+  transition:opacity .22s ease,transform .22s ease;
 }
-#toast.show{transform:none;opacity:1}
-
-.lab-scope-box{position:relative;height:176px;background:rgba(4,5,8,.72);border:1px solid rgba(255,255,255,.075);border-radius:15px;overflow:hidden;margin-bottom:8px}
-.lab-scope-box canvas{width:100%;height:100%;display:block}
-.wh-box{border-top:1px solid rgba(255,255,255,.08);padding-top:10px;display:flex;flex-direction:column;gap:7px}
-.wh-input{width:100%;background:rgba(4,5,8,.72);color:#fff;border:1px solid var(--line-hi);border-radius:10px;padding:8px 10px;font:500 11.5px var(--mono);outline:none}
-.wh-input:focus{border-color:var(--gold)}
-.wh-status{font:500 11px var(--mono);color:var(--muted);line-height:1.35}
-@keyframes pulse{50%{opacity:.35}}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:860px){#toast{bottom:26px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 body.eco *,body.eco *::before,body.eco *::after{animation:none!important;transition:none!important}
 
-/* ==================== v5.1 LUXURY MINIMAL (Porsche Design–style) ====================
-   Matte black, hairline rules, thin typography, champagne gold. No glow, no glass. */
-:root{
-  --bg:#000;
-  --card:#0b0b0c;--card-solid:#0b0b0c;--card-2:#111113;--card-3:#17171a;
-  --line:rgba(255,255,255,.085);--line-hi:rgba(255,255,255,.16);--rim-top:rgba(255,255,255,.085);
-  --text:#ececec;--muted:#8c8c8c;--dim:#5c5c5c;
-  --gold:#c9a96e;--gold-hi:#dcc28f;--gold-soft:rgba(201,169,110,.08);--gold-ink:#0b0905;
-  --c1:#c9a96e;--c2:#9db4c8;--c3:#c89b7b;--ca:#9fbfa5;
-  --ok:#8fbf9a;--warn:#d6a35c;--bad:#d77a72;
-  --sans:"SF Pro Display","Helvetica Neue",-apple-system,BlinkMacSystemFont,Inter,Roboto,"Segoe UI",sans-serif;
-  --mono:"SF Mono",ui-monospace,"JetBrains Mono","Roboto Mono",Menlo,Consolas,monospace;
-  --glass-shadow:none;
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.14);border-radius:99px}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.24)}
+*{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent}
+
+/* Single-line header subtitle, uniform selects, 2-col desktop settings & crisp 3-col hero footer */
+.nav-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.folder-head-left{display:flex;flex-direction:column;gap:2px;min-width:0}
+.folder-head-sub{margin-left:0!important;font-size:11px!important}
+.opt-row select{min-width:130px;padding-right:24px;text-align:left}
+.opt-row input[type=number]{width:130px}
+.daily-kpi b{font-size:13px!important;white-space:nowrap}
+.metric-sub{font-size:10.5px!important}
+.hero-stats{
+  width:100%;display:grid;grid-template-columns:repeat(3,1fr);
+  padding-top:14px;border-top:1px solid var(--line);
 }
-html,body{background:#000!important;letter-spacing:.005em}
-*,*::before,*::after{box-shadow:none!important;text-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-svg{filter:none!important}
-.hero-stage::before{display:none!important}
-.app{padding-top:18px}
-
-/* Header — flat, hairline under */
-.nav{position:static;background:transparent!important;border:0!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;padding:4px 0 14px!important;margin-bottom:18px!important}
-.nav-title h1{font-weight:400!important;letter-spacing:.12em!important;text-transform:uppercase;font-size:12.5px!important;color:var(--gold)!important}
-.nav-sub{letter-spacing:.04em}
-.icon-btn{background:transparent!important;border:1px solid var(--line)!important;width:34px;height:34px}
-.icon-btn.on{color:var(--gold)!important;border-color:rgba(201,169,110,.5)!important;background:transparent!important}
-.dot.live{background:var(--ok)}.dot.demo{background:var(--c2)}
-
-/* Surfaces */
-.connect-strip,.card,details.card,.folder-card,.metric-card,.switch-card,.mode-tile,.preset-btn,.pcol,.desk-p,
-.daily-kpi,.daily-bars,.bench-slot,.cable-box,.info-item,.tool-btn,.sess-item,.chart-box,.lab-scope-box,.wh-box,.ctrl-box,.pdm,.hero-footer{
-  background:var(--card)!important;border:1px solid var(--line)!important;border-radius:14px!important;
+.hero-stat{text-align:center;padding:0 6px;border-right:1px solid var(--line)}
+.hero-stat:last-child{border-right:0}
+.hero-stat small{display:block;font-size:10.5px;color:var(--muted);margin-bottom:3px}
+.hero-stat b{display:block;font:600 13px var(--mono);color:var(--text);white-space:nowrap}
+.hero-stat.gold b{color:var(--gold-hi)}
+.dbar-fill.empty{background:transparent!important;min-height:0!important}
+@media(min-width:860px){
+  .desktop-tabs{display:grid!important;grid-template-columns:repeat(4,1fr);width:100%}
+  .desktop-tabs .tab-btn{justify-content:center}
+  .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .ports-desktop-wrap{max-width:680px;margin:0 auto}
+  .hero-stage{padding:26px 22px 20px}
 }
-.connect-strip{border-radius:14px!important;padding:12px 12px 12px 16px!important;margin-bottom:8px!important}
-.card,details.card,.folder-card{padding:18px!important;margin-bottom:12px}
-.card-title,.metric-lbl,.chrono-label,.daily-kpi small,.pdm small,.info-item small{
-  font-weight:400!important;letter-spacing:.1em!important;text-transform:uppercase;font-size:10px!important;color:var(--muted)!important}
-.card-title{color:var(--text)!important;font-size:11px!important}
-.metric-val,.daily-kpi b,.pdm b,.info-item b,.bench-stat b{font-weight:300!important;color:#fff}
-.metric-val{font-family:var(--sans)!important;letter-spacing:-.02em}
-
-/* Buttons — outline only */
-.pill-gold{background:transparent!important;color:var(--gold)!important;border:1px solid var(--gold)!important;font-weight:500!important;letter-spacing:.08em;text-transform:uppercase;font-size:11px!important}
-.pill-gold:hover{background:var(--gold-soft)!important;filter:none!important}
-.pill-act{border-radius:10px!important}
-.pill-danger{background:transparent!important;border:1px solid rgba(215,122,114,.5)!important;color:#e0a39d!important;border-radius:10px!important}
-.mini-btn,.tbtn,.seg-pill,.qdev-btn,.desk-tbtn,.tool-btn{background:transparent!important;border:1px solid var(--line)!important;border-radius:9px!important;font-weight:400!important}
-.tbtn.on,.seg-pill.on,.qdev-btn.on,.qdev-btn:hover,.desk-tbtn.on{background:var(--gold-soft)!important;border-color:var(--gold)!important;color:var(--gold)!important}
-.ios-switch{background:#222!important;border:1px solid var(--line-hi)!important}
-.ios-switch:checked{background:var(--gold)!important;border-color:var(--gold)!important}
-.ios-switch::after{background:#f2f2f2!important}
-
-/* Hero — big hairline dial on pure black */
-.hero-stage{background:transparent!important;border:0!important;border-radius:0!important;padding:10px 0 4px!important;gap:22px!important;margin-bottom:22px!important}
-.chrono-dial{width:min(300px,82vw)!important;height:auto!important;aspect-ratio:1/1}
-.chrono-svg{width:100%!important;height:100%!important}
-.chrono-readout{padding-top:0!important}
-.chrono-label{margin:10px 0 0!important;order:3}
-.oled-watts{font:200 clamp(72px,22vw,96px)/1 var(--sans)!important;color:var(--gold)!important;letter-spacing:-.04em!important}
-.oled-watts small{font:300 22px/1 var(--sans)!important;color:var(--gold)!important;margin-left:4px!important}
-.oled-mini-ports{order:4;margin-top:14px!important;gap:10px!important}
-.oled-mini-ports span{background:transparent!important;border:0!important;padding:0!important;font:400 10px/1 var(--mono)!important;letter-spacing:.1em;color:var(--dim)!important}
-.oled-mini-ports span.on{color:var(--gold)!important}
-.oled-ring{top:4px!important;left:0!important;width:6px!important;height:6px!important;background:var(--dim)!important}
-.oled-ring.live{background:var(--gold)!important}
-.wm-max{top:0!important;right:0!important;background:transparent!important;border:0!important;padding:0!important;font:400 10px/1 var(--mono)!important;letter-spacing:.2em!important;color:var(--muted)!important}
-.charger-rig{display:none!important}
-.hero-footer{background:transparent!important;border:0!important;border-top:1px solid var(--line)!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;padding:12px 2px!important;font-family:var(--mono);letter-spacing:.02em}
-.hero-chip{background:transparent!important;border:0!important;padding:0!important;color:var(--gold)!important;font-weight:400!important}
-
-/* Mode tiles — outline, refined */
-.mode-grid{gap:8px!important}
-.mode-tile{padding:14px 6px 12px!important;border-radius:12px!important}
-.mode-tile:hover{transform:none!important;border-color:var(--line-hi)!important}
-.mode-tile svg{color:var(--muted)!important;stroke-width:1.4}
-.mode-tile strong{font-weight:500!important;letter-spacing:.1em;text-transform:uppercase;font-size:11px!important}
-.mode-tile small{font-weight:400!important;color:#7a7a7a!important}
-.mode-tile.on{border-color:var(--gold)!important;background:var(--gold-soft)!important}
-.mode-tile.on svg,.mode-tile.on small,.mode-tile.on strong{color:var(--gold)!important}
-.preset-btn{border-radius:12px!important}
-.preset-btn strong{font-weight:500!important}
-
-/* Ports — hairline rows look */
-.pcol{border-radius:12px!important}
-.pcol.sel{border-color:var(--gold)!important}
-.p-watt{font-family:var(--sans)!important;font-weight:300!important;letter-spacing:-.02em}
-.p-pill{background:transparent!important;border:1px solid var(--line-hi)!important;font-weight:400!important}
-.pcol.live .p-pill{border-color:var(--gold)!important;color:var(--gold)!important}
-.ftab{font-weight:400!important;letter-spacing:.08em}
-.ftab.on{color:var(--gold)!important}
-.ftab.on::after{background:var(--gold)!important;height:1px!important}
-.dbar-fill,.dbar-col.today .dbar-fill{background:var(--gold)!important;opacity:.55}
-.dbar-col.today .dbar-fill{opacity:1}
-.desk-bar i{background:var(--gold)!important}
-.banner{border-radius:12px!important;background:#120807!important;border-color:rgba(215,122,114,.4)!important}
-.t-pill{background:transparent!important;font-weight:400!important}
-#toast{background:#0b0b0c!important;border:1px solid var(--line-hi)!important;border-radius:12px!important}
-.bench-winner,.dev-hint{background:transparent!important;border-color:rgba(201,169,110,.45)!important}
 </style>
 </head>
 <body>
 <div class="app">
+  <!-- Clean Single-Row App Header -->
   <header class="nav">
-    <div class="nav-left">
-      <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mẫu AOC-C024 / C025" aria-label="Xem thử">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-      </button>
-      <button class="icon-btn" id="btnDeskMode" title="Chế độ Đồng hồ đo bàn làm việc (OLED toàn màn hình)" aria-label="Đồng hồ OLED">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
-      </button>
-    </div>
-    <div class="nav-title">
-      <h1 id="navTitle">170W Smart Charger</h1>
-      <div class="nav-sub">
-        <span class="dot" id="statusDot"></span>
-        <span id="syncText">Chưa kết nối</span>
-        <span id="rateText" style="font-family:var(--mono)"></span>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      </div>
+      <div class="brand-text">
+        <h1 id="navTitle">AOHI 170W</h1>
+        <div class="nav-sub">
+          <span class="dot" id="statusDot"></span>
+          <span id="syncText">Chưa kết nối</span>
+          <span id="rateText" style="font-family:var(--mono)"></span>
+        </div>
       </div>
     </div>
-    <div class="nav-right">
-      <button class="icon-btn on" id="btnBellQuick" title="Bật/tắt báo gần đầy" aria-label="Thông báo">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+    <div class="nav-actions">
+      <button class="icon-btn" id="btnDemo" title="Chạy dữ liệu mô phỏng" aria-label="Xem thử" style="width:34px;padding:0">
+        <svg id="demoIcon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
       </button>
-      <button class="icon-btn" id="btnSettingsScroll" title="Cài đặt & Bảo vệ" aria-label="Cài đặt">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button class="icon-btn" id="btnDeskMode" title="Màn hình đồng hồ OLED" aria-label="OLED">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21"/></svg>
       </button>
+      <button class="icon-btn on" id="btnBellQuick" style="display:none" aria-label="Thông báo"></button>
+      <button class="icon-btn" id="btnSettingsScroll" style="display:none" aria-label="Cài đặt"></button>
+      <button class="pill-act pill-gold" id="btnConnect">Kết nối</button>
     </div>
   </header>
 
-  <div class="connect-strip" role="status" aria-live="polite">
-    <div class="connect-msg">
-      <strong id="statusMsg">Tắt hẳn app AOHI trước khi kết nối Bluetooth.</strong>
-      <small id="statusSub">Hỗ trợ tự động 170W (AOC-C024) &amp; 240W (AOC-C025)</small>
-    </div>
-    <button class="pill-act pill-gold" id="btnConnect">Kết nối</button>
-  </div>
+  <!-- Desktop Segmented Navigation -->
+  <nav class="desktop-tabs" aria-label="Điều hướng chính">
+    <button class="tab-btn on" data-nav="overview">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      <span>Tổng quan</span>
+    </button>
+    <button class="tab-btn" data-nav="ports">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+      <span>Cổng sạc</span>
+    </button>
+    <button class="tab-btn" data-nav="analytics">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span>Thống kê</span>
+    </button>
+    <button class="tab-btn" data-nav="settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>Cài đặt</span>
+    </button>
+  </nav>
 
+  <!-- Alert Banners -->
   <div class="banner" id="heatBanner" role="alert">
     <span id="heatMsg">Cảnh báo: Nhiệt độ củ sạc cao!</span>
     <span id="heatVal" style="font-family:var(--mono)"></span>
   </div>
-  <div class="banner" id="capBanner" role="alert" style="background:rgba(201,169,110,.14);border-color:rgba(201,169,110,.5);color:#fef08a">
+  <div class="banner" id="capBanner" role="alert" style="background:rgba(232,181,76,.14);border-color:var(--gold-line);color:var(--gold-hi)">
     <span id="capMsg">Vượt giới hạn công suất Power Cap!</span>
     <span id="capVal" style="font-family:var(--mono)"></span>
   </div>
 
-  <div class="desktop-grid">
-    <div>
-      <!-- Hero Charger Visual (auto adapts 170W 3-port / 240W 4-port) -->
-      <section class="hero-stage" aria-label="Mô phỏng màn hình củ sạc">
-        <div class="wm-max" id="wmMax" aria-hidden="true">170W</div>
-        <div class="oled-ring" id="oledRing"></div>
+  <!-- ==================== TAB 1: OVERVIEW ==================== -->
+  <main class="tab-pane active" id="pane-overview">
+    <div class="ov-layout">
+      <!-- Left: Hero Precision Gauge -->
+      <section class="hero-stage" aria-label="Công suất tổng">
+        <div class="hero-top-row">
+          <div class="hero-live-tag">
+            <span class="oled-ring" id="oledRing"></span>
+            <span id="heroTempTag">Đang chờ</span>
+          </div>
+          <span class="wm-max" id="wmMax">170W</span>
+        </div>
+
         <div class="chrono-dial">
-          <svg class="chrono-svg" viewBox="0 0 240 240" aria-hidden="true">
-            <!-- Hairline bezel -->
-            <circle cx="120" cy="120" r="112" fill="none" stroke="rgba(255,255,255,.09)" stroke-width="1"/>
-            <!-- Minute ticks (60) + hour indices (12) -->
-            <circle cx="120" cy="120" r="104" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4" stroke-dasharray="0.6 10.29"/>
-            <circle cx="120" cy="120" r="103" fill="none" stroke="#c9a96e" stroke-opacity=".75" stroke-width="7" stroke-dasharray="1.2 52.73" transform="rotate(-90.33 120 120)"/>
-            <!-- Track + progress (thin champagne, no glow) -->
-            <circle cx="120" cy="120" r="92" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="1.5"/>
-            <circle id="oledArc" cx="120" cy="120" r="92" fill="none" stroke="#c9a96e" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="578.05" stroke-dashoffset="578.05" transform="rotate(-90 120 120)" style="transition:stroke-dashoffset .6s cubic-bezier(.22,1,.36,1)"/>
+          <svg class="chrono-svg" viewBox="0 0 236 212" aria-hidden="true">
+            <defs>
+              <linearGradient id="heroGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#C9922E"/>
+                <stop offset="60%" stop-color="#E8B54C"/>
+                <stop offset="100%" stop-color="#F6D585"/>
+              </linearGradient>
+            </defs>
+            <!-- Subtle outer tick scale (270 deg) -->
+            <path d="M 45.17 184.83 A 103 103 0 1 1 190.83 184.83" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4" stroke-dasharray="1.2 12.1"/>
+            <!-- Main track (270 deg, r=92, arc=433.54) -->
+            <path d="M 52.95 177.05 A 92 92 0 1 1 183.05 177.05" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="8" stroke-linecap="round"/>
+            <!-- Progress arc -->
+            <path id="oledArc" d="M 52.95 177.05 A 92 92 0 1 1 183.05 177.05" fill="none" stroke="url(#heroGrad)" stroke-width="8" stroke-linecap="round" stroke-dasharray="433.54" stroke-dashoffset="433.54" style="transition:stroke-dashoffset .55s cubic-bezier(.22,1,.36,1)"/>
           </svg>
           <div class="chrono-readout">
-            <div class="chrono-label">CURRENT OUTPUT</div>
+            <div class="chrono-label">CÔNG SUẤT</div>
             <div class="oled-watts"><span id="oledW">0</span><small>W</small></div>
+            <div class="hero-pct-pill" id="heroPct">0% / 170W</div>
             <div class="oled-mini-ports" id="oledMiniPorts"></div>
           </div>
         </div>
-        <div class="charger-rig">
-          <div class="unit-ports" aria-hidden="true">
-            <div class="port-bezel"><div class="port-plate" id="bezelSlots"></div></div>
-          </div>
+
+        <div class="charger-rig" aria-hidden="true"><div id="bezelSlots"></div></div>
+
+        <div class="hero-stats">
+          <div class="hero-stat"><small>Điện năng</small><b id="heroWhVal">0.00 Wh</b></div>
+          <div class="hero-stat"><small>Thời gian</small><b id="heroDurVal">00:00</b></div>
+          <div class="hero-stat gold"><small>Nhiệt độ</small><b id="heroTempVal">--°C</b></div>
         </div>
-        <div class="hero-footer">
-          <span id="heroSession">0.00 Wh · 0 đ · 00:00</span>
-          <span class="hero-chip" id="heroPct">0% / 170W</span>
-        </div>
+        <span id="heroSession" style="display:none">0.00 Wh · 0 đ · 00:00</span>
       </section>
 
-      <!-- 3 Mode Tiles -->
-      <section class="mode-grid" role="group" aria-label="Chế độ sạc">
-        <button class="mode-tile" data-m="1">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2 8h6v2H2V8zm1 4h4v2H3v-2zm2 4h3v2H5v-2zM14.5 2L9 13h5l-1.5 9L21 10h-5.2L17.5 2h-3z"/></svg>
-          <strong>Turbo Mode</strong>
-          <small>Ưu tiên tối đa</small>
-        </button>
-        <button class="mode-tile" data-m="2">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="12 6 17 9 17 15 12 18 7 15 7 9 12 6"/>
-            <line x1="12" y1="12" x2="17" y2="9"/><line x1="12" y1="12" x2="7" y2="9"/><line x1="12" y1="12" x2="12" y2="18"/>
-            <circle cx="4" cy="7" r="1.5" fill="currentColor"/><circle cx="4" cy="12" r="1.5" fill="currentColor"/><circle cx="4" cy="17" r="1.5" fill="currentColor"/>
-            <circle cx="20" cy="7" r="1.5" fill="currentColor"/><circle cx="20" cy="12" r="1.5" fill="currentColor"/><circle cx="20" cy="17" r="1.5" fill="currentColor"/>
-          </svg>
-          <strong>Smart Mode</strong>
-          <small>Tự cân bằng</small>
-        </button>
-        <button class="mode-tile" data-m="3">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-            <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2.2" fill="currentColor"/>
-            <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2.2" fill="currentColor"/>
-            <line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2.2" fill="currentColor"/>
-          </svg>
-          <strong>Custom Mode</strong>
-          <small>Tùy chỉnh</small>
-        </button>
-      </section>
+      <!-- Right: Modes + Presets + Live Ports -->
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <div class="sec-head"><span class="sec-label">Chế độ phân bổ</span></div>
+          <section class="mode-grid" role="group" aria-label="Chế độ sạc">
+            <button class="mode-tile" data-m="1">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <strong>Turbo</strong>
+              <small>Tối đa C1</small>
+            </button>
+            <button class="mode-tile" data-m="2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+              <strong>Smart</strong>
+              <small>Tự cân bằng</small>
+            </button>
+            <button class="mode-tile" data-m="3">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/></svg>
+              <strong>Custom</strong>
+              <small>Tùy chỉnh</small>
+            </button>
+          </section>
+        </div>
 
-      <!-- 1-Tap Charging Presets -->
-      <section class="presets-row" aria-label="Kịch bản sạc 1 chạm">
-        <button class="preset-btn" data-preset="day">
-          <strong>☀ Ban ngày</strong>
-          <small>Turbo · Bật hết</small>
-        </button>
-        <button class="preset-btn" data-preset="night">
-          <strong>☾ Qua đêm</strong>
-          <small>Smart · Auto Cut-off</small>
-        </button>
-        <button class="preset-btn" data-preset="laptop">
-          <strong>⚡ Ưu tiên C1</strong>
-          <small>Turbo · Tắt cổng phụ</small>
-        </button>
-      </section>
+        <div>
+          <div class="sec-head"><span class="sec-label">Kịch bản nhanh</span></div>
+          <section class="presets-row" aria-label="Kịch bản sạc 1 chạm">
+            <button class="preset-btn" data-preset="day">
+              <span class="preset-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg><strong>Ban ngày</strong></span>
+              <small>Turbo · Bật hết</small>
+            </button>
+            <button class="preset-btn" data-preset="night">
+              <span class="preset-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg><strong>Qua đêm</strong></span>
+              <small>Smart · Tự ngắt</small>
+            </button>
+            <button class="preset-btn" data-preset="laptop">
+              <span class="preset-top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2"/><line x1="2" y1="20" x2="22" y2="20"/></svg><strong>Ưu tiên C1</strong></span>
+              <small>Turbo · Chỉ C1</small>
+            </button>
+          </section>
+        </div>
 
-      <!-- Dynamic 3-col (170W) or 4-col (240W) Live Port Strip -->
-      <section class="port-strip" id="portStrip" aria-label="Công suất từng cổng"></section>
+        <div>
+          <div class="sec-head">
+            <span class="sec-label">Các cổng sạc</span>
+            <span style="font-size:11px;color:var(--dim)">Chạm để điều khiển</span>
+          </div>
+          <section class="port-strip" id="portStrip" aria-label="Công suất từng cổng"></section>
+        </div>
 
-      <!-- Folder-Tabbed Port Control Card (Port Power + Auto Cut-off + Countdown Timer + Battery %) -->
-      <section class="folder-card" aria-label="Điều khiển & theo dõi cổng">
-        <div class="folder-head">
-          <span>Port Control · <span id="portFwChip" style="font-family:var(--mono)">FW –</span></span>
-          <div class="master-btns">
-            <button class="mini-btn" id="btnAllOn" title="Bật nguồn tất cả cổng">Bật hết</button>
-            <button class="mini-btn danger" id="btnAllOff" title="Ngắt khẩn cấp tất cả cổng">Tắt hết</button>
+        <div class="status-line" role="status" aria-live="polite">
+          <div style="min-width:0">
+            <strong id="statusMsg">Tắt app AOHI trước khi kết nối Bluetooth.</strong>
+            <small id="statusSub">Tự nhận diện 170W (AOC-C024) &amp; 240W (AOC-C025)</small>
           </div>
         </div>
-        <div class="folder-tabs" id="folderTabs" role="tablist"></div>
-        <div class="folder-body">
-          <div class="port-detail-top">
-            <div class="port-detail-state">
-              <span class="dot" id="pdDot"></span>
-              <span id="pdState">USB-C1 · Trống</span>
-            </div>
-            <div style="display:flex;align-items:center;gap:5px">
-              <span class="dev-hint" id="pdDevHint" style="display:none">Laptop PD</span>
-              <span class="hero-chip" id="pdProto">–</span>
-            </div>
-          </div>
-
-          <!-- Hardware Power Switch + Auto Cut-off + Timer + Target % -->
-          <div class="ctrl-box">
-            <div class="ctrl-row">
-              <label for="pdSwitch">
-                <span id="pdSwitchLabel">Port Settings · USB-C1</span>
-                <small id="pdSwitchSub">CMD 5 (0x07) bật/tắt nguồn cổng</small>
-              </label>
-              <input class="ios-switch" type="checkbox" id="pdSwitch" checked>
-            </div>
-            <div class="ctrl-divider"></div>
-            <div class="ctrl-row">
-              <label for="pdAutoCut">
-                <span>Tự ngắt khi sạc đầy (Auto Cut-off)</span>
-                <small id="pdAutoCutSub">Tự ngắt nguồn cổng khi &lt; 2W liên tục 5 phút</small>
-              </label>
-              <input class="ios-switch" type="checkbox" id="pdAutoCut">
-            </div>
-            <div class="ctrl-divider"></div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-                <span style="font-weight:600;color:#fff">Hẹn giờ tự tắt cổng</span>
-                <span id="pdTimerStatus" style="font-family:var(--mono);color:var(--gold)">Không hẹn</span>
-              </div>
-              <div class="timer-row" id="timerPills">
-                <button class="tbtn on" data-tmin="0">Tắt</button>
-                <button class="tbtn" data-tmin="15">15p</button>
-                <button class="tbtn" data-tmin="30">30p</button>
-                <button class="tbtn" data-tmin="60">1h</button>
-                <button class="tbtn" data-tmin="120">2h</button>
-                <button class="tbtn" data-tmin="180">3h</button>
-              </div>
-            </div>
-            <div class="ctrl-divider"></div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-                <span style="font-weight:600;color:#fff">Tự ngắt khi nạp đủ % pin</span>
-                <span id="pdTargetStatus" style="font-family:var(--mono);color:var(--ok)">Không đặt</span>
-              </div>
-              <div class="timer-row" id="targetPctPills" style="grid-template-columns:repeat(5,1fr)">
-                <button class="tbtn on" data-tpct="0">Tắt</button>
-                <button class="tbtn" data-tpct="20">+20%</button>
-                <button class="tbtn" data-tpct="40">+40%</button>
-                <button class="tbtn" data-tpct="60">+60%</button>
-                <button class="tbtn" data-tpct="80">+80%</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="port-detail-metrics">
-            <div class="pdm"><small>Năng lượng</small><b id="pdWh">0.00 Wh</b></div>
-            <div class="pdm"><small>Dung lượng</small><b id="pdMah">0 mAh</b></div>
-            <div class="pdm"><small>Đỉnh cổng</small><b id="pdPeak">0.0 W</b></div>
-            <div class="pdm"><small>Thời gian</small><b id="pdDur">0 giây</b></div>
-          </div>
-
-          <div class="bat-row">
-            <label style="display:flex;align-items:center;gap:6px">
-              <span>Pin máy:</span>
-              <select id="pdBatCap">
-                <option value="5">Tai nghe (~5 Wh)</option>
-                <option value="18">iPhone (~18 Wh)</option>
-                <option value="20">Android (~20 Wh)</option>
-                <option value="32">iPad (~32 Wh)</option>
-                <option value="58">Laptop nhỏ (~58 Wh)</option>
-                <option value="72" selected>MacBook Pro (~72 Wh)</option>
-                <option value="99">Pin dự phòng (~99 Wh)</option>
-              </select>
-            </label>
-            <span class="bat-pct" id="pdBatAdded">+0% · ETA –</span>
-          </div>
-
-          <div class="cable-box">
-            <span>Cáp: <b class="cable-badge" id="pdCable">Chưa đo tải</b></span>
-            <span class="ripple-badge" id="pdRipple">Ổn định: –</span>
-          </div>
-
-          <svg class="spark-svg" id="pdSpark" viewBox="0 0 240 46" preserveAspectRatio="none"></svg>
-
-          <div class="quick-dev-row" id="quickDevRow">
-            <button class="qdev-btn" data-qname="MacBook Pro" data-qwh="72">MacBook (72Wh)</button>
-            <button class="qdev-btn" data-qname="iPhone" data-qwh="18">iPhone (18Wh)</button>
-            <button class="qdev-btn" data-qname="Android" data-qwh="20">Android (20Wh)</button>
-            <button class="qdev-btn" data-qname="iPad" data-qwh="32">iPad (32Wh)</button>
-            <button class="qdev-btn" data-qname="Laptop" data-qwh="58">Laptop (58Wh)</button>
-            <button class="qdev-btn" data-qname="Pin dự phòng" data-qwh="99">Sạc dự phòng</button>
-            <button class="qdev-btn" data-qname="Tai nghe" data-qwh="5">Tai nghe (5Wh)</button>
-          </div>
-
-          <div class="who-row">
-            <input class="who-input" id="pdWho" placeholder="Đặt tên thiết bị ở cổng này (vd: MacBook Pro)…" maxlength="28">
-          </div>
-        </div>
-      </section>
+      </div>
     </div>
+  </main>
 
-    <div>
-      <!-- Dual Metric Cards -->
-      <section class="dual-grid">
-        <div class="metric-card">
-          <div class="metric-head">
-            <span class="metric-lbl">Total Output Power</span>
-            <span class="t-pill" id="peakPill">Đỉnh 0W</span>
-          </div>
-          <div class="metric-val"><span id="totW">--</span><small>W</small></div>
-          <div class="metric-sub" id="totSub">0.00 A · 0 cổng · 0 đ</div>
-          <svg class="mini-chart" id="powMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
+  <!-- ==================== TAB 2: PORTS ==================== -->
+  <section class="tab-pane" id="pane-ports" aria-label="Điều khiển cổng sạc">
+    <div class="folder-card ports-desktop-wrap">
+      <div class="folder-head">
+        <div class="folder-head-left">
+          <span class="folder-head-title">Điều khiển cổng</span>
+          <span class="folder-head-sub" id="portFwChip">FW –</span>
         </div>
-
-        <div class="metric-card">
-          <div class="metric-head">
-            <span class="metric-lbl">Temperature</span>
-            <span class="t-pill" id="tempPill">–</span>
-          </div>
-          <div class="metric-val"><span id="tempW">--</span><small>°C</small></div>
-          <div class="metric-sub" id="tempSub">Bảo vệ nhiệt: 60°C</div>
-          <svg class="mini-chart" id="tmpMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
+        <div class="master-btns">
+          <button class="mini-btn" id="btnAllOn">Bật hết</button>
+          <button class="mini-btn danger" id="btnAllOff">Tắt hết</button>
         </div>
-      </section>
-
-      <!-- Keep Screen On -->
-      <div class="switch-card">
-        <label for="optAwake">Keep Screen On (Điện thoại)<small>Giữ màn hình sáng liên tục khi đang giám sát sạc</small></label>
-        <input class="ios-switch" type="checkbox" id="optAwake" checked>
       </div>
 
-      <!-- Multi-Series Chart -->
+      <div class="folder-tabs" id="folderTabs" role="tablist"></div>
+
+      <div class="folder-body">
+        <div class="port-detail-top">
+          <div class="port-detail-state">
+            <span class="dot" id="pdDot"></span>
+            <span id="pdState">USB-C1 · Trống</span>
+          </div>
+          <div class="port-badges">
+            <span class="dev-hint" id="pdDevHint" style="display:none">Laptop PD</span>
+            <span class="t-pill" id="pdProto">–</span>
+          </div>
+        </div>
+
+        <!-- Hardware Power + Auto Cut-off + Timers -->
+        <div class="ctrl-box">
+          <div class="ctrl-row">
+            <label for="pdSwitch">
+              <span id="pdSwitchLabel">Nguồn cổng USB-C1</span>
+              <small id="pdSwitchSub">Bật hoặc ngắt điện trực tiếp trên cổng</small>
+            </label>
+            <input class="ios-switch" type="checkbox" id="pdSwitch" checked>
+          </div>
+          <div class="ctrl-divider"></div>
+          <div class="ctrl-row">
+            <label for="pdAutoCut">
+              <span>Tự ngắt khi sạc đầy</span>
+              <small id="pdAutoCutSub">Ngắt cổng tự động khi công suất &lt; 2W trong 5 phút</small>
+            </label>
+            <input class="ios-switch" type="checkbox" id="pdAutoCut">
+          </div>
+          <div class="ctrl-divider"></div>
+          <div>
+            <div class="ctrl-subhead">
+              <span>Hẹn giờ tắt cổng</span>
+              <span id="pdTimerStatus" style="font-family:var(--mono);color:var(--gold)">Không hẹn</span>
+            </div>
+            <div class="timer-row" id="timerPills">
+              <button class="tbtn on" data-tmin="0">Tắt</button>
+              <button class="tbtn" data-tmin="15">15p</button>
+              <button class="tbtn" data-tmin="30">30p</button>
+              <button class="tbtn" data-tmin="60">1h</button>
+              <button class="tbtn" data-tmin="120">2h</button>
+              <button class="tbtn" data-tmin="180">3h</button>
+            </div>
+          </div>
+          <div class="ctrl-divider"></div>
+          <div>
+            <div class="ctrl-subhead">
+              <span>Ngắt khi nạp đủ % pin</span>
+              <span id="pdTargetStatus" style="font-family:var(--mono);color:var(--ok)">Không đặt</span>
+            </div>
+            <div class="timer-row" id="targetPctPills" style="grid-template-columns:repeat(5,1fr)">
+              <button class="tbtn on" data-tpct="0">Tắt</button>
+              <button class="tbtn" data-tpct="20">+20%</button>
+              <button class="tbtn" data-tpct="40">+40%</button>
+              <button class="tbtn" data-tpct="60">+60%</button>
+              <button class="tbtn" data-tpct="80">+80%</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2x2 Port Metrics -->
+        <div class="port-detail-metrics">
+          <div class="pdm"><small>Năng lượng</small><b id="pdWh">0.00 Wh</b></div>
+          <div class="pdm"><small>Dung lượng</small><b id="pdMah">0 mAh</b></div>
+          <div class="pdm"><small>Đỉnh công suất</small><b id="pdPeak">0.0 W</b></div>
+          <div class="pdm"><small>Thời gian sạc</small><b id="pdDur">0 giây</b></div>
+        </div>
+
+        <!-- Battery ETA + Cable Quality -->
+        <div class="bat-row">
+          <label>
+            <span>Pin thiết bị</span>
+            <select id="pdBatCap">
+              <option value="5">Tai nghe (~5 Wh)</option>
+              <option value="18">iPhone (~18 Wh)</option>
+              <option value="20">Android (~20 Wh)</option>
+              <option value="32">iPad (~32 Wh)</option>
+              <option value="58">Laptop nhỏ (~58 Wh)</option>
+              <option value="72" selected>MacBook Pro (~72 Wh)</option>
+              <option value="99">Pin dự phòng (~99 Wh)</option>
+            </select>
+          </label>
+          <span class="bat-pct" id="pdBatAdded">+0% · ETA –</span>
+        </div>
+
+        <div class="cable-box">
+          <span>Cáp: <b class="cable-badge" id="pdCable">Chưa đo tải</b></span>
+          <span class="ripple-badge" id="pdRipple">Ổn định: –</span>
+        </div>
+
+        <!-- Upgraded Sparkline -->
+        <div class="spark-wrap">
+          <div class="spark-head">
+            <span>Nhịp công suất gần đây</span>
+            <span id="pdSparkScale" style="font-family:var(--mono)"></span>
+          </div>
+          <svg class="spark-svg" id="pdSpark" viewBox="0 0 240 46" preserveAspectRatio="none"></svg>
+        </div>
+
+        <!-- Quick Device Chips & Custom Name -->
+        <div class="quick-dev-row" id="quickDevRow">
+          <button class="qdev-btn" data-qname="MacBook Pro" data-qwh="72">MacBook</button>
+          <button class="qdev-btn" data-qname="iPhone" data-qwh="18">iPhone</button>
+          <button class="qdev-btn" data-qname="Android" data-qwh="20">Android</button>
+          <button class="qdev-btn" data-qname="iPad" data-qwh="32">iPad</button>
+          <button class="qdev-btn" data-qname="Laptop" data-qwh="58">Laptop</button>
+          <button class="qdev-btn" data-qname="Pin dự phòng" data-qwh="99">Sạc dự phòng</button>
+          <button class="qdev-btn" data-qname="Tai nghe" data-qwh="5">Tai nghe</button>
+        </div>
+
+        <input class="who-input" id="pdWho" placeholder="Đặt tên thiết bị cho cổng này (vd: MacBook Pro)" maxlength="28">
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: ANALYTICS ==================== -->
+  <section class="tab-pane" id="pane-analytics" aria-label="Thống kê & biểu đồ">
+    <!-- Dual KPI Cards (Short titles, never truncated) -->
+    <div class="dual-grid">
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-lbl">Công suất</span>
+          <span class="t-pill" id="peakPill">Đỉnh 0W</span>
+        </div>
+        <div class="metric-val"><span id="totW">--</span><small>W</small></div>
+        <div class="metric-sub" id="totSub">0.00 A · 0 cổng · 0 đ</div>
+        <svg class="mini-chart" id="powMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div class="metric-card">
+        <div class="metric-head">
+          <span class="metric-lbl">Nhiệt độ</span>
+          <span class="t-pill" id="tempPill">–</span>
+        </div>
+        <div class="metric-val"><span id="tempW">--</span><small>°C</small></div>
+        <div class="metric-sub" id="tempSub">Bảo vệ: 60°C</div>
+        <svg class="mini-chart" id="tmpMiniChart" viewBox="0 0 140 54" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <div class="an-two">
+      <!-- Multi-Series Power Chart -->
       <section class="card">
         <div class="card-head">
-          <span class="card-title">Biểu đồ đa kênh</span>
+          <span class="card-title">Biểu đồ công suất</span>
           <div class="seg-pills">
             <button class="seg-pill on" data-win="60">1p</button>
             <button class="seg-pill" data-win="300">5p</button>
@@ -914,83 +1027,32 @@ svg{filter:none!important}
       <!-- Per-Port 3-Layer Lab Oscilloscope (V / A / W) -->
       <section class="card" id="labScopeCard">
         <div class="card-head">
-          <span class="card-title" id="labScopeTitle">Dao động ký Lab (V / A / W)</span>
+          <span class="card-title" id="labScopeTitle">Dao động ký V·A·W</span>
           <div class="seg-pills" id="labPortPills"></div>
         </div>
         <div class="lab-scope-box" id="labScopeBox">
           <canvas id="labScopeCanvas"></canvas>
         </div>
-        <div class="legend" style="margin-bottom:8px">
-          <span class="leg"><i style="background:#c9a96e"></i>W</span>
-          <span class="leg"><i style="background:#9db4c8"></i>V</span>
-          <span class="leg"><i style="background:#8fbf9a"></i>A</span>
-          <span style="margin-left:auto;font-family:var(--mono);font-size:11px;color:#fff" id="labLiveVAW">0.00V · 0.00A · 0.0W</span>
+        <div class="legend" style="margin-bottom:10px">
+          <span class="leg"><i style="background:var(--gold)"></i>W</span>
+          <span class="leg"><i style="background:var(--c2)"></i>V</span>
+          <span class="leg"><i style="background:var(--ok)"></i>A</span>
+          <span style="margin-left:auto;font-family:var(--mono);font-size:11.5px;color:#fff" id="labLiveVAW">0.00V · 0.00A · 0.0W</span>
         </div>
         <div class="daily-kpis" style="margin-bottom:0">
           <div class="daily-kpi"><small id="lblLabDeltaV">ΔV / Max V</small><b id="labDeltaV">0.00V / 0.0V</b></div>
-          <div class="daily-kpi"><small id="lblLabPeakA">Peak Amp</small><b id="labPeakA">0.00 A</b></div>
-          <div class="daily-kpi"><small id="lblLabPeakW">Peak Watt</small><b id="labPeakW">0.0 W</b></div>
+          <div class="daily-kpi"><small id="lblLabPeakA">Đỉnh dòng</small><b id="labPeakA">0.00 A</b></div>
+          <div class="daily-kpi"><small id="lblLabPeakW">Đỉnh công suất</small><b id="labPeakW">0.0 W</b></div>
         </div>
       </section>
+    </div>
 
-      <!-- Session History (Compare Cables & Devices) -->
-      <details class="card" id="historyDetails">
-        <summary>
-          <span>Lịch sử các phiên sạc</span>
-          <span class="t-pill" id="sessCount">0 phiên</span>
-        </summary>
-        <div class="acc-body" style="padding-top:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <small style="color:var(--muted)">Lưu lại để so sánh tốc độ sạc / Wh giữa các cáp &amp; máy</small>
-            <div style="display:flex;gap:6px">
-              <button class="mini-btn" id="btnSaveSess">Lưu phiên này</button>
-              <button class="mini-btn danger" id="btnClearSess">Xóa hết</button>
-            </div>
-          </div>
-          <div class="sess-list" id="sessList">
-            <div style="font-size:12px;color:var(--dim);padding:6px 0">Chưa có phiên nào được lưu.</div>
-          </div>
-        </div>
-      </details>
-
-      <!-- Cable Benchmark A vs B (10s Head-to-Head) -->
-      <details class="card" id="benchDetails">
-        <summary>
-          <span>So sánh 2 dây cáp (A vs B)</span>
-          <span class="t-pill" id="benchBadge">Chưa đo</span>
-        </summary>
-        <div class="acc-body" style="padding-top:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-            <small id="benchStatus" style="color:var(--muted)">Đo 10 giây mỗi dây trên cùng cổng để chấm điểm công suất &amp; độ sụt áp.</small>
-            <div style="display:flex;gap:6px;align-items:center">
-              <select id="benchPort" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:4px 7px;font:600 11px var(--mono)">
-                <option value="C1">USB-C1</option>
-                <option value="C2">USB-C2</option>
-                <option value="C3">USB-C3</option>
-                <option value="A">USB-A</option>
-              </select>
-              <button class="mini-btn danger" id="btnBenchClear">Xóa</button>
-            </div>
-          </div>
-          <div class="bench-grid">
-            <div class="bench-slot" id="benchSlotA">
-              <h4><span>Cáp A</span><button class="mini-btn" id="btnBenchA">Đo 10s</button></h4>
-              <div class="bench-stat" id="benchResA">Chưa đo dữ liệu</div>
-            </div>
-            <div class="bench-slot" id="benchSlotB">
-              <h4><span>Cáp B</span><button class="mini-btn" id="btnBenchB">Đo 10s</button></h4>
-              <div class="bench-stat" id="benchResB">Chưa đo dữ liệu</div>
-            </div>
-          </div>
-          <div class="bench-winner" id="benchWinner" style="display:none"></div>
-        </div>
-      </details>
-
-      <!-- 7-Day / 30-Day Energy & Cost Dashboard -->
+    <div class="an-two">
+      <!-- 7-Day / 30-Day Energy -->
       <section class="card" id="dailyEnergyCard">
         <div class="card-head">
-          <span class="card-title">Thống kê điện năng (7 &amp; 30 ngày)</span>
-          <button class="mini-btn danger" id="btnClearDaily" title="Xóa toàn bộ thống kê ngày">Xóa</button>
+          <span class="card-title">Điện năng 7 &amp; 30 ngày</span>
+          <button class="mini-btn danger" id="btnClearDaily">Xóa</button>
         </div>
         <div class="daily-kpis">
           <div class="daily-kpi"><small>Hôm nay</small><b id="dayTodayWh">0.0 Wh</b><span id="dayTodayCost">0 đ</span></div>
@@ -1000,211 +1062,304 @@ svg{filter:none!important}
         <div class="daily-bars" id="dailyBars"></div>
       </section>
 
-      <!-- Session Curve Analytics & Shareable Report -->
+      <!-- Session Curve Report -->
       <section class="card" id="reportCard">
         <div class="card-head">
-          <span class="card-title">Báo cáo phân tích phiên sạc</span>
+          <span class="card-title">Phân tích phiên sạc</span>
           <span class="t-pill" id="repGrade">–</span>
         </div>
-        <div id="repNote" style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Chưa có dữ liệu sạc</div>
+        <div id="repNote" style="font-size:12px;color:var(--muted);margin-bottom:10px">Chưa có dữ liệu sạc</div>
         <div class="daily-kpis">
           <div class="daily-kpi"><small>TB Công suất</small><b id="repAvgW">0.0 W</b></div>
           <div class="daily-kpi"><small>Đỉnh phiên</small><b id="repPeakW">0.0 W</b></div>
           <div class="daily-kpi"><small>Đỉnh nhiệt</small><b id="repMaxT">–</b></div>
         </div>
-        <div style="display:flex;height:9px;border-radius:999px;overflow:hidden;background:var(--card-2);margin-bottom:6px">
+        <div style="display:flex;height:7px;border-radius:999px;overflow:hidden;background:var(--surface-2);margin-bottom:6px">
           <div id="repBarFast" style="width:0%;background:var(--gold)"></div>
-          <div id="repBarMed" style="width:0%;background:#9db4c8"></div>
+          <div id="repBarMed" style="width:0%;background:var(--c2)"></div>
           <div id="repBarTrickle" style="width:0%;background:var(--ok)"></div>
         </div>
-        <div id="repDist" style="display:flex;justify-content:space-between;font:600 10px var(--mono);color:var(--muted);margin-bottom:10px">
+        <div id="repDist" style="display:flex;justify-content:space-between;font:500 10.5px var(--mono);color:var(--muted);margin-bottom:12px">
           <span>Nhanh 0%</span><span>Vừa 0%</span><span>Nhỏ giọt 0%</span>
         </div>
-        <button class="tool-btn" id="btnCopyReport" style="width:100%;background:rgba(201,169,110,.14);border-color:rgba(201,169,110,.45);color:var(--gold)">Sao chép báo cáo đẹp</button>
+        <button class="mini-btn gold" id="btnCopyReport" style="width:100%;height:36px">Sao chép báo cáo</button>
       </section>
+    </div>
 
-      <!-- Real-Time Clock Schedule (HH:mm) -->
-      <details class="card" id="schedDetails">
-        <summary>
-          <span>Lịch bật/tắt theo khung giờ (HH:mm)</span>
-          <span class="t-pill" id="schedCount">0 lịch</span>
-        </summary>
-        <div class="acc-body" style="padding-top:10px">
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button class="mini-btn" data-qsched="01:00:ALL:0">+ 01:00 Tắt hết</button>
-            <button class="mini-btn" data-qsched="05:30:ALL:1">+ 05:30 Bật hết</button>
-            <button class="mini-btn" data-qsched="23:30:C1:0">+ 23:30 Tắt C1</button>
+    <!-- Collapsible Tools: Session History & Cable Benchmark -->
+    <details class="card" id="historyDetails">
+      <summary>
+        <span>Lịch sử các phiên sạc</span>
+        <span class="t-pill" id="sessCount">0 phiên</span>
+      </summary>
+      <div class="acc-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <small style="color:var(--muted)">Lưu lại để so sánh tốc độ sạc giữa các cáp &amp; thiết bị</small>
+          <div style="display:flex;gap:6px">
+            <button class="mini-btn" id="btnSaveSess">Lưu phiên</button>
+            <button class="mini-btn danger" id="btnClearSess">Xóa hết</button>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <input type="time" id="schedTimeInput" value="05:30" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 12px var(--mono)">
-            <select id="schedPortSel" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 11px var(--mono)">
-              <option value="ALL">Tất cả cổng</option><option value="C1">USB-C1</option><option value="C2">USB-C2</option><option value="C3">USB-C3</option><option value="A">USB-A</option>
-            </select>
-            <select id="schedActSel" style="background:#09090b;color:#fff;border:1px solid var(--line-hi);border-radius:8px;padding:5px 8px;font:600 11px var(--sans)">
-              <option value="0">Tắt nguồn</option><option value="1">Bật nguồn</option>
-            </select>
-            <button class="mini-btn" id="btnAddSched" style="background:var(--gold);color:#140d00;border-color:var(--gold)">Thêm</button>
-          </div>
-          <div class="sess-list" id="schedList"><div style="font-size:12px;color:var(--dim)">Chưa có lịch hẹn giờ nào.</div></div>
         </div>
-      </details>
-
-      <!-- PD Protocol & Charging Event Timeline -->
-      <details class="card" id="pdTimelineDetails">
-        <summary>
-          <span>Nhật ký sự kiện PD &amp; Sạc</span>
-          <span class="t-pill" id="pdEventCount">0 sự kiện</span>
-        </summary>
-        <div class="acc-body" style="padding-top:10px">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <small style="color:var(--muted)">Đổi giao thức PD/PPS, cắm/rút máy, Power Cap &amp; nhiệt độ</small>
-            <button class="mini-btn" id="btnClearPdEvents" style="color:var(--bad)">Xóa</button>
-          </div>
-          <div class="sess-list" id="pdEventList"><div style="font-size:12px;color:var(--dim)">Chưa có sự kiện nào.</div></div>
+        <div class="sess-list" id="sessList">
+          <div style="font-size:12px;color:var(--dim);padding:4px 0">Chưa có phiên nào được lưu.</div>
         </div>
-      </details>
+      </div>
+    </details>
 
-      <!-- Hardware Info (CMD 1-3) + Tools -->
-      <section class="card" id="settingsAnchor">
-        <div class="card-head">
-          <span class="card-title">Phần cứng &amp; Dữ liệu (CMD 1–3)</span>
-          <span class="t-pill" id="infoChip">Chờ nối</span>
+    <details class="card" id="benchDetails">
+      <summary>
+        <span>So sánh 2 dây cáp (A vs B)</span>
+        <span class="t-pill" id="benchBadge">Chưa đo</span>
+      </summary>
+      <div class="acc-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <small id="benchStatus" style="color:var(--muted)">Đo 10 giây mỗi dây trên cùng cổng để chấm công suất &amp; độ sụt áp.</small>
+          <div style="display:flex;gap:6px;align-items:center">
+            <select id="benchPort" class="sel-clean">
+              <option value="C1">USB-C1</option><option value="C2">USB-C2</option><option value="C3">USB-C3</option><option value="A">USB-A</option>
+            </select>
+            <button class="mini-btn danger" id="btnBenchClear">Xóa</button>
+          </div>
         </div>
-        <div class="info-grid">
-          <div class="info-item"><small>Model / Chip</small><b id="infModel">–</b></div>
-          <div class="info-item"><small>Firmware chính</small><b id="infFw">–</b></div>
-          <div class="info-item"><small>Nền tảng / Proto</small><b id="infProto">–</b></div>
-          <div class="info-item"><small>MAC</small><b id="infMac">–</b></div>
-          <div class="info-item"><small>Số sê-ri</small><b id="infSerial">–</b></div>
-          <div class="info-item"><small>MCU từng cổng</small><b id="infPorts">–</b></div>
+        <div class="bench-grid">
+          <div class="bench-slot" id="benchSlotA">
+            <h4><span>Cáp A</span><button class="mini-btn" id="btnBenchA">Đo 10s</button></h4>
+            <div class="bench-stat" id="benchResA">Chưa đo dữ liệu</div>
+          </div>
+          <div class="bench-slot" id="benchSlotB">
+            <h4><span>Cáp B</span><button class="mini-btn" id="btnBenchB">Đo 10s</button></h4>
+            <div class="bench-stat" id="benchResB">Chưa đo dữ liệu</div>
+          </div>
         </div>
-        <div class="tool-grid">
-          <button class="tool-btn" id="btnSaveQuick">Lưu phiên</button>
-          <button class="tool-btn" id="btnCsvDl">Tải CSV</button>
-          <button class="tool-btn" id="btnCsvCopy">Chép CSV</button>
-          <button class="tool-btn" id="btnReset">Đặt lại</button>
+        <div class="bench-winner" id="benchWinner" style="display:none"></div>
+      </div>
+    </details>
+  </section>
+
+  <!-- ==================== TAB 4: SETTINGS ==================== -->
+  <section class="tab-pane" id="pane-settings" aria-label="Cài đặt & thiết bị">
+    <div class="settings-grid"><div>
+    <!-- Group 1: Protection & Display -->
+    <section class="card">
+      <div class="card-head"><span class="card-title">Bảo vệ &amp; Màn hình</span></div>
+      <div class="opt-row">
+        <label for="optAwake"><b>Giữ màn hình luôn sáng</b><small>Không tắt màn hình khi đang theo dõi sạc</small></label>
+        <input class="ios-switch" type="checkbox" id="optAwake" checked>
+      </div>
+      <div class="opt-row">
+        <label for="autoStandbySel"><b>Màn hình chờ StandBy</b><small>Tự mở đồng hồ OLED chống burn-in</small></label>
+        <select id="autoStandbySel">
+          <option value="0" selected>Tắt</option><option value="30">30 giây</option><option value="60">1 phút</option><option value="120">2 phút</option>
+        </select>
+      </div>
+      <div class="opt-row">
+        <label for="powerCapSel"><b>Giới hạn công suất (Power Cap)</b><small>Vượt mức tự hạ Turbo → Smart</small></label>
+        <select id="powerCapSel">
+          <option value="0" selected>Tắt</option><option value="65">65 W</option><option value="100">100 W</option><option value="140">140 W</option><option value="170">170 W</option>
+        </select>
+      </div>
+      <div class="opt-row">
+        <label for="optThermalGuard"><b>Bảo vệ quá nhiệt chủ động</b><small>Tự hạ sang Smart Mode khi vượt ngưỡng</small></label>
+        <input class="ios-switch" type="checkbox" id="optThermalGuard" checked>
+      </div>
+      <div class="opt-row">
+        <label for="hotThreshold"><b>Ngưỡng cảnh báo nhiệt</b></label>
+        <select id="hotThreshold">
+          <option value="50">50 °C</option><option value="55">55 °C</option><option value="60" selected>60 °C</option><option value="65">65 °C</option><option value="70">70 °C</option>
+        </select>
+      </div>
+      <div class="opt-row">
+        <label for="cutDelayMin"><b>Thời gian chờ Auto Cut-off</b><small>Duy trì &lt; 2W trước khi ngắt</small></label>
+        <select id="cutDelayMin">
+          <option value="1">1 phút</option><option value="3">3 phút</option><option value="5" selected>5 phút</option><option value="10">10 phút</option>
+        </select>
+      </div>
+    </section>
+
+    <!-- Group 2: Alerts & Webhook -->
+    <section class="card">
+      <div class="card-head"><span class="card-title">Thông báo &amp; Tự động hóa</span></div>
+      <div class="opt-row">
+        <label for="optBell"><b>Âm thanh báo gần đầy / ngắt điện</b></label>
+        <input class="ios-switch" type="checkbox" id="optBell" checked>
+      </div>
+      <div class="opt-row">
+        <label for="optUnplugAlert"><b>Cảnh báo lỏng cáp đột ngột</b><small>Báo ngay khi đang sạc &gt; 10W tụt về 0W</small></label>
+        <input class="ios-switch" type="checkbox" id="optUnplugAlert" checked>
+      </div>
+      <div class="opt-row">
+        <label for="optQuietHours"><b>Giờ yên lặng (22:00 – 07:00)</b><small>Tắt chuông đêm, Auto Cut-off vẫn chạy</small></label>
+        <input class="ios-switch" type="checkbox" id="optQuietHours">
+      </div>
+      <div class="wh-box">
+        <div class="opt-row" style="padding:0;border:0">
+          <label for="optWebhookEn"><b id="lblWhTitle">Telegram Bot &amp; Webhook</b><small id="lblWhSub">Gửi cảnh báo đầy pin, quá nhiệt, lỏng cáp</small></label>
+          <input class="ios-switch" type="checkbox" id="optWebhookEn">
         </div>
-      </section>
+        <input class="wh-input" id="tgTokenInput" type="password" autocomplete="off" placeholder="Telegram Bot Token">
+        <input class="wh-input" id="tgChatInput" type="text" autocomplete="off" placeholder="Telegram Chat ID">
+        <input class="wh-input" id="webhookUrlInput" type="url" autocomplete="off" placeholder="Home Assistant / Webhook URL">
+        <div style="display:flex;align-items:center;gap:8px">
+          <button class="mini-btn gold" id="btnTestWebhook">Gửi tin test</button>
+          <span class="wh-status" id="webhookStatus">Chưa cấu hình đích nhận.</span>
+        </div>
+      </div>
+    </section>
 
-      <!-- Advanced Protection, Settings & .pklg Replay -->
-      <details class="card" id="diagDetails">
-        <summary>
-          <span id="diagSummaryTitle">Bảo vệ nhiệt, Webhook, Ngôn ngữ &amp; Chẩn đoán</span>
-          <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
-        </summary>
-        <div class="acc-body">
-          <div class="opt-row">
-            <label for="appLangSel" style="font-size:12.5px"><b id="lblAppLang">Ngôn ngữ giao diện (VI / EN)</b><br><small id="lblAppLangSub" style="color:var(--muted)">Chuyển đổi tức thì Tiếng Việt / English</small></label>
-            <select id="appLangSel">
-              <option value="vi" selected>Tiếng Việt</option>
-              <option value="en">English</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="autoStandbySel" style="font-size:12.5px"><b>Màn hình chờ tự động (Auto StandBy)</b><br><small style="color:var(--muted)">Tự mở Desk OLED chống burn-in khi không chạm</small></label>
-            <select id="autoStandbySel">
-              <option value="0" selected>Tắt</option><option value="30">30 giây</option><option value="60">1 phút</option><option value="120">2 phút</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="powerCapSel" style="font-size:12.5px"><b>Giới hạn công suất tổng (Power Cap)</b><br><small style="color:var(--muted)">Tiện cho UPS / ổ điện yếu — vượt mức tự hạ Turbo → Smart</small></label>
-            <select id="powerCapSel">
-              <option value="0" selected>Tắt</option><option value="65">65 W</option><option value="100">100 W</option><option value="140">140 W</option><option value="170">170 W</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="optThermalGuard" style="font-size:12.5px"><b>Bảo vệ quá nhiệt chủ động</b><br><small style="color:var(--muted)">Vượt ngưỡng tự hạ Turbo → Smart Mode</small></label>
-            <input class="ios-switch" type="checkbox" id="optThermalGuard" checked>
-          </div>
-          <div class="opt-row">
-            <label for="hotThreshold" style="font-size:12.5px">Ngưỡng nhiệt độ cảnh báo</label>
-            <select id="hotThreshold">
-              <option value="50">50 °C</option><option value="55">55 °C</option><option value="60" selected>60 °C</option><option value="65">65 °C</option><option value="70">70 °C</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="cutDelayMin" style="font-size:12.5px">Thời gian chờ Auto Cut-off (&lt; 2W)</label>
-            <select id="cutDelayMin">
-              <option value="1">1 phút</option><option value="3">3 phút</option><option value="5" selected>5 phút</option><option value="10">10 phút</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="kwhPrice" style="font-size:12.5px">Đơn giá điện (VNĐ / kWh)</label>
-            <input type="number" id="kwhPrice" value="3000" min="500" max="20000" step="100">
-          </div>
-          <div class="opt-row">
-            <label for="demoModel" style="font-size:12.5px">Mẫu củ sạc (chế độ Xem thử)</label>
-            <select id="demoModel">
-              <option value="C024" selected>170W (AOC-C024 · 3 cổng)</option>
-              <option value="C025">240W (AOC-C025 · 4 cổng)</option>
-            </select>
-          </div>
-          <div class="opt-row">
-            <label for="optQuietHours" style="font-size:12.5px"><b>Giờ yên lặng ban đêm (22:00 – 07:00)</b><br><small style="color:var(--muted)">Tắt chuông thông báo đêm nhưng Auto Cut-off vẫn chạy</small></label>
-            <input class="ios-switch" type="checkbox" id="optQuietHours">
-          </div>
-          <div class="opt-row">
-            <label for="optUnplugAlert" style="font-size:12.5px"><b>Cảnh báo lỏng cáp / rớt sạc đột ngột</b><br><small style="color:var(--muted)">Báo ngay khi đang sạc &gt; 10W tụt đột ngột về 0W</small></label>
-            <input class="ios-switch" type="checkbox" id="optUnplugAlert" checked>
-          </div>
-          <div class="opt-row">
-            <label for="optBell" style="font-size:12.5px">Âm thanh báo gần đầy / ngắt điện</label>
-            <input class="ios-switch" type="checkbox" id="optBell" checked>
-          </div>
-          <div class="wh-box">
-            <div class="opt-row" style="padding:0">
-              <label for="optWebhookEn" style="font-size:12.5px"><b id="lblWhTitle">Telegram Bot &amp; Home Assistant Webhook</b><br><small id="lblWhSub" style="color:var(--muted)">Đẩy cảnh báo đầy pin, quá nhiệt, lỏng cáp, Power Cap</small></label>
-              <input class="ios-switch" type="checkbox" id="optWebhookEn">
-            </div>
-            <input class="wh-input" id="tgTokenInput" type="password" autocomplete="off" placeholder="Telegram Bot Token (vd: 123456:ABC-DEF…)">
-            <input class="wh-input" id="tgChatInput" type="text" autocomplete="off" placeholder="Telegram Chat ID (vd: -1001234567890 hoặc 987654321)">
-            <input class="wh-input" id="webhookUrlInput" type="url" autocomplete="off" placeholder="Home Assistant / Webhook URL (https:// hoặc http://LAN…)">
-            <div style="display:flex;align-items:center;gap:8px">
-              <button class="mini-btn" id="btnTestWebhook" style="background:rgba(201,169,110,.14);border-color:rgba(201,169,110,.45);color:var(--gold)">Gửi tin test</button>
-              <span class="wh-status" id="webhookStatus">Chưa cấu hình đích nhận.</span>
-            </div>
-          </div>
-          <div style="display:flex;gap:8px;margin-top:6px">
-            <button class="tool-btn" id="btnExportJson" style="flex:1">Xuất sao lưu JSON</button>
-            <button class="tool-btn" id="btnImportJson" style="flex:1">Khôi phục JSON</button>
-            <input type="file" id="jsonRestoreInput" accept=".json,application/json" style="display:none">
-          </div>
-          <div class="opt-row">
-            <label for="optEco" style="font-size:12.5px">Tiết kiệm pin (nhịp 2,5 giây)</label>
-            <input class="ios-switch" type="checkbox" id="optEco">
-          </div>
+    <!-- Clock Schedule -->
+    <details class="card" id="schedDetails">
+      <summary>
+        <span>Lịch bật/tắt theo giờ (HH:mm)</span>
+        <span class="t-pill" id="schedCount">0 lịch</span>
+      </summary>
+      <div class="acc-body">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="mini-btn" data-qsched="01:00:ALL:0">+ 01:00 Tắt hết</button>
+          <button class="mini-btn" data-qsched="05:30:ALL:1">+ 05:30 Bật hết</button>
+          <button class="mini-btn" data-qsched="23:30:C1:0">+ 23:30 Tắt C1</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <input type="time" id="schedTimeInput" value="05:30" class="sel-clean" style="font-family:var(--mono)">
+          <select id="schedPortSel" class="sel-clean">
+            <option value="ALL">Tất cả cổng</option><option value="C1">USB-C1</option><option value="C2">USB-C2</option><option value="C3">USB-C3</option><option value="A">USB-A</option>
+          </select>
+          <select id="schedActSel" class="sel-clean">
+            <option value="0">Tắt nguồn</option><option value="1">Bật nguồn</option>
+          </select>
+          <button class="mini-btn gold" id="btnAddSched">Thêm</button>
+        </div>
+        <div class="sess-list" id="schedList"><div style="font-size:12px;color:var(--dim)">Chưa có lịch hẹn giờ nào.</div></div>
+      </div>
+    </details>
 
-          <div style="border-top:1px solid var(--line);padding-top:10px">
-            <div style="font-size:12px;font-weight:650;color:#fff;margin-bottom:4px">Thử nghiệm tag 0x1A &amp; Gửi lệnh CMD 5 tùy chỉnh</div>
-            <div style="font-size:11px;color:var(--muted);margin-bottom:6px">Thử gửi <code>tag 0x1A</code> (chưa định danh trong PROTOCOL.md — có thể là Keep Screen On của màn hình củ sạc):</div>
-            <div class="probe-row">
-              <button class="mini-btn" id="btnProbe1A1">Thử 0x1A = 1</button>
-              <button class="mini-btn" id="btnProbe1A0">Thử 0x1A = 0</button>
-              <input id="customTagHex" value="1A" placeholder="Tag hex" aria-label="Tag hex">
-              <input id="customTagVal" type="number" value="1" min="0" max="255" aria-label="Giá trị">
-              <button class="mini-btn" id="btnSendCustom">Gửi CMD 5</button>
-            </div>
-          </div>
+    </div><div>
+    <!-- Group 3: Preferences & Data -->
+    <section class="card">
+      <div class="card-head"><span class="card-title">Tùy chọn &amp; Dữ liệu</span></div>
+      <div class="opt-row">
+        <label for="appLangSel"><b id="lblAppLang">Ngôn ngữ (VI / EN)</b><small id="lblAppLangSub">Chuyển đổi Tiếng Việt / English</small></label>
+        <select id="appLangSel">
+          <option value="vi" selected>Tiếng Việt</option>
+          <option value="en">English</option>
+        </select>
+      </div>
+      <div class="opt-row">
+        <label for="kwhPrice"><b>Đơn giá điện (VNĐ / kWh)</b></label>
+        <input type="number" id="kwhPrice" value="3000" min="500" max="20000" step="100">
+      </div>
+      <div class="opt-row">
+        <label for="demoModel"><b>Mẫu củ sạc (chế độ Demo)</b></label>
+        <select id="demoModel">
+          <option value="C024" selected>170W · 3 cổng</option>
+          <option value="C025">240W · 4 cổng</option>
+        </select>
+      </div>
+      <div class="opt-row">
+        <label for="optEco"><b>Tiết kiệm pin (nhịp 2,5 giây)</b></label>
+        <input class="ios-switch" type="checkbox" id="optEco">
+      </div>
+      <div style="display:flex;gap:8px;margin:12px 0 8px">
+        <button class="tool-btn" id="btnExportJson" style="flex:1">Xuất sao lưu JSON</button>
+        <button class="tool-btn" id="btnImportJson" style="flex:1">Khôi phục JSON</button>
+        <input type="file" id="jsonRestoreInput" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="tool-grid">
+        <button class="tool-btn" id="btnSaveQuick">Lưu phiên</button>
+        <button class="tool-btn" id="btnCsvDl">Tải CSV</button>
+        <button class="tool-btn" id="btnCsvCopy">Chép CSV</button>
+        <button class="tool-btn" id="btnReset">Đặt lại</button>
+      </div>
+    </section>
 
-          <div class="replay-row">
-            <label class="file-lbl"><span>Nạp tệp .pklg</span><input type="file" id="pklgInput" accept=".pklg,application/octet-stream"></label>
-            <button class="seg-pill" id="btnReplayToggle" disabled>Tạm dừng</button>
+    <!-- Group 4: Hardware Info -->
+    <section class="card" id="settingsAnchor">
+      <div class="card-head">
+        <span class="card-title">Thông tin phần cứng</span>
+        <span class="t-pill" id="infoChip">Chờ nối</span>
+      </div>
+      <div class="info-grid" style="margin-bottom:0">
+        <div class="info-item"><small>Model / Chip</small><b id="infModel">–</b></div>
+        <div class="info-item"><small>Firmware chính</small><b id="infFw">–</b></div>
+        <div class="info-item"><small>Nền tảng</small><b id="infProto">–</b></div>
+        <div class="info-item"><small>MAC</small><b id="infMac">–</b></div>
+        <div class="info-item"><small>Số sê-ri</small><b id="infSerial">–</b></div>
+        <div class="info-item"><small>MCU từng cổng</small><b id="infPorts">–</b></div>
+      </div>
+    </section>
+
+    <!-- PD Event Timeline -->
+    <details class="card" id="pdTimelineDetails">
+      <summary>
+        <span>Nhật ký sự kiện PD &amp; Sạc</span>
+        <span class="t-pill" id="pdEventCount">0 sự kiện</span>
+      </summary>
+      <div class="acc-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <small style="color:var(--muted)">Đổi giao thức PD/PPS, cắm/rút máy, Power Cap &amp; nhiệt độ</small>
+          <button class="mini-btn danger" id="btnClearPdEvents">Xóa</button>
+        </div>
+        <div class="sess-list" id="pdEventList"><div style="font-size:12px;color:var(--dim)">Chưa có sự kiện nào.</div></div>
+      </div>
+    </details>
+
+    <!-- Technical Diagnostics (Tucked neatly at bottom) -->
+    <details class="card" id="diagDetails">
+      <summary>
+        <span id="diagSummaryTitle">Chẩn đoán kỹ thuật (BLE &amp; .pklg)</span>
+        <span class="t-pill" id="pktStats">RX 0 · TX 0</span>
+      </summary>
+      <div class="acc-body">
+        <div>
+          <div style="font-size:12px;font-weight:600;color:var(--text);margin-bottom:4px">Gửi lệnh CMD 5 tùy chỉnh</div>
+          <div class="probe-row">
+            <button class="mini-btn" id="btnProbe1A1">0x1A = 1</button>
+            <button class="mini-btn" id="btnProbe1A0">0x1A = 0</button>
+            <input id="customTagHex" value="1A" placeholder="Tag" aria-label="Tag hex">
+            <input id="customTagVal" type="number" value="1" min="0" max="255" aria-label="Giá trị">
+            <button class="mini-btn gold" id="btnSendCustom">Gửi CMD 5</button>
+          </div>
+        </div>
+        <div class="replay-row">
+          <label class="file-lbl"><span>Nạp tệp .pklg</span><input type="file" id="pklgInput" accept=".pklg,application/octet-stream"></label>
+          <button class="mini-btn" id="btnReplayToggle" disabled>Tạm dừng</button>
+          <div class="seg-pills">
             <button class="seg-pill on" data-spd="1">1×</button>
             <button class="seg-pill" data-spd="5">5×</button>
             <button class="seg-pill" data-spd="15">15×</button>
           </div>
-          <div id="replayInfo" style="font-size:11.5px;color:var(--muted)">Hỗ trợ nạp bản ghi Apple PacketLogger (.pklg) để phát lại trực tiếp.</div>
-          <div class="reg-wrap" id="regGrid"><span class="reg-tag">Chưa có thanh ghi</span></div>
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:11.5px;color:var(--muted)">30 khung BLE gần nhất</span>
-            <button class="seg-pill" id="btnClearLog">Xóa log</button>
-          </div>
-          <div class="log-area" id="frameLog">Chưa có khung nào.</div>
         </div>
-      </details>
-    </div>
-  </div>
+        <div id="replayInfo" style="font-size:11.5px;color:var(--muted)">Hỗ trợ nạp bản ghi Apple PacketLogger (.pklg).</div>
+        <div class="reg-wrap" id="regGrid"><span class="reg-tag">Chưa có thanh ghi</span></div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:11.5px;color:var(--muted)">30 khung BLE gần nhất</span>
+          <button class="mini-btn" id="btnClearLog">Xóa log</button>
+        </div>
+        <div class="log-area" id="frameLog">Chưa có khung nào.</div>
+      </div>
+    </details>
+    </div></div>
+  </section>
 </div>
+
+<!-- Mobile Bottom Tab Bar -->
+<nav class="tab-bar" aria-label="Menu dưới cùng">
+  <button class="tab-btn on" data-nav="overview">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+    <span>Tổng quan</span>
+  </button>
+  <button class="tab-btn" data-nav="ports">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+    <span>Cổng sạc</span>
+  </button>
+  <button class="tab-btn" data-nav="analytics">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+    <span>Thống kê</span>
+  </button>
+  <button class="tab-btn" data-nav="settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Cài đặt</span>
+  </button>
+</nav>
 
 <!-- Full-screen Desk OLED Power Meter Overlay -->
 <div class="desk-overlay" id="deskOverlay" aria-hidden="true">
@@ -1219,20 +1374,20 @@ svg{filter:none!important}
   <div class="desk-center" id="deskCenter">
     <div class="desk-themes" id="deskThemes">
       <button class="desk-tbtn on" data-dtheme="gold">AOHI Gold</button>
-      <button class="desk-tbtn" data-dtheme="gauge">Đồng hồ tốc độ</button>
-      <button class="desk-tbtn" data-dtheme="red">Đêm đỏ dịu mắt</button>
+      <button class="desk-tbtn" data-dtheme="gauge">Đồng hồ</button>
+      <button class="desk-tbtn" data-dtheme="red">Đêm đỏ</button>
     </div>
     <div id="deskStandbyBox" style="display:none;text-align:center">
-      <div id="deskBigClock" style="font:800 clamp(68px,20vw,120px)/1 var(--mono);color:#fff;letter-spacing:-.04em;opacity:.9">00:00</div>
-      <div id="deskBigDate" style="margin-top:8px;font:600 15px var(--sans);color:var(--gold)">–</div>
-      <div style="margin-top:6px;font:500 11.5px var(--sans);color:var(--muted)">Chống burn-in OLED · Cắm thiết bị để tự bừng sáng</div>
+      <div id="deskBigClock" style="font:300 clamp(68px,20vw,120px)/1 var(--sans);color:#fff;letter-spacing:-.04em;opacity:.92">00:00</div>
+      <div id="deskBigDate" style="margin-top:8px;font:500 15px var(--sans);color:var(--gold)">–</div>
+      <div style="margin-top:6px;font:400 12px var(--sans);color:var(--muted)">Chống burn-in OLED · Cắm thiết bị để tự bừng sáng</div>
     </div>
     <div class="desk-watts" id="deskWattsBox"><strong id="deskW">0.0</strong><span>W</span></div>
     <div class="desk-bar" id="deskBarBox"><i id="deskBarFill"></i></div>
     <div class="desk-gauge-wrap" id="deskGaugeWrap">
       <svg viewBox="0 0 220 220" aria-hidden="true">
-        <circle cx="110" cy="110" r="92" fill="none" stroke="#1b1b20" stroke-width="14" stroke-linecap="round" stroke-dasharray="434 578" transform="rotate(135 110 110)"/>
-        <circle id="deskGaugeArc" cx="110" cy="110" r="92" fill="none" stroke="#c9a96e" stroke-width="14" stroke-linecap="round" stroke-dasharray="434 578" stroke-dashoffset="434" transform="rotate(135 110 110)" style="transition:stroke-dashoffset .35s ease"/>
+        <circle cx="110" cy="110" r="92" fill="none" stroke="#1b1d24" stroke-width="10" stroke-linecap="round" stroke-dasharray="434 578" transform="rotate(135 110 110)"/>
+        <circle id="deskGaugeArc" cx="110" cy="110" r="92" fill="none" stroke="#E8B54C" stroke-width="10" stroke-linecap="round" stroke-dasharray="434 578" stroke-dashoffset="434" transform="rotate(135 110 110)" style="transition:stroke-dashoffset .35s ease"/>
       </svg>
       <div class="desk-gauge-center">
         <strong id="deskGaugeW">0.0</strong>
@@ -1257,20 +1412,20 @@ const TX_UUID = '07af27a5-9c22-11ea-9afe-02fcdc4e7412';
 
 const PROFILES = {
   C024: {
-    code: 'C024', title: '170W Smart Charger', maxWatts: 170,
+    code: 'C024', title: 'AOHI 170W', maxWatts: 170,
     ports: [
-      { id: 'C1', label: 'USB-C1', hex: '#c9a96e', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
-      { id: 'C2', label: 'USB-C2', hex: '#9db4c8', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
-      { id: 'A',  label: 'USB-A',  hex: '#9fbfa5', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: true }
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: true }
     ]
   },
   C025: {
-    code: 'C025', title: '240W Smart Charger', maxWatts: 240,
+    code: 'C025', title: 'AOHI 240W', maxWatts: 240,
     ports: [
-      { id: 'C1', label: 'USB-C1', hex: '#c9a96e', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
-      { id: 'C2', label: 'USB-C2', hex: '#9db4c8', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
-      { id: 'C3', label: 'USB-C3', hex: '#c89b7b', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: false },
-      { id: 'A',  label: 'USB-A',  hex: '#9fbfa5', vTag: 0x15, iTag: 0x16, pTag: 0x17, stTag: 0x19, fwTag: 4, usbA: true }
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
+      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x15, iTag: 0x16, pTag: 0x17, stTag: 0x19, fwTag: 4, usbA: true }
     ]
   }
 };
@@ -1466,11 +1621,22 @@ function applyProfile(code) {
   strip.className = 'port-strip' + (is4 ? ' cols-4' : '');
   strip.innerHTML = ports.map(p => `
     <div class="pcol" id="col_${p.id}" data-port="${p.id}" style="--pcol:${p.hex}">
-      <div class="p-pill">${p.id} ⚡</div>
-      <div class="p-watt" id="pw_${p.id}">--W</div>
-      <div class="p-vi" id="pvi_${p.id}">-V / -A</div>
-      <span class="p-proto" id="ppr_${p.id}">Trống</span>
-      <span class="p-timer-tag" id="ptm_${p.id}"></span>
+      <div class="p-pill">${p.id}</div>
+      <div class="p-mid">
+        <div class="p-mid-top">
+          <span class="p-name" id="pnm_${p.id}">${p.label}</span>
+          <span class="p-proto" id="ppr_${p.id}">Trống</span>
+        </div>
+        <div class="p-vi" id="pvi_${p.id}">-V · -A</div>
+        <div class="p-bar"><i id="pbar_${p.id}"></i></div>
+      </div>
+      <div class="p-right">
+        <div>
+          <div class="p-watt" id="pw_${p.id}">--W</div>
+          <span class="p-timer-tag" id="ptm_${p.id}"></span>
+        </div>
+        <svg class="p-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </div>
     </div>
   `).join('');
 
@@ -1514,7 +1680,7 @@ function applyProfile(code) {
     });
   }
 
-  document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.port)));
+  document.querySelectorAll('.pcol').forEach(el => el.addEventListener('click', () => { selectPort(el.dataset.port); switchTab('ports'); }));
   document.querySelectorAll('.ftab').forEach(el => el.addEventListener('click', () => selectPort(el.dataset.tab)));
 
   if (!ports.some(p => p.id === selectedPort)) selectedPort = ports[0].id;
@@ -1676,7 +1842,7 @@ function renderPdTimeline() {
 $('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
 
 $('btnExportJson').addEventListener('click', () => {
-  const dump = { app: 'AOHI Monitor', version: '5.1.0', exportedAt: Date.now(), storage: {} };
+  const dump = { app: 'AOHI Monitor', version: '6.0.0', exportedAt: Date.now(), storage: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -1720,7 +1886,7 @@ function applyWebLanguage(lang) {
   setTxt('btnConnect', wantConnect ? 'Ngắt' : 'Kết nối', wantConnect ? 'Disconnect' : 'Connect');
   setTxt('btnAllOn', 'Bật hết', 'All On');
   setTxt('btnAllOff', 'Tắt hết', 'All Off');
-  setTxt('labScopeTitle', 'Dao động ký Lab (V / A / W)', 'Per-Port Lab Oscilloscope (V / A / W)');
+  setTxt('labScopeTitle', 'Dao động ký V·A·W', 'Lab Scope V·A·W');
   setTxt('diagSummaryTitle', 'Bảo vệ nhiệt, Webhook, Ngôn ngữ & Chẩn đoán', 'Thermal Guard, Webhook, Language & Diagnostics');
   setTxt('lblAppLang', 'Ngôn ngữ giao diện (VI / EN)', 'App Language (VI / EN)');
   setTxt('lblAppLangSub', 'Chuyển đổi tức thì Tiếng Việt / English', 'Instant switch between Vietnamese & English');
@@ -1735,17 +1901,17 @@ function applyWebLanguage(lang) {
   setTxt('btnReset', 'Đặt lại', 'Reset');
   setTxt('btnCopyReport', 'Sao chép báo cáo đẹp', 'Copy Session Report');
   const setSel = (sel, vi, en) => { const el = document.querySelector(sel); if (el) el.textContent = tr(vi, en); };
-  setSel('[data-preset="day"] strong', '☀ Ban ngày', '☀ Daytime');
+  setSel('[data-preset="day"] strong', 'Ban ngày', 'Daytime');
   setSel('[data-preset="day"] small', 'Turbo · Bật hết', 'Turbo · All On');
-  setSel('[data-preset="night"] strong', '☾ Qua đêm', '☾ Overnight');
-  setSel('[data-preset="night"] small', 'Smart · Auto Cut-off', 'Smart · Auto Cut-off');
-  setSel('[data-preset="laptop"] strong', '⚡ Ưu tiên C1', '⚡ C1 Priority');
-  setSel('[data-preset="laptop"] small', 'Turbo · Tắt cổng phụ', 'Turbo · Aux Off');
+  setSel('[data-preset="night"] strong', 'Qua đêm', 'Overnight');
+  setSel('[data-preset="night"] small', 'Smart · Tự ngắt', 'Smart · Auto-off');
+  setSel('[data-preset="laptop"] strong', 'Ưu tiên C1', 'C1 Priority');
+  setSel('[data-preset="laptop"] small', 'Turbo · Chỉ C1', 'Turbo · C1 Only');
   setSel('#historyDetails summary > span:first-child', 'Lịch sử các phiên sạc', 'Charging Session History');
   setSel('#benchDetails summary > span:first-child', 'So sánh 2 dây cáp (A vs B)', 'Cable Benchmark (A vs B)');
   setSel('#schedDetails summary > span:first-child', 'Lịch bật/tắt theo khung giờ (HH:mm)', 'Clock Schedules (HH:mm)');
   setSel('#pdTimelineDetails summary > span:first-child', 'Nhật ký sự kiện PD & Sạc', 'PD & Charging Event Timeline');
-  setSel('#settingsAnchor .card-title', 'Phần cứng & Dữ liệu (CMD 1–3)', 'Hardware & Data (CMD 1–3)');
+  setSel('#settingsAnchor .card-title', 'Thông tin phần cứng', 'Hardware Info');
   updateWebhookStatusHint();
   if (typeof drawPortLabScope === 'function') drawPortLabScope();
 }
@@ -1798,7 +1964,7 @@ if ($('optWebhookEn')) {
     const curW = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
     const tStr = S[2] != null ? `${S[2]}°C` : '–';
     dispatchWebExternalAlert(
-      tr('AOHI Monitor v5.1.0 · Tin thử nghiệm', 'AOHI Monitor v5.1.0 · Test Alert'),
+      tr('AOHI Monitor v6.0.0 · Tin thử nghiệm', 'AOHI Monitor v6.0.0 · Test Alert'),
       tr(`Kết nối Webhook/Telegram OK · Tổng ${curW.toFixed(1)}W · Nhiệt ${tStr}`, `Webhook/Telegram connected · Total ${curW.toFixed(1)}W · Temp ${tStr}`),
       'test',
       true
@@ -1842,7 +2008,7 @@ async function dispatchWebExternalAlert(title, body, eventTag = 'alert', force =
   if (hasWh) {
     const payload = JSON.stringify({
       source: 'AOHI Monitor',
-      version: '5.1.0',
+      version: '6.0.0',
       model: activeProfile.code,
       event: eventTag,
       title,
@@ -2144,7 +2310,7 @@ function renderDailyEnergy() {
     const h = Math.max(4, Math.round((d.wh / maxWh) * 100));
     return `<div class="dbar-col${d.isToday ? ' today' : ''}">
       <span class="dbar-val">${d.wh >= 10 ? Math.round(d.wh) : d.wh.toFixed(1)}</span>
-      <div class="dbar-track"><div class="dbar-fill" style="height:${h}%"></div></div>
+      <div class="dbar-track"><div class="dbar-fill${d.wh <= 0.01 ? ' empty' : ''}" style="height:${d.wh <= 0.01 ? 0 : h}%"></div></div>
       <span class="dbar-lbl">${d.isToday ? 'Nay' : d.lbl}</span>
     </div>`;
   }).join('');
@@ -2266,19 +2432,27 @@ setInterval(updateTimersUI, 1000);
 
 /* ==================== CHARTS & SPARKLINES ==================== */
 function drawRuledMiniChart(svgId, arr, color, minScale) {
-  const svg = $(svgId); let grid = '';
-  for (let i = 0; i < 6; i++) grid += `<line x1="0" y1="${6 + i * 8.5}" x2="140" y2="${6 + i * 8.5}" stroke="rgba(255,255,255,0.08)" stroke-width="1"/>`;
+  const svg = $(svgId), gid = 'g_' + svgId;
+  let grid = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.28"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
+  for (let i = 0; i < 4; i++) grid += `<line x1="0" y1="${8 + i * 13}" x2="140" y2="${8 + i * 13}" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>`;
   if (arr.length < 2) { svg.innerHTML = grid; return; }
-  const hi = Math.max(minScale, ...arr), lo = svgId === 'tmpMiniChart' ? Math.max(0, Math.min(...arr) - 5) : 0, span = Math.max(5, hi - lo);
-  const pts = arr.map((v, i) => `${(i * 140 / (arr.length - 1)).toFixed(1)},${(50 - ((v - lo) / span) * 42).toFixed(1)}`).join(' ');
-  svg.innerHTML = grid + `<polygon points="0,54 ${pts} 140,54" fill="${color}" fill-opacity="0.18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const hi = Math.max(minScale, ...arr) * 1.1, lo = svgId === 'tmpMiniChart' ? Math.max(0, Math.min(...arr) - 6) : 0, span = Math.max(5, hi - lo);
+  const pts = arr.map((v, i) => `${(i * 140 / (arr.length - 1)).toFixed(1)},${(50 - ((v - lo) / span) * 40).toFixed(1)}`).join(' ');
+  svg.innerHTML = grid + `<polygon points="0,54 ${pts} 140,54" fill="url(#${gid})"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 function drawPortSpark(arr, color) {
-  const svg = $('pdSpark');
-  if (arr.length < 2) { svg.innerHTML = `<line x1="0" y1="23" x2="240" y2="23" stroke="rgba(255,255,255,0.06)" stroke-dasharray="4 4"/>`; return; }
-  const mx = Math.max(10, ...arr);
-  const pts = arr.map((v, i) => `${(i * 240 / (arr.length - 1)).toFixed(1)},${(42 - (v / mx) * 36).toFixed(1)}`).join(' ');
-  svg.innerHTML = `<polygon points="0,46 ${pts} 240,46" fill="${color}" fill-opacity="0.18"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const svg = $('pdSpark'), sc = $('pdSparkScale');
+  const defs = `<defs><linearGradient id="g_pdSpark" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${color}" stop-opacity="0.25"/><stop offset="100%" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>`;
+  const grid = `<line x1="0" y1="12" x2="240" y2="12" stroke="rgba(255,255,255,0.05)"/><line x1="0" y1="28" x2="240" y2="28" stroke="rgba(255,255,255,0.05)"/>`;
+  if (arr.length < 2) {
+    if (sc) sc.textContent = '';
+    svg.innerHTML = defs + `<line x1="0" y1="23" x2="240" y2="23" stroke="rgba(255,255,255,0.08)" stroke-dasharray="4 4"/>`;
+    return;
+  }
+  const hi = Math.max(10, ...arr) * 1.18;
+  if (sc) sc.textContent = `0–${Math.round(hi)}W`;
+  const pts = arr.map((v, i) => `${(i * 240 / (arr.length - 1)).toFixed(1)},${(43 - (v / hi) * 35).toFixed(1)}`).join(' ');
+  svg.innerHTML = defs + grid + `<polygon points="0,46 ${pts} 240,46" fill="url(#g_pdSpark)"/><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
 }
 
 function getVisibleHistory() {
@@ -2343,7 +2517,7 @@ function drawMainChart() {
     const pt = data[hoverIdx], cx = xAt(pt.t);
     ctx.strokeStyle = 'rgba(255,255,255,.32)'; ctx.setLineDash([3, 3]);
     ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, padT + ph); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = '#c9a96e'; ctx.beginPath(); ctx.arc(cx, yAt(pt.tot), 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#E8B54C'; ctx.beginPath(); ctx.arc(cx, yAt(pt.tot), 4, 0, Math.PI * 2); ctx.fill();
     const tip = $('chartTip'); tip.style.display = 'block';
     const perPort = activeProfile.ports.map(p => `${p.id} ${(pt.pw[p.id] || 0).toFixed(1)}`).join(' · ');
     tip.textContent = `${new Date(pt.t).toLocaleTimeString('vi-VN')} · ${pt.tot.toFixed(1)}W (${perPort}) · ${pt.temp ?? '–'}°C`;
@@ -2398,7 +2572,7 @@ function drawPortLabScope() {
     ctx.fillStyle = '#6c6c72'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = '500 12px ' + getComputedStyle(document.documentElement).getPropertyValue('--sans');
     ctx.fillText(tr(`Đang chờ sóng V/A/W cổng ${pid}…`, `Waiting for ${pid} V/A/W waveform…`), w / 2, h / 2);
-    if ($('labDeltaV')) $('labDeltaV').textContent = '0.00V / 0.0V';
+    if ($('labDeltaV')) $('labDeltaV').textContent = '0.00 / 0.0V';
     if ($('labPeakA')) $('labPeakA').textContent = '0.00 A';
     if ($('labPeakW')) $('labPeakW').textContent = '0.0 W';
     return;
@@ -2423,7 +2597,7 @@ function drawPortLabScope() {
   const wTop = Math.max(10, Math.ceil(maxW / 10) * 10);
   const deltaV = (minLoadedV < Infinity && maxLoadedV >= minLoadedV) ? (maxLoadedV - minLoadedV) : 0;
 
-  if ($('labDeltaV')) $('labDeltaV').textContent = `${deltaV.toFixed(2)}V / ${(maxLoadedV || 0).toFixed(1)}V`;
+  if ($('labDeltaV')) $('labDeltaV').textContent = `${deltaV.toFixed(2)} / ${(maxLoadedV || 0).toFixed(1)}V`;
   if ($('labPeakA')) $('labPeakA').textContent = `${Math.max(...as).toFixed(2)} A`;
   if ($('labPeakW')) $('labPeakW').textContent = `${Math.max(...ws).toFixed(1)} W`;
 
@@ -2440,20 +2614,20 @@ function drawPortLabScope() {
       ctx.lineTo(xAt(0), padT + ph);
       ctx.closePath();
       const g = ctx.createLinearGradient(0, padT, 0, padT + ph);
-      g.addColorStop(0, `rgba(201,169,110,${fillAlpha})`);
-      g.addColorStop(1, 'rgba(201,169,110,0)');
+      g.addColorStop(0, `rgba(232,181,76,${fillAlpha})`);
+      g.addColorStop(1, 'rgba(232,181,76,0)');
       ctx.fillStyle = g; ctx.fill();
     }
   };
-  drawLayer(ws, wTop, '#c9a96e', 2.0, 0.14);
-  drawLayer(vs, vTop, '#9db4c8', 1.6, 0);
-  drawLayer(as, aTop, '#8fbf9a', 1.6, 0);
+  drawLayer(ws, wTop, '#E8B54C', 2.0, 0.14);
+  drawLayer(vs, vTop, '#60A5FA', 1.6, 0);
+  drawLayer(as, aTop, '#34D399', 1.6, 0);
 
   ctx.font = '500 9.5px ' + getComputedStyle(document.documentElement).getPropertyValue('--mono');
   ctx.textBaseline = 'bottom';
-  ctx.textAlign = 'left'; ctx.fillStyle = '#c9a96e'; ctx.fillText(`0–${wTop}W`, padL, h - 2);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#9db4c8'; ctx.fillText(`0–${vTop}V`, w / 2, h - 2);
-  ctx.textAlign = 'right'; ctx.fillStyle = '#8fbf9a'; ctx.fillText(`0–${aTop}A`, w - padR, h - 2);
+  ctx.textAlign = 'left'; ctx.fillStyle = '#E8B54C'; ctx.fillText(`0–${wTop}W`, padL, h - 2);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#60A5FA'; ctx.fillText(`0–${vTop}V`, w / 2, h - 2);
+  ctx.textAlign = 'right'; ctx.fillStyle = '#34D399'; ctx.fillText(`0–${aTop}A`, w - padR, h - 2);
 }
 
 /* ==================== SESSION HISTORY ==================== */
@@ -2523,13 +2697,13 @@ function renderSelectedPortPanel() {
   if (devHint) $('pdDevHint').textContent = devHint;
 
   $('pdSwitch').checked = PORT_ENABLED[p.id];
-  $('pdSwitchLabel').textContent = `Port Settings · ${p.label}`;
+  $('pdSwitchLabel').textContent = `Nguồn cổng ${p.label}`;
   $('pdSwitchSub').textContent = pendingPortSwitch === p.id
-    ? `Đang gửi lệnh CMD 5 (${tagHex})…`
-    : (stFlag === 1 ? `Đang bật nguồn (${tagHex}=1)` : (PORT_ENABLED[p.id] ? `Sẵn sàng (${tagHex} · trống đọc 0)` : `Đã ngắt nguồn (${tagHex}=0)`));
+    ? 'Đang gửi lệnh tới củ sạc…'
+    : (stFlag === 1 ? 'Đang cấp điện' : (PORT_ENABLED[p.id] ? 'Sẵn sàng (chưa cắm tải)' : 'Đã ngắt nguồn cổng'));
 
   $('pdAutoCut').checked = PORT_AUTOCUT[p.id];
-  $('pdAutoCutSub').textContent = `Tự gửi CMD 5 ngắt cổng khi < 2W liên tục ${cutMin} phút`;
+  $('pdAutoCutSub').textContent = `Tự ngắt nguồn khi < 2W liên tục ${cutMin} phút`;
 
   $('pdWh').textContent = ps.wh.toFixed(2) + ' Wh';
   $('pdMah').textContent = Math.round(ps.mah) + ' mAh';
@@ -2710,9 +2884,13 @@ function renderTelemetry(record = true) {
     const col = $('col_' + p.id);
     if (col) {
       col.className = 'pcol' + (selectedPort === p.id ? ' sel' : '') + (live ? ' live' : attached ? ' attached' : !PORT_ENABLED[p.id] ? ' off' : '');
-      $('pw_' + p.id).textContent = pRaw == null ? '--W' : (!PORT_ENABLED[p.id] && !live ? 'OFF' : `${w.toFixed(1)}W`);
-      $('pvi_' + p.id).textContent = pRaw == null ? '-V / -A' : `${v.toFixed(1)}V / ${a.toFixed(2)}A`;
+      const customNm = store.get('aohi_name_' + p.id, '');
+      const pnm = $('pnm_' + p.id); if (pnm) pnm.textContent = customNm || p.label;
+      $('pw_' + p.id).textContent = pRaw == null ? '--W' : (!PORT_ENABLED[p.id] && !live ? 'OFF' : `${w.toFixed(1)} W`);
+      $('pvi_' + p.id).textContent = pRaw == null ? 'Sẵn sàng' : `${v.toFixed(1)}V · ${a.toFixed(2)}A`;
       $('ppr_' + p.id).textContent = !PORT_ENABLED[p.id] && !live ? 'Đã tắt' : (pRaw == null ? 'Trống' : detectProtocol(p, mV, mA, w));
+      const pbar = $('pbar_' + p.id);
+      if (pbar) pbar.style.width = `${Math.min(100, (w / (p.usbA ? 22.5 : 140)) * 100).toFixed(1)}%`;
     }
     const sl = $('slot_' + p.id); if (sl) sl.classList.toggle('on', live);
     const mn = $('mini_' + p.id); if (mn) mn.classList.toggle('on', live);
@@ -2729,23 +2907,23 @@ function renderTelemetry(record = true) {
   if (totW > peakW) peakW = totW;
 
   const pct = Math.min(1, totW / activeProfile.maxWatts);
-  { const off = (578.05 * (1 - pct)).toFixed(2); $('oledArc').style.strokeDashoffset = off; const g = $('oledArcGlow'); if (g) g.style.strokeDashoffset = off; }
+  { const off = (433.54 * (1 - pct)).toFixed(2); $('oledArc').style.strokeDashoffset = off; const ht = $('heroTempTag'); if (ht) ht.textContent = totW > 0.5 ? tr('Đang sạc', 'Charging') : tr('Đang chờ', 'Standby'); }
   $('oledW').textContent = hasAny ? Math.round(totW) : '0';
   $('oledRing').classList.toggle('live', totW > 0.5);
-  $('heroSession').textContent = `${totalWh.toFixed(2)} Wh · ${fmtVnd(totalWh)} · ${fmtDur(activeSec)}`;
+  $('heroSession').textContent = `${totalWh.toFixed(2)} Wh · ${fmtVnd(totalWh)} · ${fmtDur(activeSec)}`; if ($('heroWhVal')) $('heroWhVal').textContent = `${totalWh.toFixed(2)} Wh`; if ($('heroDurVal')) $('heroDurVal').textContent = fmtDur(activeSec);
   $('heroPct').textContent = `${Math.round(pct * 100)}% / ${activeProfile.maxWatts}W`;
 
   $('totW').textContent = hasAny ? totW.toFixed(1) : '--';
-  $('totSub').textContent = `${totA.toFixed(2)} A · ${active} cổng · ${fmtVnd(totalWh)}`;
+  $('totSub').textContent = `${totA.toFixed(1)}A · ${active} cổng · ${fmtVnd(totalWh)}`;
   $('peakPill').textContent = `Đỉnh ${peakW.toFixed(0)}W`;
 
   const temp = S[2], hotLim = Number($('hotThreshold').value);
   $('tempSub').textContent = `Bảo vệ nhiệt: ${hotLim}°C`;
   if (temp == null) {
-    $('tempW').textContent = '--'; $('tempPill').textContent = '–'; $('tempPill').className = 't-pill';
+    $('tempW').textContent = '--'; $('tempPill').textContent = '–'; $('tempPill').className = 't-pill'; if ($('heroTempVal')) $('heroTempVal').textContent = '--°C';
     $('heatBanner').classList.remove('show');
   } else {
-    $('tempW').textContent = String(temp);
+    $('tempW').textContent = String(temp); if ($('heroTempVal')) $('heroTempVal').textContent = `${temp}°C`;
     if (temp >= hotLim) {
       $('tempPill').textContent = 'Nóng'; $('tempPill').className = 't-pill hot';
       $('heatMsg').textContent = `Cảnh báo: Củ sạc đạt ${temp} °C (ngưỡng ${hotLim} °C)!`;
@@ -2821,8 +2999,8 @@ function renderTelemetry(record = true) {
       if (HISTORY.length > 7200) HISTORY.shift();
     }
   }
-  drawRuledMiniChart('powMiniChart', TOT_SPARK, '#c9a96e', 30);
-  drawRuledMiniChart('tmpMiniChart', TMP_SPARK, '#9db4c8', 45);
+  drawRuledMiniChart('powMiniChart', TOT_SPARK, '#E8B54C', 30);
+  drawRuledMiniChart('tmpMiniChart', TMP_SPARK, '#60A5FA', 45);
 
   const curMode = S[1];
   if (pendingMode && curMode === pendingMode) { pendingMode = null; clearTimeout(pendingModeTimer); }
@@ -3101,7 +3279,15 @@ document.querySelectorAll('[data-m]').forEach(btn => {
 });
 
 /* ==================== DEMO MODE (BOTH C024 170W & C025 240W) ==================== */
-function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; $('btnDemo').classList.remove('on'); } }
+function syncDemoBtn(on) {
+  $('btnDemo').classList.toggle('on', on);
+  if ($('demoIcon')) $('demoIcon').innerHTML = on ? '<rect x="6" y="6" width="12" height="12" rx="2"/>' : '<polygon points="6 4 20 12 6 20 6 4"/>';
+  if (!canBT) {
+    $('btnConnect').textContent = on ? tr('Dừng Demo', 'Stop Demo') : tr('Xem thử', 'Demo');
+    $('btnConnect').className = on ? 'pill-act pill-danger' : 'pill-act pill-gold';
+  }
+}
+function stopDemo() { if (demoTimer) { clearInterval(demoTimer); demoTimer = null; syncDemoBtn(false); } }
 
 function startDemo() {
   if (demoTimer) { stopDemo(); $('rateText').textContent = ''; setStatus('', 'Đã dừng chế độ xem thử.', 'Chưa kết nối'); return; }
@@ -3126,7 +3312,7 @@ function startDemo() {
     : [[1, sb('0.7.7')], [2, sb('0.7.9')], [3, sb('0.5.3')]])));
 
   demoStep = 0; S[1] = S[1] || 2; lastTickMs = 0;
-  $('btnDemo').classList.add('on');
+  syncDemoBtn(true);
   setStatus('demo', `Xem thử dữ liệu thực tế ${is240 ? 'AOC-C025 (240W · 4 cổng)' : 'AOC-C024 (170W · 3 cổng)'}.`, 'Mô phỏng');
 
   const tick = () => {
@@ -3281,7 +3467,22 @@ $('btnReset').addEventListener('click', () => {
   saveSession(true); renderTelemetry(false); showToast('Đã đặt lại số đo phiên.');
 });
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
-$('btnSettingsScroll').addEventListener('click', () => { $('diagDetails').open = true; $('settingsAnchor').scrollIntoView({ behavior: 'smooth' }); });
+
+/* ==================== 4-TAB APP NAVIGATION (v6.0.0) ==================== */
+let activeTab = 'overview';
+function switchTab(name) {
+  activeTab = name;
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + name));
+  document.querySelectorAll('[data-nav]').forEach(b => b.classList.toggle('on', b.dataset.nav === name));
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  if (name === 'analytics') {
+    requestAnimationFrame(() => { drawMainChart(); drawPortLabScope(); renderDailyEnergy(); });
+  } else if (name === 'ports') {
+    requestAnimationFrame(() => renderSelectedPortPanel());
+  }
+}
+document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.nav)));
+$('btnSettingsScroll').addEventListener('click', () => switchTab('settings'));
 
 function syncBellUI(v) { $('optBell').checked = v; $('btnBellQuick').classList.toggle('on', v); store.set('aohi_bell', v); }
 $('btnBellQuick').addEventListener('click', () => { syncBellUI(!$('optBell').checked); showToast($('optBell').checked ? 'Đã bật âm báo' : 'Đã tắt âm báo'); });
@@ -3340,7 +3541,7 @@ renderDeviceInfo();
 renderTelemetry(false);
 
 if (!canBT) {
-  $('btnConnect').textContent = 'Xem thử';
+  $('btnConnect').textContent = 'Xem thử'; $('btnDemo').style.display = 'none';
   setStatus('', 'Trình duyệt không có Web Bluetooth — bấm Xem thử hoặc mở bằng Bluefy / Chrome.', 'Chưa kết nối');
 }
 })();
