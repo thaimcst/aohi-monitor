@@ -417,5 +417,6 @@ private fun AohiTopBar(state: AohiUiState, vm: AohiBleViewModel) {
                 modifier = Modifier.size(18.dp)
             )
         }
+        }
     }
 }

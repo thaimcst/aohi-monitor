@@ -1887,7 +1887,7 @@ extension AOHIBLEManager {
     }
 
     func slowChargeAdvice(for port: PortID) -> String? {
-        guard let r = ports[port], r.powerW > 0.5, r.activeSeconds > 8 else { return nil }
+        guard let r = ports[port], r.powerW > 0.5, r.activeSec > 8 else { return nil }
         let nm = portLabels[port] ?? ""
         let expected: Double
         if nm.localizedCaseInsensitiveContains("MacBook") { expected = 45 }

@@ -262,7 +262,7 @@ data class AohiUiState(
     /** Slow-Charge Doctor advice if assigned device draws far below expected */
     fun slowChargeAdvice(port: PortId): String? {
         val r = ports[port] ?: return null
-        if (r.powerW <= 0.5 || r.activeSeconds < 8.0) return null
+        if (r.powerW <= 0.5 || r.activeSec < 8.0) return null
         val nm = portLabels[port].orEmpty()
         val expectedW = when {
             nm.contains("MacBook", true) -> 45.0
