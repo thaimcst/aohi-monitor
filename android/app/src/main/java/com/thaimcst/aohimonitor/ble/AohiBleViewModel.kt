@@ -189,10 +189,11 @@ data class AohiUiState(
     val safetyLocked: Boolean = false,
     val simpleUiMode: Boolean = false,
     val voiceAlertsEnabled: Boolean = false,
-    val voiceRate: Float = 0.94f,
+    val voiceProfile: String = "google_hd",
+    val voiceRate: Float = 0.95f,
     val voiceName: String = "",
     val availableViVoices: List<Pair<String, String>> = emptyList(),
-    val activeVoiceLabel: String = "Tự động (ưu tiên Google Tiếng Việt)",
+    val activeVoiceLabel: String = "Chị Google HD (Mạng · Tự nhiên)",
     val chartMarkers: List<Pair<Long, String>> = emptyList(),
     val autoRules: List<AutoRule> = emptyList(),
     val standbySavedWh: Double = 0.0,
@@ -328,6 +329,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
+    private var voicePlayer: android.media.MediaPlayer? = null
     private val ruleLastFireMs = mutableMapOf<String, Long>()
     @Volatile private var preparedGifBytes: ByteArray? = null
     @Volatile private var otaCancelRequested: Boolean = false
@@ -417,6 +419,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     override fun onCleared() {
+        try { voicePlayer?.stop(); voicePlayer?.release(); voicePlayer = null } catch (_: Exception) {}
         try { tts?.shutdown() } catch (_: Exception) {}
         AohiForegroundService.onNotificationAction = null
         AohiLiveBridge.onQuickTileToggleAllPorts = null
@@ -464,7 +467,8 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             safetyLocked = prefs.getBoolean("safety_lock", false),
             simpleUiMode = prefs.getBoolean("simple_ui", false),
             voiceAlertsEnabled = prefs.getBoolean("voice_tts", false),
-            voiceRate = prefs.getFloat("voice_rate", 0.94f).coerceIn(0.75f, 1.25f),
+            voiceProfile = prefs.getString("voice_profile", "google_hd") ?: "google_hd",
+            voiceRate = prefs.getFloat("voice_rate", 0.95f).coerceIn(0.75f, 1.25f),
             voiceName = prefs.getString("voice_name", "") ?: "",
             autoRules = loadAutoRulesFromPrefs(),
             savedCables = loadSavedCablesFromPrefs(),
@@ -2570,6 +2574,21 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         showToast(if (enabled) "Đã bật đọc thông báo giọng nói tiếng Việt." else "Đã tắt giọng nói.")
     }
 
+    private fun voiceProfileDisplayLabel(profile: String): String = when (profile) {
+        "google_hd" -> "Chị Google HD (Mạng · Tự nhiên)"
+        "male_warm" -> "Nam Trầm (Ấm · Đĩnh đạc)"
+        "female_north" -> "Nữ Miền Bắc (Sáng · Rõ)"
+        "female_soft" -> "Nữ Dịu Nhẹ (Êm · Chậm rãi)"
+        else -> "Giọng hệ thống tùy chọn"
+    }
+
+    fun selectVoiceProfile(profile: String) {
+        prefs.edit().putString("voice_profile", profile).apply()
+        _uiState.update { it.copy(voiceProfile = profile, activeVoiceLabel = voiceProfileDisplayLabel(profile)) }
+        applyBestTtsVoice()
+        speakAlert("Xin chào, đây là giọng đọc mới của bộ sạc A O H I.", force = true)
+    }
+
     fun setVoiceRate(rate: Float) {
         val clamped = rate.coerceIn(0.75f, 1.25f)
         prefs.edit().putFloat("voice_rate", clamped).apply()
@@ -2578,10 +2597,10 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun selectViVoice(voiceName: String) {
-        prefs.edit().putString("voice_name", voiceName).apply()
-        _uiState.update { it.copy(voiceName = voiceName) }
+        prefs.edit().putString("voice_name", voiceName).putString("voice_profile", "custom").apply()
+        _uiState.update { it.copy(voiceName = voiceName, voiceProfile = "custom") }
         applyBestTtsVoice()
-        showToast(if (voiceName.isBlank()) "Đã chọn giọng tiếng Việt tự động rõ nhất." else "Đã đổi giọng đọc tiếng Việt.")
+        speakAlert("Xin chào, đây là giọng đọc mới của bộ sạc A O H I.", force = true)
     }
 
     fun openAndroidTtsSettings(context: Context) {
@@ -2628,31 +2647,46 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         return s.replace(Regex("\\s+"), " ").trim()
     }
 
-    private fun rankAndroidViVoice(v: Voice): Int {
+    private fun rankAndroidViVoice(v: Voice, profile: String): Int {
         val nm = v.name.lowercase(Locale.US)
         var sc = v.quality
         if (v.locale.country.equals("VN", true)) sc += 80
-        if (nm.contains("vic") || nm.contains("vif") || nm.contains("gft") || nm.contains("vid") || nm.contains("vie")) sc += 120
+        // Strongly prefer Google Neural (-network) studio voices over robotic -local voices
+        if (v.isNetworkConnectionRequired || nm.contains("network")) sc += 160
         if (nm.contains("neural") || nm.contains("natural") || nm.contains("hd")) sc += 100
-        if (!v.isNetworkConnectionRequired) sc += 40 // reliable offline & zero latency
-        if (nm.contains("espeak") || nm.contains("compact")) sc -= 150
+        when (profile) {
+            "male_warm" -> {
+                if (nm.contains("vid")) sc += 260
+                else if (nm.contains("vif")) sc += 210
+                else if (nm.contains("male") || nm.contains("nam")) sc += 180
+            }
+            "female_soft" -> {
+                if (nm.contains("vie")) sc += 260
+                else if (nm.contains("gft")) sc += 210
+                else if (nm.contains("vic")) sc += 170
+            }
+            else -> {
+                if (nm.contains("vic")) sc += 260
+                else if (nm.contains("vie")) sc += 220
+                else if (nm.contains("gft")) sc += 180
+            }
+        }
+        if (nm.contains("espeak") || nm.contains("compact")) sc -= 200
         return sc
     }
 
     private fun friendlyViVoiceLabel(v: Voice, index: Int): String {
         val nm = v.name.lowercase(Locale.US)
-        val gender = when {
-            nm.contains("vic") || nm.contains("vif") || nm.contains("gft") -> "Nữ"
-            nm.contains("vid") || nm.contains("vie") -> "Nam"
-            else -> "Việt"
+        val kind = when {
+            nm.contains("vid") -> "Nam Bắc"
+            nm.contains("vif") -> "Nam Trẻ"
+            nm.contains("vic") -> "Nữ Bắc"
+            nm.contains("vie") -> "Nữ Dịu"
+            nm.contains("gft") -> "Nữ Chuẩn"
+            else -> "Việt ${index + 1}"
         }
-        val qual = when {
-            v.quality >= Voice.QUALITY_VERY_HIGH -> "Rất rõ"
-            v.quality >= Voice.QUALITY_HIGH -> "Rõ"
-            else -> "Cơ bản"
-        }
-        val net = if (v.isNetworkConnectionRequired) " · Mạng" else ""
-        return "Giọng $gender ${index + 1} ($qual$net)"
+        val tag = if (v.isNetworkConnectionRequired || nm.contains("network")) "HD" else "Offline"
+        return "$kind ($tag)"
     }
 
     private fun applyBestTtsVoice() {
@@ -2666,15 +2700,28 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            engine.setPitch(1.0f)
-            engine.setSpeechRate(st.voiceRate.coerceIn(0.75f, 1.25f))
+            val profile = st.voiceProfile
+            val baseRate = st.voiceRate.coerceIn(0.75f, 1.25f)
+            val effRate = when (profile) {
+                "male_warm" -> (baseRate - 0.04f).coerceIn(0.75f, 1.25f)
+                "female_soft" -> (baseRate - 0.06f).coerceIn(0.75f, 1.25f)
+                else -> baseRate
+            }
+            val effPitch = when (profile) {
+                "male_warm" -> 0.90f
+                "female_north" -> 1.04f
+                "female_soft" -> 1.09f
+                else -> 1.0f
+            }
+            engine.setPitch(effPitch)
+            engine.setSpeechRate(effRate)
 
             val viLocale = Locale("vi", "VN")
             val allVoices = engine.voices?.toList().orEmpty()
             val viVoices = allVoices.filter { v ->
                 v.locale.language.equals("vi", true) &&
                     !v.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
-            }.sortedByDescending { rankAndroidViVoice(it) }
+            }.sortedByDescending { rankAndroidViVoice(it, profile) }
 
             val labeled = viVoices.take(6).mapIndexed { idx, v -> v.name to friendlyViVoiceLabel(v, idx) }
 
@@ -2684,19 +2731,22 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 return
             }
 
-            val chosen = viVoices.firstOrNull { it.name == st.voiceName } ?: viVoices.firstOrNull()
+            val chosen = if (profile == "custom" && st.voiceName.isNotBlank()) {
+                viVoices.firstOrNull { it.name == st.voiceName } ?: viVoices.firstOrNull()
+            } else {
+                viVoices.firstOrNull()
+            }
             if (chosen != null) {
                 engine.voice = chosen
-                val chosenLbl = labeled.firstOrNull { it.first == chosen.name }?.second ?: chosen.name
-                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = chosenLbl) }
-            } else {
-                val res = engine.setLanguage(viLocale)
-                val hint = if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    "Máy chưa tải giọng Việt — bấm Tải giọng Google Việt"
+                val lbl = if (profile == "custom") {
+                    labeled.firstOrNull { it.first == chosen.name }?.second ?: chosen.name
                 } else {
-                    "Tiếng Việt mặc định hệ thống"
+                    voiceProfileDisplayLabel(profile)
                 }
-                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = hint) }
+                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = lbl) }
+            } else {
+                engine.setLanguage(viLocale)
+                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = voiceProfileDisplayLabel(profile)) }
             }
         } catch (_: Exception) {}
     }
@@ -2717,7 +2767,6 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         onReady?.invoke()
                     }
                 } else if (isGoogleTtsInstalled()) {
-                    // Fallback to system default engine if Google TTS init failed
                     try {
                         tts = TextToSpeech(ctx) { fallbackSt ->
                             ttsReady = (fallbackSt == TextToSpeech.SUCCESS)
@@ -2739,6 +2788,15 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         } catch (_: Exception) {}
     }
 
+    private fun speakWithAndroidTts(spoken: String) {
+        ensureTtsInitialized {
+            try {
+                applyBestTtsVoice()
+                tts?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
+            } catch (_: Exception) {}
+        }
+    }
+
     fun speakAlert(text: String, force: Boolean = false) {
         val st = _uiState.value
         if (!force && !st.voiceAlertsEnabled) return
@@ -2747,12 +2805,57 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             if (hr >= 22 || hr < 7) return
         }
         val spoken = if (st.isEn) text else normalizeViSpeech(text)
-        ensureTtsInitialized {
-            try {
-                tts?.setSpeechRate(_uiState.value.voiceRate.coerceIn(0.75f, 1.25f))
-                tts?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
-            } catch (_: Exception) {}
+
+        if (!st.isEn && st.voiceProfile == "google_hd") {
+            val rate = st.voiceRate.coerceIn(0.8f, 1.25f)
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    val q = java.net.URLEncoder.encode(spoken.take(180), "UTF-8")
+                    val conn = java.net.URL("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=$q")
+                        .openConnection() as java.net.HttpURLConnection
+                    conn.connectTimeout = 3000
+                    conn.readTimeout = 3500
+                    conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+                    val code = conn.responseCode
+                    val bytes = if (code == 200) conn.inputStream.use { it.readBytes() } else ByteArray(0)
+                    conn.disconnect()
+                    if (code == 200 && bytes.size > 512) {
+                        val outFile = java.io.File(getApplication<Application>().cacheDir, "aohi_tts_vi.mp3")
+                        outFile.writeBytes(bytes)
+                        mainHandler.post {
+                            try {
+                                tts?.stop()
+                                voicePlayer?.stop()
+                                voicePlayer?.release()
+                                val mp = android.media.MediaPlayer()
+                                mp.setAudioAttributes(
+                                    AudioAttributes.Builder()
+                                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                        .build()
+                                )
+                                mp.setDataSource(outFile.absolutePath)
+                                mp.prepare()
+                                try { mp.playbackParams = mp.playbackParams.setSpeed(rate) } catch (_: Exception) {}
+                                mp.setOnCompletionListener { p -> try { p.release() } catch (_: Exception) {}; if (voicePlayer === p) voicePlayer = null }
+                                voicePlayer = mp
+                                mp.start()
+                            } catch (_: Exception) {
+                                speakWithAndroidTts(spoken)
+                            }
+                        }
+                    } else {
+                        mainHandler.post { speakWithAndroidTts(spoken) }
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post { speakWithAndroidTts(spoken) }
+                }
+            }
+            return
         }
+
+        try { voicePlayer?.stop(); voicePlayer?.release(); voicePlayer = null } catch (_: Exception) {}
+        speakWithAndroidTts(spoken)
     }
 
     fun addChartMarker(label: String) {

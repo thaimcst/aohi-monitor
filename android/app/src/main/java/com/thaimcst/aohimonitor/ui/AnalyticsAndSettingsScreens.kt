@@ -1043,19 +1043,31 @@ fun SettingsScreen(
                 vm.setVoiceAlertsEnabled(it)
             }
             Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                PillButton("Chị Google HD", selected = state.voiceProfile == "google_hd", modifier = Modifier.weight(1f)) { vm.selectVoiceProfile("google_hd") }
+                PillButton("Nam Trầm", selected = state.voiceProfile == "male_warm", modifier = Modifier.weight(1f)) { vm.selectVoiceProfile("male_warm") }
+            }
+            Spacer(Modifier.height(5.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                PillButton("Nữ Miền Bắc", selected = state.voiceProfile == "female_north", modifier = Modifier.weight(1f)) { vm.selectVoiceProfile("female_north") }
+                PillButton("Nữ Dịu Nhẹ", selected = state.voiceProfile == "female_soft", modifier = Modifier.weight(1f)) { vm.selectVoiceProfile("female_soft") }
+            }
+            Spacer(Modifier.height(6.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Tốc độ:", color = AohiColors.Muted, fontSize = 11.sp, modifier = Modifier.width(48.dp))
-                listOf(0.82f to "Chậm", 0.94f to "Rõ (chuẩn)", 1.08f to "Nhanh").forEach { (r, lbl) ->
+                listOf(0.82f to "Chậm", 0.95f to "Rõ (chuẩn)", 1.08f to "Nhanh").forEach { (r, lbl) ->
                     val on = kotlin.math.abs(state.voiceRate - r) < 0.04f
                     PillButton(lbl, selected = on, modifier = Modifier.weight(1f)) { vm.setVoiceRate(r) }
                 }
             }
             if (state.availableViVoices.isNotEmpty()) {
                 Spacer(Modifier.height(6.dp))
+                Text("Giọng hệ thống cài trên máy:", color = AohiColors.Muted, fontSize = 10.5.sp)
+                Spacer(Modifier.height(4.dp))
                 state.availableViVoices.chunked(2).forEach { pair ->
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         pair.forEach { (vName, vLabel) ->
-                            val isChosen = state.voiceName == vName || (state.voiceName.isBlank() && state.availableViVoices.firstOrNull()?.first == vName)
+                            val isChosen = state.voiceProfile == "custom" && state.voiceName == vName
                             PillButton(vLabel, selected = isChosen, modifier = Modifier.weight(1f)) { vm.selectViVoice(vName) }
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))

@@ -194,6 +194,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var voiceAlertsEnabled: Bool {
         didSet { UserDefaults.standard.set(voiceAlertsEnabled, forKey: "aohi_voice_tts") }
     }
+    @Published var voiceProfile: String {
+        didSet {
+            UserDefaults.standard.set(voiceProfile, forKey: "aohi_voice_profile")
+            refreshAvailableViVoices()
+        }
+    }
     @Published var voiceRate: Float {
         didSet { UserDefaults.standard.set(voiceRate, forKey: "aohi_voice_rate") }
     }
@@ -204,7 +210,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         }
     }
     @Published var availableViVoices: [(id: String, label: String)] = []
-    @Published var activeVoiceLabel: String = "Tự động (ưu tiên giọng Việt nâng cao)"
+    @Published var activeVoiceLabel: String = "Chị Google HD (Mạng · Tự nhiên)"
     @Published var chartMarkers: [(Date, String)] = []
     @Published var autoRules: [AutoRuleItem] = []
     @Published var chargerScreenAwake: Bool = false
@@ -231,6 +237,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private var otaWaitStatus: UInt8 = 0xFF
     private var otaWaitPayload = Data()
     private let speechSynth = AVSpeechSynthesizer()
+    private var voicePlayer: AVAudioPlayer? = nil
     private var ruleLastFire: [UUID: Date] = [:]
     @Published var lastWebhookStatus: String = ""
 
@@ -377,6 +384,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.webhookPushEnabled = d.bool(forKey: "aohi_webhook_en")
         self.safetyLocked = UserDefaults.standard.bool(forKey: "aohi_safety_lock")
         self.voiceAlertsEnabled = UserDefaults.standard.bool(forKey: "aohi_voice_tts")
+        self.voiceProfile = d.string(forKey: "aohi_voice_profile") ?? "google_hd"
         let savedRate = d.float(forKey: "aohi_voice_rate")
         self.voiceRate = (savedRate >= 0.35 && savedRate <= 0.65) ? savedRate : 0.47
         self.voiceIdentifier = d.string(forKey: "aohi_voice_id") ?? ""
@@ -1953,6 +1961,21 @@ extension AOHIBLEManager {
         showToast(safetyLocked ? "Đã bật Khóa an toàn (chống chạm nhầm)." : "Đã mở Khóa an toàn.")
     }
 
+    private func voiceProfileDisplayLabel(_ profile: String) -> String {
+        switch profile {
+        case "google_hd": return "Chị Google HD (Mạng · Tự nhiên)"
+        case "male_warm": return "Nam Trầm (Ấm · Đĩnh đạc)"
+        case "female_north": return "Nữ Miền Bắc (Sáng · Rõ)"
+        case "female_soft": return "Nữ Dịu Nhẹ (Êm · Chậm rãi)"
+        default: return "Giọng hệ thống iOS"
+        }
+    }
+
+    func selectVoiceProfile(_ profile: String) {
+        voiceProfile = profile
+        speakAlert("Xin chào, đây là giọng đọc mới của bộ sạc A O H I.", force: true)
+    }
+
     private func rankedViVoices() -> [AVSpeechSynthesisVoice] {
         AVSpeechSynthesisVoice.speechVoices()
             .filter { $0.language.lowercased().hasPrefix("vi") }
@@ -1973,12 +1996,16 @@ extension AOHIBLEManager {
             }
             return (id: v.identifier, label: "\(v.name) (\(qLabel))")
         }
-        let picked = voices.first(where: { $0.identifier == voiceIdentifier }) ?? voices.first
-        if let p = picked {
-            let qLabel = p.quality.rawValue >= 3 ? "Cao cấp" : (p.quality.rawValue == 2 ? "Nâng cao" : "Chuẩn")
-            activeVoiceLabel = "Đang dùng: \(p.name) (\(qLabel))"
+        if voiceProfile == "custom" {
+            let picked = voices.first(where: { $0.identifier == voiceIdentifier }) ?? voices.first
+            if let p = picked {
+                let qLabel = p.quality.rawValue >= 3 ? "Cao cấp" : (p.quality.rawValue == 2 ? "Nâng cao" : "Chuẩn")
+                activeVoiceLabel = "Đang dùng: \(p.name) (\(qLabel))"
+            } else {
+                activeVoiceLabel = "Tiếng Việt mặc định iOS"
+            }
         } else {
-            activeVoiceLabel = "Tiếng Việt mặc định iOS"
+            activeVoiceLabel = "Đang dùng: \(voiceProfileDisplayLabel(voiceProfile))"
         }
     }
 
@@ -2015,20 +2042,21 @@ extension AOHIBLEManager {
         return s.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    func speakAlert(_ text: String, force: Bool = false) {
-        guard force || voiceAlertsEnabled else { return }
-        if !force && quietHoursEnabled {
-            let hr = Calendar.current.component(.hour, from: Date())
-            if hr >= 22 || hr < 7 { return }
-        }
+    private func configureSpokenAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers, .mixWithOthers])
             try session.setActive(true)
         } catch {}
+    }
 
-        let spoken = isEn ? text : normalizeViSpeech(text)
+    private func speakWithAppleTts(_ spoken: String) {
+        configureSpokenAudioSession()
+        voicePlayer?.stop()
+        voicePlayer = nil
         let u = AVSpeechUtterance(string: spoken)
+        var rate = max(0.35, min(0.62, voiceRate))
+        var pitch: Float = 1.0
         if isEn {
             u.voice = AVSpeechSynthesisVoice(language: "en-US")
         } else {
@@ -2036,12 +2064,73 @@ extension AOHIBLEManager {
             u.voice = voices.first(where: { $0.identifier == voiceIdentifier })
                 ?? voices.first
                 ?? AVSpeechSynthesisVoice(language: "vi-VN")
+            switch voiceProfile {
+            case "male_warm":
+                pitch = 0.78
+                rate = max(0.35, rate - 0.03)
+            case "female_north":
+                pitch = 1.06
+            case "female_soft":
+                pitch = 1.14
+                rate = max(0.35, rate - 0.05)
+            default:
+                pitch = 1.0
+            }
         }
-        u.rate = max(0.35, min(0.62, voiceRate))
-        u.pitchMultiplier = 1.0
+        u.rate = rate
+        u.pitchMultiplier = pitch
         u.volume = 1.0
         if speechSynth.isSpeaking { speechSynth.stopSpeaking(at: .immediate) }
         speechSynth.speak(u)
+    }
+
+    func speakAlert(_ text: String, force: Bool = false) {
+        guard force || voiceAlertsEnabled else { return }
+        if !force && quietHoursEnabled {
+            let hr = Calendar.current.component(.hour, from: Date())
+            if hr >= 22 || hr < 7 { return }
+        }
+        let spoken = isEn ? text : normalizeViSpeech(text)
+
+        if !isEn && voiceProfile == "google_hd" {
+            let snippet = String(spoken.prefix(180))
+            if let encoded = snippet.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+               let url = URL(string: "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=\(encoded)") {
+                var req = URLRequest(url: url)
+                req.timeoutInterval = 3.5
+                req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+                let rateFactor: Float = max(0.82, min(1.25, 0.95 + (voiceRate - 0.47) * 2.5))
+                URLSession.shared.dataTask(with: req) { [weak self] data, resp, err in
+                    guard let self = self else { return }
+                    let httpOk = (resp as? HTTPURLResponse)?.statusCode == 200
+                    if err == nil, httpOk, let audioData = data, audioData.count > 512 {
+                        DispatchQueue.main.async {
+                            do {
+                                self.configureSpokenAudioSession()
+                                if self.speechSynth.isSpeaking { self.speechSynth.stopSpeaking(at: .immediate) }
+                                self.voicePlayer?.stop()
+                                let player = try AVAudioPlayer(data: audioData)
+                                player.enableRate = true
+                                player.rate = rateFactor
+                                player.volume = 1.0
+                                player.prepareToPlay()
+                                self.voicePlayer = player
+                                if !player.play() {
+                                    self.speakWithAppleTts(spoken)
+                                }
+                            } catch {
+                                self.speakWithAppleTts(spoken)
+                            }
+                        }
+                    } else {
+                        DispatchQueue.main.async { self.speakWithAppleTts(spoken) }
+                    }
+                }.resume()
+                return
+            }
+        }
+
+        speakWithAppleTts(spoken)
     }
 
     func addChartMarker(_ label: String) {

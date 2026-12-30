@@ -832,6 +832,19 @@ struct ContentView: View {
         .instrumentCard()
     }
 
+    private func iosVoiceProfilePill(_ title: String, profile: String) -> some View {
+        let on = (ble.voiceProfile == profile)
+        return Button(title) {
+            ble.selectVoiceProfile(profile)
+        }
+        .font(.system(size: 10.5, weight: .semibold))
+        .frame(maxWidth: .infinity).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 8).fill(on ? UITheme.gold.opacity(0.2) : UITheme.surface2)
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? UITheme.gold : UITheme.line, lineWidth: 1)))
+        .foregroundColor(on ? UITheme.goldHi : UITheme.text)
+        .buttonStyle(.plain)
+    }
+
     private var v7ProSettingsCard: some View {
         VStack(alignment: .leading, spacing: 11) {
             Text("Tính năng thông minh v7.4")
@@ -844,6 +857,17 @@ struct ContentView: View {
                 }
             }
             .tint(UITheme.gold)
+
+            VStack(spacing: 5) {
+                HStack(spacing: 5) {
+                    iosVoiceProfilePill("Chị Google HD", profile: "google_hd")
+                    iosVoiceProfilePill("Nam Trầm", profile: "male_warm")
+                }
+                HStack(spacing: 5) {
+                    iosVoiceProfilePill("Nữ Miền Bắc", profile: "female_north")
+                    iosVoiceProfilePill("Nữ Dịu Nhẹ", profile: "female_soft")
+                }
+            }
 
             HStack(spacing: 5) {
                 Text("Tốc độ:").font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted).frame(width: 46, alignment: .leading)
@@ -861,9 +885,10 @@ struct ContentView: View {
             if !ble.availableViVoices.isEmpty {
                 VStack(spacing: 5) {
                     ForEach(ble.availableViVoices, id: \.id) { item in
-                        let isChosen = (ble.voiceIdentifier == item.id) || (ble.voiceIdentifier.isEmpty && ble.availableViVoices.first?.id == item.id)
+                        let isChosen = (ble.voiceProfile == "custom" && ble.voiceIdentifier == item.id)
                         Button {
                             ble.voiceIdentifier = item.id
+                            ble.selectVoiceProfile("custom")
                         } label: {
                             HStack {
                                 Text(item.label).font(.system(size: 11, weight: .semibold))
@@ -891,7 +916,7 @@ struct ContentView: View {
                     .foregroundColor(UITheme.goldHi)
             }.buttonStyle(.plain)
 
-            Text("Mẹo giọng tự nhiên nhất trên iPhone: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt → tải Linh (Nâng cao).")
+            Text("Chị Google HD dùng mạng để phát giọng tự nhiên thay cho giọng mặc định; khi mất mạng tự chuyển về giọng offline.")
                 .font(.system(size: 10)).foregroundColor(UITheme.dim)
 
             Divider().background(UITheme.line)

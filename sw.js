@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aohi-monitor-v7.4.1';
+const CACHE_NAME = 'aohi-monitor-v7.4.2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {

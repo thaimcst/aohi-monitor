@@ -1547,15 +1547,21 @@ body.simple-ui .simple-view{display:flex}
         <input class="ios-switch" type="checkbox" id="optBell" checked>
       </div>
       <div class="opt-row">
-        <label for="optVoice"><b>Đọc thông báo giọng nói (TTS)</b><small id="voiceActiveHint">Tự động chọn giọng tiếng Việt rõ nhất</small></label>
+        <label for="optVoice"><b>Đọc thông báo giọng nói (TTS)</b><small id="voiceActiveHint">Đang dùng: Chị Google HD (tự nhiên)</small></label>
         <div style="display:flex;align-items:center;gap:6px">
           <button class="mini-btn" id="btnTestVoice" style="height:26px;font-size:11px">Nghe thử</button>
           <input class="ios-switch" type="checkbox" id="optVoice">
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:6px;margin:2px 0 8px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+          <button class="mini-btn on" data-vprof="google_hd" style="height:28px;font-size:11px">Chị Google HD</button>
+          <button class="mini-btn" data-vprof="male_warm" style="height:28px;font-size:11px">Nam Trầm</button>
+          <button class="mini-btn" data-vprof="female_north" style="height:28px;font-size:11px">Nữ Miền Bắc</button>
+          <button class="mini-btn" data-vprof="female_soft" style="height:28px;font-size:11px">Nữ Dịu Nhẹ</button>
+        </div>
         <select id="voiceSelect" style="width:100%;height:32px;border-radius:9px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:0 9px;font-size:11.5px;outline:none">
-          <option value="">Tự động (ưu tiên giọng tiếng Việt rõ nhất)</option>
+          <option value="">Giọng hệ thống dự phòng (tự chọn rõ nhất)</option>
         </select>
         <div style="display:flex;align-items:center;gap:5px">
           <span style="font-size:11px;color:var(--muted);min-width:52px">Tốc độ:</span>
@@ -1563,6 +1569,7 @@ body.simple-ui .simple-view{display:flex}
           <button class="mini-btn on" data-vrate="0.95" style="flex:1;height:26px;font-size:11px">Rõ (chuẩn)</button>
           <button class="mini-btn" data-vrate="1.08" style="flex:1;height:26px;font-size:11px">Nhanh</button>
         </div>
+        <audio id="ttsAudio" referrerpolicy="no-referrer" preload="none" style="display:none"></audio>
       </div>
       <div class="opt-row">
         <label for="optUnplugAlert"><b>Cảnh báo lỏng cáp đột ngột</b><small>Báo ngay khi đang sạc &gt; 10W tụt về 0W</small></label>
@@ -4130,10 +4137,18 @@ if ($('btnSafetyLock')) {
   syncSafetyLockUI();
 }
 
-// 2. Voice Alerts (Clear Vietnamese Web Speech TTS Engine)
+// 2. Voice Alerts (Chị Google HD + 4 Distinct Vietnamese Voice Profiles)
 let voiceEnabled = store.get('aohi_voice_tts', '0') === '1';
+let voiceProfile = store.get('aohi_voice_profile', 'google_hd');
 let voicePreferredUri = store.get('aohi_voice_uri', '');
 let voiceSpeechRate = parseFloat(store.get('aohi_voice_rate', '0.95')) || 0.95;
+
+const VOICE_PROFILE_LABELS = {
+  google_hd: 'Chị Google HD (Mạng · Tự nhiên)',
+  male_warm: 'Nam Trầm (Ấm · Đĩnh đạc)',
+  female_north: 'Nữ Miền Bắc (Sáng · Rõ)',
+  female_soft: 'Nữ Dịu Nhẹ (Êm · Chậm rãi)'
+};
 
 function normalizeViSpeech(text) {
   let s = String(text || '');
@@ -4153,17 +4168,20 @@ function normalizeViSpeech(text) {
   return s.replace(/\s+/g, ' ').trim();
 }
 
-function rankViVoice(v) {
+function rankViVoice(v, profile = voiceProfile) {
   const nm = (v.name || '').toLowerCase();
   const lang = (v.lang || '').toLowerCase();
   let sc = 0;
   if (lang === 'vi-vn' || lang === 'vi_vn') sc += 40;
   else if (lang.startsWith('vi')) sc += 25;
   if (nm.includes('natural') || nm.includes('neural')) sc += 100;
-  if (nm.includes('hoaimy') || nm.includes('namminh')) sc += 90;
-  if (nm.includes('google') && (nm.includes('vi') || nm.includes('tiếng việt') || lang.startsWith('vi'))) sc += 80;
+  if (profile === 'male_warm') {
+    if (nm.includes('namminh') || nm.includes('nam') || nm.includes('male') || nm.includes('vid') || nm.includes('vif')) sc += 140;
+  } else {
+    if (nm.includes('hoaimy') || nm.includes('google') || nm.includes('vic') || nm.includes('vie')) sc += 100;
+  }
   if (nm.includes('premium') || nm.includes('enhanced') || nm.includes('nâng cao') || nm.includes('cao cấp')) sc += 75;
-  if (nm.includes('linh') || nm.includes('an') || nm.includes('mai')) sc += 30;
+  if (nm.includes('linh') || nm.includes('an') || nm.includes('mai')) sc += 25;
   if (nm.includes('espeak') || nm.includes('compact')) sc -= 40;
   return sc;
 }
@@ -4188,14 +4206,17 @@ function refreshVoiceSelector() {
   const list = getRankedVoices(appLang === 'en');
   if (sel) {
     const prevVal = voicePreferredUri;
-    sel.innerHTML = `<option value="">Tự động (${list[0] ? 'ưu tiên: ' + list[0].name : 'giọng hệ thống rõ nhất'})</option>` +
+    sel.innerHTML = `<option value="">Giọng hệ thống dự phòng (${list[0] ? list[0].name : 'mặc định'})</option>` +
       list.map(v => `<option value="${escHtml(v.voiceURI || v.name)}">${escHtml(v.name)} (${escHtml(v.lang)})</option>`).join('');
     if (prevVal && list.some(v => (v.voiceURI || v.name) === prevVal)) sel.value = prevVal;
     else sel.value = '';
   }
+  document.querySelectorAll('[data-vprof]').forEach(b => {
+    b.classList.toggle('on', b.getAttribute('data-vprof') === voiceProfile);
+  });
   if (hint) {
-    const chosen = list.find(v => (v.voiceURI || v.name) === voicePreferredUri) || list[0];
-    hint.textContent = chosen ? `Đang dùng: ${chosen.name} · tốc độ ${voiceSpeechRate.toFixed(2)}x` : 'Tự động chọn giọng tiếng Việt rõ nhất';
+    const pLbl = VOICE_PROFILE_LABELS[voiceProfile] || 'Chị Google HD';
+    hint.textContent = `Đang dùng: ${pLbl} · ${voiceSpeechRate.toFixed(2)}x`;
   }
 }
 
@@ -4212,12 +4233,20 @@ if ($('optVoice')) {
     showToast(voiceEnabled ? 'Đã bật đọc thông báo giọng nói.' : 'Đã tắt giọng nói.');
   });
 }
+document.querySelectorAll('[data-vprof]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    voiceProfile = btn.getAttribute('data-vprof') || 'google_hd';
+    store.set('aohi_voice_profile', voiceProfile);
+    refreshVoiceSelector();
+    speakAlert('Xin chào, đây là giọng đọc mới của bộ sạc A O H I.', true);
+  });
+});
 if ($('voiceSelect')) {
   $('voiceSelect').addEventListener('change', e => {
     voicePreferredUri = e.target.value || '';
     store.set('aohi_voice_uri', voicePreferredUri);
     refreshVoiceSelector();
-    showToast(voicePreferredUri ? 'Đã đổi giọng đọc tiếng Việt.' : 'Đã chọn giọng tiếng Việt tự động rõ nhất.');
+    showToast(voicePreferredUri ? 'Đã đổi giọng hệ thống dự phòng.' : 'Đã bật tự chọn giọng hệ thống rõ nhất.');
   });
 }
 document.querySelectorAll('[data-vrate]').forEach(btn => {
@@ -4231,24 +4260,55 @@ document.querySelectorAll('[data-vrate]').forEach(btn => {
   });
 });
 
+function speakWithBrowserTts(spoken, isEnLang) {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = isEnLang ? 'en-US' : 'vi-VN';
+    let rate = Math.max(0.75, Math.min(1.25, voiceSpeechRate));
+    let pitch = 1.0;
+    if (!isEnLang) {
+      if (voiceProfile === 'male_warm') { pitch = 0.80; rate = Math.max(0.75, rate - 0.04); }
+      else if (voiceProfile === 'female_north') { pitch = 1.05; }
+      else if (voiceProfile === 'female_soft') { pitch = 1.14; rate = Math.max(0.75, rate - 0.07); }
+    }
+    u.rate = rate;
+    u.pitch = pitch;
+    const list = getRankedVoices(isEnLang);
+    const picked = (voicePreferredUri && list.find(v => (v.voiceURI || v.name) === voicePreferredUri)) || list[0] || null;
+    if (picked) u.voice = picked;
+    window.speechSynthesis.speak(u);
+  } catch {}
+}
+
 function speakAlert(text, force = false) {
-  if ((!force && !voiceEnabled) || !('speechSynthesis' in window)) return;
+  if (!force && !voiceEnabled) return;
   try {
     if (!force && $('optQuietHours') && $('optQuietHours').checked) {
       const hr = new Date().getHours();
       if (hr >= 22 || hr < 7) return;
     }
-    window.speechSynthesis.cancel();
     const isEnLang = appLang === 'en';
     const spoken = isEnLang ? String(text || '') : normalizeViSpeech(text);
-    const u = new SpeechSynthesisUtterance(spoken);
-    u.lang = isEnLang ? 'en-US' : 'vi-VN';
-    u.rate = Math.max(0.75, Math.min(1.25, voiceSpeechRate));
-    u.pitch = 1.0;
-    const list = getRankedVoices(isEnLang);
-    const picked = (voicePreferredUri && list.find(v => (v.voiceURI || v.name) === voicePreferredUri)) || list[0] || null;
-    if (picked) u.voice = picked;
-    window.speechSynthesis.speak(u);
+    const audioEl = $('ttsAudio');
+    if (!isEnLang && voiceProfile === 'google_hd' && audioEl) {
+      try {
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+        audioEl.pause();
+        const q = spoken.slice(0, 180);
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=vi&q=${encodeURIComponent(q)}`;
+        let fellBack = false;
+        const doFallback = () => { if (!fellBack) { fellBack = true; speakWithBrowserTts(spoken, false); } };
+        audioEl.onerror = doFallback;
+        audioEl.src = url;
+        audioEl.playbackRate = Math.max(0.8, Math.min(1.25, voiceSpeechRate));
+        const p = audioEl.play();
+        if (p && typeof p.catch === 'function') p.catch(doFallback);
+        return;
+      } catch {}
+    }
+    speakWithBrowserTts(spoken, isEnLang);
   } catch {}
 }
 if ($('btnTestVoice')) {
