@@ -253,40 +253,42 @@ private fun AohiNativeRoot(
                 AohiTopBar(state = state, vm = vm)
             },
             bottomBar = {
-                NavigationBar(
-                    modifier = Modifier.drawBehind {
-                        drawLine(
-                            color = Color.White.copy(alpha = 0.085f),
-                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                            end = androidx.compose.ui.geometry.Offset(size.width, 0f),
-                            strokeWidth = 1f
-                        )
-                    },
-                    containerColor = Color(0xFF0C0E12),
-                    contentColor = AohiColors.Text,
-                    tonalElevation = 0.dp
-                ) {
-                    val items = listOf(
-                        Triple(0, state.tr("Tổng quan", "Overview"), Icons.Default.Speed),
-                        Triple(1, state.tr("Cổng sạc", "Ports"), Icons.Default.PowerSettingsNew),
-                        Triple(2, state.tr("Thống kê", "Analytics"), Icons.Default.Analytics),
-                        Triple(3, state.tr("Cài đặt", "Settings"), Icons.Default.Settings)
-                    )
-                    items.forEach { (idx, label, icon) ->
-                        val sel = activeTab == idx
-                        NavigationBarItem(
-                            selected = sel,
-                            onClick = { activeTab = idx },
-                            icon = { Icon(icon, contentDescription = label, modifier = Modifier.size(21.dp)) },
-                            label = { Text(label, fontSize = 10.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = AohiColors.Gold,
-                                selectedTextColor = AohiColors.Gold,
-                                unselectedIconColor = AohiColors.Muted,
-                                unselectedTextColor = AohiColors.Muted,
-                                indicatorColor = Color.Transparent
+                if (!state.simpleUiMode) {
+                    NavigationBar(
+                        modifier = Modifier.drawBehind {
+                            drawLine(
+                                color = Color.White.copy(alpha = 0.085f),
+                                start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                                end = androidx.compose.ui.geometry.Offset(size.width, 0f),
+                                strokeWidth = 1f
                             )
+                        },
+                        containerColor = Color(0xFF0C0E12),
+                        contentColor = AohiColors.Text,
+                        tonalElevation = 0.dp
+                    ) {
+                        val items = listOf(
+                            Triple(0, state.tr("Tổng quan", "Overview"), Icons.Default.Speed),
+                            Triple(1, state.tr("Cổng sạc", "Ports"), Icons.Default.PowerSettingsNew),
+                            Triple(2, state.tr("Thống kê", "Analytics"), Icons.Default.Analytics),
+                            Triple(3, state.tr("Cài đặt", "Settings"), Icons.Default.Settings)
                         )
+                        items.forEach { (idx, label, icon) ->
+                            val sel = activeTab == idx
+                            NavigationBarItem(
+                                selected = sel,
+                                onClick = { activeTab = idx },
+                                icon = { Icon(icon, contentDescription = label, modifier = Modifier.size(21.dp)) },
+                                label = { Text(label, fontSize = 10.5.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = AohiColors.Gold,
+                                    selectedTextColor = AohiColors.Gold,
+                                    unselectedIconColor = AohiColors.Muted,
+                                    unselectedTextColor = AohiColors.Muted,
+                                    indicatorColor = Color.Transparent
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -296,25 +298,37 @@ private fun AohiNativeRoot(
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (activeTab) {
-                    0 -> DashboardScreen(
+                if (state.simpleUiMode) {
+                    SimpleDashboardScreen(
                         state = state,
                         vm = vm,
                         onRequestScan = onRequestScan,
-                        onJumpToPortControl = { p ->
-                            vm.selectPort(p)
-                            activeTab = 1
+                        onOpenSettings = {
+                            vm.setSimpleUiMode(false)
+                            activeTab = 3
                         }
                     )
-                    1 -> PortControlScreen(state = state, vm = vm)
-                    2 -> AnalyticsScreen(state = state, vm = vm, onShareCsv = onShareCsv, onShareReport = onShareReport)
-                    else -> SettingsScreen(
-                        state = state,
-                        vm = vm,
-                        onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup,
-                        onPickStandbyImage = onPickStandbyImage
-                    )
+                } else {
+                    when (activeTab) {
+                        0 -> DashboardScreen(
+                            state = state,
+                            vm = vm,
+                            onRequestScan = onRequestScan,
+                            onJumpToPortControl = { p ->
+                                vm.selectPort(p)
+                                activeTab = 1
+                            }
+                        )
+                        1 -> PortControlScreen(state = state, vm = vm)
+                        2 -> AnalyticsScreen(state = state, vm = vm, onShareCsv = onShareCsv, onShareReport = onShareReport)
+                        else -> SettingsScreen(
+                            state = state,
+                            vm = vm,
+                            onExportBackup = onExportBackup,
+                            onImportBackup = onImportBackup,
+                            onPickStandbyImage = onPickStandbyImage
+                        )
+                    }
                 }
             }
         }
@@ -356,36 +370,55 @@ private fun AohiTopBar(state: AohiUiState, vm: AohiBleViewModel) {
             .fillMaxWidth()
             .background(AohiColors.Bg)
             .statusBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Demo toggle button
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(if (isDemo) AohiColors.Gold.copy(alpha = 0.18f) else AohiColors.Surface)
-                .border(1.dp, if (isDemo) AohiColors.Gold.copy(alpha = 0.55f) else AohiColors.Line, CircleShape)
-                .clickable { vm.toggleDemo() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (isDemo) Icons.Default.Stop else Icons.Default.PlayArrow,
-                contentDescription = "Xem thử",
-                tint = if (isDemo) AohiColors.Gold else AohiColors.Text,
-                modifier = Modifier.size(18.dp)
-            )
+        // Left: Demo toggle + 1-tap Simple/Pro UI mode switch
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(if (isDemo) AohiColors.Gold.copy(alpha = 0.18f) else AohiColors.Surface)
+                    .border(1.dp, if (isDemo) AohiColors.Gold.copy(alpha = 0.55f) else AohiColors.Line, CircleShape)
+                    .clickable { vm.toggleDemo() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isDemo) Icons.Default.Stop else Icons.Default.PlayArrow,
+                    contentDescription = "Xem thử",
+                    tint = if (isDemo) AohiColors.Gold else AohiColors.Text,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (state.simpleUiMode) AohiColors.Gold.copy(alpha = 0.18f) else AohiColors.Surface)
+                    .border(1.dp, if (state.simpleUiMode) AohiColors.Gold.copy(alpha = 0.6f) else AohiColors.Line, CircleShape)
+                    .clickable { vm.setSimpleUiMode(!state.simpleUiMode) }
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (state.simpleUiMode) "Pro" else "Đơn giản",
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (state.simpleUiMode) AohiColors.Gold else AohiColors.Text,
+                    maxLines = 1
+                )
+            }
         }
 
         // Title + live sync status
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(state.profile.title, fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(state.profile.title, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Box(modifier = Modifier.size(6.5.dp).clip(CircleShape).background(dotColor))
-                Text(state.syncBadge, fontSize = 10.5.sp, color = AohiColors.Muted)
+                Text(state.syncBadge, fontSize = 10.sp, color = AohiColors.Muted)
                 if (state.updateRateHz > 0.0) {
-                    Text("· %.1fHz".format(state.updateRateHz), fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted)
+                    Text("· %.1fHz".format(state.updateRateHz), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted)
                 }
             }
         }
@@ -394,7 +427,7 @@ private fun AohiTopBar(state: AohiUiState, vm: AohiBleViewModel) {
             // Safety Lock button (v7.0)
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(if (state.safetyLocked) AohiColors.Gold.copy(alpha = 0.16f) else AohiColors.Surface)
                     .border(1.dp, if (state.safetyLocked) AohiColors.Gold.copy(alpha = 0.55f) else AohiColors.Line, CircleShape)
@@ -411,20 +444,20 @@ private fun AohiTopBar(state: AohiUiState, vm: AohiBleViewModel) {
             // Desk OLED Mode button
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(AohiColors.Surface)
-                .border(1.dp, AohiColors.Line, CircleShape)
-                .clickable { vm.setShowDeskMode(true) },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.DesktopWindows,
-                contentDescription = "Desk OLED Mode",
-                tint = AohiColors.Gold,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+                    .border(1.dp, AohiColors.Line, CircleShape)
+                    .clickable { vm.setShowDeskMode(true) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.DesktopWindows,
+                    contentDescription = "Desk OLED Mode",
+                    tint = AohiColors.Gold,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
         }
     }
 }

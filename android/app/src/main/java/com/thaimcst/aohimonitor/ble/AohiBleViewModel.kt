@@ -185,6 +185,7 @@ data class AohiUiState(
     val showDeskMode: Boolean = false,
     val nowMs: Long = System.currentTimeMillis(),
     val safetyLocked: Boolean = false,
+    val simpleUiMode: Boolean = false,
     val voiceAlertsEnabled: Boolean = false,
     val chartMarkers: List<Pair<Long, String>> = emptyList(),
     val autoRules: List<AutoRule> = emptyList(),
@@ -448,6 +449,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             webhookUrl = prefs.getString("webhook_url", "") ?: "",
             webhookPushEnabled = prefs.getBoolean("webhook_en", false),
             safetyLocked = prefs.getBoolean("safety_lock", false),
+            simpleUiMode = prefs.getBoolean("simple_ui", false),
             voiceAlertsEnabled = prefs.getBoolean("voice_tts", false),
             autoRules = loadAutoRulesFromPrefs(),
             standbySavedWh = prefs.getFloat("saved_wh", 0f).toDouble(),
@@ -1707,7 +1709,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "7.2.0")
+                            put("version", "7.3.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)
@@ -2856,6 +2858,12 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         }
         sendFrame(10, ByteArray(0))
         showToast("Đã gửi lệnh khôi phục cài đặt gốc phần cứng (CMD 0x0A)…")
+    }
+
+    fun setSimpleUiMode(enabled: Boolean) {
+        prefs.edit().putBoolean("simple_ui", enabled).apply()
+        _uiState.update { it.copy(simpleUiMode = enabled) }
+        showToast(if (enabled) "Đã chuyển sang Giao diện Đơn giản" else "Đã chuyển sang Giao diện Đầy đủ (Pro)")
     }
 
     fun prepareStandbyImageFromUri(context: android.content.Context, uri: Uri) {

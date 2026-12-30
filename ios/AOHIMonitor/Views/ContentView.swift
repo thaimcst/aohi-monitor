@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var draftPortName = ""
     @State private var showFactoryResetAlert = false
     @State private var capDraftWatts: Double = 65
+    @AppStorage("aohi_simple_ui") private var simpleUiMode: Bool = false
 
     private var activePorts: [PortID] { ble.profile.ports }
 
@@ -41,7 +42,9 @@ struct ContentView: View {
                         if ble.isOverheated { thermalAlertBanner }
                         if ble.powerCapExceeded && ble.powerCapWatts > 0 { powerCapAlertBanner }
 
-                        if activeTab == 0 {
+                        if simpleUiMode {
+                            simpleDashboardView
+                        } else if activeTab == 0 {
                             heroChargerStage
                             if ble.builtInBatteryPct != nil { builtInBatteryCard }
                             modeTileGrid
@@ -74,15 +77,17 @@ struct ContentView: View {
                     .padding(.bottom, 26)
                 }
 
-                // v7.0 Obsidian Studio 4-Tab Bar
-                HStack(spacing: 0) {
-                    tabBarItem(0, ble.tr("Tổng quan", "Overview"), "gauge")
-                    tabBarItem(1, ble.tr("Cổng sạc", "Ports"), "power")
-                    tabBarItem(2, ble.tr("Thống kê", "Analytics"), "waveform.path.ecg")
-                    tabBarItem(3, ble.tr("Cài đặt", "Settings"), "gearshape")
+                // v7.0 Obsidian Studio 4-Tab Bar (hidden in Simple UI Mode)
+                if !simpleUiMode {
+                    HStack(spacing: 0) {
+                        tabBarItem(0, ble.tr("Tổng quan", "Overview"), "gauge")
+                        tabBarItem(1, ble.tr("Cổng sạc", "Ports"), "power")
+                        tabBarItem(2, ble.tr("Thống kê", "Analytics"), "waveform.path.ecg")
+                        tabBarItem(3, ble.tr("Cài đặt", "Settings"), "gearshape")
+                    }
+                    .padding(.top, 8).padding(.bottom, 6)
+                    .background(UITheme.surface.opacity(0.96).overlay(Rectangle().fill(UITheme.line).frame(height: 1), alignment: .top))
                 }
-                .padding(.top, 8).padding(.bottom, 6)
-                .background(UITheme.surface.opacity(0.96).overlay(Rectangle().fill(UITheme.line).frame(height: 1), alignment: .top))
             }
 
             if let toast = ble.toastMessage {
@@ -127,11 +132,11 @@ struct ContentView: View {
 
     // MARK: - Top Nav Bar
     private var topNavBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button { ble.toggleDemo() } label: {
                 Image(systemName: ble.connectionState == .demo ? "stop.fill" : "play.fill")
                     .font(.system(size: 13, weight: .bold))
-                    .frame(width: 36, height: 36)
+                    .frame(width: 34, height: 34)
                     .background(
                         Circle()
                             .fill(ble.connectionState == .demo ? ble.accentColor.opacity(0.18) : UITheme.surface)
@@ -141,35 +146,51 @@ struct ContentView: View {
             }
             .buttonStyle(.plain)
 
-            Spacer()
+            Button {
+                simpleUiMode.toggle()
+                ble.showToast(simpleUiMode ? "Đã chuyển sang Giao diện Đơn giản" : "Đã chuyển sang Giao diện Đầy đủ (Pro)")
+            } label: {
+                Text(simpleUiMode ? "Pro" : "Đơn giản")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .padding(.horizontal, 9).padding(.vertical, 7)
+                    .background(
+                        Capsule()
+                            .fill(simpleUiMode ? ble.accentColor.opacity(0.18) : UITheme.surface)
+                            .overlay(Capsule().stroke(simpleUiMode ? ble.accentColor.opacity(0.6) : UITheme.line, lineWidth: 1))
+                    )
+                    .foregroundColor(simpleUiMode ? UITheme.goldHi : UITheme.text)
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
 
             VStack(spacing: 2) {
                 Text(ble.profile.title.uppercased())
-                    .font(.system(size: 12.5, weight: .regular))
-                    .tracking(1.6)
+                    .font(.system(size: 11.5, weight: .regular))
+                    .tracking(1.2)
                     .foregroundColor(UITheme.gold)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .minimumScaleFactor(0.75)
                 HStack(spacing: 5) {
                     Circle().fill(statusDotColor).frame(width: 6.5, height: 6.5)
-                    Text(ble.syncModeBadge).font(.system(size: 11, weight: .medium)).foregroundColor(UITheme.muted)
+                    Text(ble.syncModeBadge).font(.system(size: 10.5, weight: .medium)).foregroundColor(UITheme.muted)
                     if ble.updateRateHz > 0 {
                         Text(String(format: "· %.1fHz", ble.updateRateHz))
-                            .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
+                            .font(.system(size: 10.5, design: .monospaced)).foregroundColor(UITheme.muted)
                     }
                 }
             }
 
-            Spacer()
+            Spacer(minLength: 4)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 Button {
                     ble.markUserActivity()
                     ble.isDeskModeActive = true
                 } label: {
                     Image(systemName: "desktopcomputer")
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .frame(width: 34, height: 34)
                         .background(Circle().fill(Color.clear).overlay(Circle().stroke(UITheme.line, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }
@@ -177,8 +198,8 @@ struct ContentView: View {
 
                 Button { ble.toggleSafetyLock() } label: {
                     Image(systemName: ble.safetyLocked ? "lock.fill" : "lock.open")
-                        .font(.system(size: 14, weight: .medium))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .frame(width: 34, height: 34)
                         .background(
                             Circle()
                                 .fill(ble.safetyLocked ? ble.accentColor.opacity(0.16) : UITheme.surface)
@@ -190,14 +211,188 @@ struct ContentView: View {
 
                 Button { showSettings = true } label: {
                     Image(systemName: "gearshape")
-                        .font(.system(size: 15, weight: .medium))
-                        .frame(width: 36, height: 36)
+                        .font(.system(size: 14, weight: .medium))
+                        .frame(width: 34, height: 34)
                         .background(Circle().fill(Color.clear).overlay(Circle().stroke(UITheme.line, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    // MARK: - Simple UI Mode (1-Screen Clean Dashboard v7.3.0)
+    private var simpleDashboardView: some View {
+        let pct = min(1.0, max(0.0, ble.totalWatts / max(1.0, ble.profile.maxWatts)))
+        return VStack(spacing: 12) {
+            connectionStrip
+
+            // Clean Hero Watt Card
+            VStack(spacing: 8) {
+                Text("TỔNG CÔNG SUẤT")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundColor(UITheme.muted)
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    Text(hasAnyTelemetry ? String(format: "%.1f", ble.totalWatts) : "0.0")
+                        .font(.system(size: 52, weight: .black, design: .monospaced))
+                        .foregroundColor(.white)
+                    Text("W")
+                        .font(.system(size: 20, weight: .bold, design: .monospaced))
+                        .foregroundColor(UITheme.gold)
+                }
+                ProgressView(value: pct)
+                    .tint(UITheme.gold)
+                Text("\(Int(pct * 100))% / \(Int(ble.profile.maxWatts))W")
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundColor(UITheme.muted)
+                if let batPct = ble.builtInBatteryPct {
+                    Text("Pin tích hợp: \(batPct)%")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundColor(UITheme.ok)
+                }
+                HStack(spacing: 8) {
+                    simpleKpiBox("Nhiệt độ", ble.temperatureC.map { "\($0)°C" } ?? "--°C")
+                    simpleKpiBox("Điện năng", String(format: "%.2f Wh", ble.totalWh))
+                    simpleKpiBox("Tiền điện", ble.formattedCost(wh: ble.totalWh))
+                }
+                .padding(.top, 4)
+            }
+            .instrumentCard()
+
+            // 3 Clean Mode Buttons
+            HStack(spacing: 8) {
+                ForEach(ChargerMode.allCases) { m in
+                    let isSelected = (ble.currentMode == m && ble.pendingMode == nil)
+                    Button { ble.switchMode(m) } label: {
+                        VStack(spacing: 2) {
+                            Text(m.title.replacingOccurrences(of: " Mode", with: ""))
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(isSelected ? .white : UITheme.muted)
+                            Text(m.subtitle)
+                                .font(.system(size: 10))
+                                .foregroundColor(isSelected ? UITheme.gold : UITheme.dim)
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                                .fill(isSelected ? UITheme.gold.opacity(0.16) : UITheme.surface)
+                                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(isSelected ? UITheme.gold.opacity(0.65) : UITheme.line, lineWidth: 1))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // Ports Section Header
+            HStack {
+                Text("CÁC CỔNG SẠC")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundColor(UITheme.muted)
+                Spacer()
+                HStack(spacing: 6) {
+                    Button("Bật hết") { ble.setAllPortsPower(enabled: true) }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                    Button("Tắt hết") { ble.setAllPortsPower(enabled: false) }
+                        .font(.system(size: 11, weight: .semibold))
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(Capsule().fill(UITheme.bad.opacity(0.14)).overlay(Capsule().stroke(UITheme.bad.opacity(0.4), lineWidth: 1)))
+                        .foregroundColor(Color(red: 0.99, green: 0.65, blue: 0.65))
+                }
+            }
+
+            // Direct Port Cards with Hardware Switch
+            ForEach(activePorts) { p in
+                let r = ble.ports[p] ?? PortReading(id: p)
+                let live = (r.status == .charging)
+                let portOn = ble.portEnabled[p] ?? true
+                let customName = ble.portLabels[p] ?? ""
+                HStack(spacing: 10) {
+                    Text(p.shortLabel)
+                        .font(.system(size: 13, weight: .black, design: .monospaced))
+                        .foregroundColor(live ? p.color : UITheme.muted)
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(live ? p.color.opacity(0.16) : UITheme.surface2))
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(customName.isEmpty ? p.label : "\(p.label) · \(customName)")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                        Text(hasAnyTelemetry ? String(format: "%.1fV · %.2fA", r.voltageV, r.currentA) : "0.0V · 0.00A")
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundColor(UITheme.muted)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(!portOn && !live ? "OFF" : String(format: "%.1fW", r.powerW))
+                            .font(.system(size: 18, weight: .black, design: .monospaced))
+                            .foregroundColor(!portOn && !live ? UITheme.bad : .white)
+                        Text(!portOn && !live ? "Đã tắt" : (hasAnyTelemetry ? r.protocolBadge : "Trống"))
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundColor(live ? p.color : UITheme.dim)
+                    }
+
+                    Toggle("", isOn: Binding(get: { ble.portEnabled[p] ?? true }, set: { ble.setPortPower(p, enabled: $0) }))
+                        .labelsHidden()
+                        .tint(p.color)
+                }
+                .padding(.horizontal, 13).padding(.vertical, 11)
+                .background(
+                    RoundedRectangle(cornerRadius: 17, style: .continuous)
+                        .fill(UITheme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: 17, style: .continuous).stroke(live ? p.color.opacity(0.5) : UITheme.line, lineWidth: 1))
+                )
+            }
+
+            // Bottom Quick Row
+            HStack(spacing: 8) {
+                Button { ble.isDeskModeActive = true } label: {
+                    Text("Đồng hồ OLED").font(.system(size: 11.5, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.surface).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+
+                Button {
+                    simpleUiMode = false
+                    activeTab = 3
+                } label: {
+                    Text("Ảnh chờ GIF").font(.system(size: 11.5, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.surface).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+
+                Button {
+                    simpleUiMode = false
+                    ble.showToast("Đã chuyển sang Giao diện Đầy đủ (Pro)")
+                } label: {
+                    Text("Chế độ Pro").font(.system(size: 11.5, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(UITheme.gold.opacity(0.16)).overlay(RoundedRectangle(cornerRadius: 12).stroke(UITheme.gold.opacity(0.55), lineWidth: 1)))
+                        .foregroundColor(UITheme.goldHi)
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func simpleKpiBox(_ label: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.system(size: 10)).foregroundColor(UITheme.muted)
+            Text(value).font(.system(size: 13.5, weight: .bold, design: .monospaced)).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 9).padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 13).fill(Color.black.opacity(0.28)).overlay(RoundedRectangle(cornerRadius: 13).stroke(UITheme.line, lineWidth: 1)))
     }
 
     // MARK: - Connection Strip

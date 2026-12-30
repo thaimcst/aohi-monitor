@@ -28,6 +28,275 @@ import com.thaimcst.aohimonitor.ble.AohiUiState
 import com.thaimcst.aohimonitor.ble.ConnState
 import com.thaimcst.aohimonitor.protocol.*
 
+// ==================== SIMPLE UI MODE (GIAO DIỆN ĐƠN GIẢN v7.3.0) ====================
+@Composable
+fun SimpleDashboardScreen(
+    state: AohiUiState,
+    vm: AohiBleViewModel,
+    onRequestScan: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val isLive = state.connState == ConnState.CONNECTED || state.connState == ConnState.CONNECTING
+    val pct = (state.totalWatts / state.profile.maxWatts.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Compact Connection Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(AohiColors.Surface)
+                .border(1.dp, AohiColors.Line, RoundedCornerShape(16.dp))
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = state.statusMessage,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AohiColors.Text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (state.deviceInfo.model.isEmpty()) state.profile.title else "${state.deviceInfo.model} · FW ${state.deviceInfo.firmware}",
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = AohiColors.Muted,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(if (isLive) AohiColors.Bad.copy(alpha = 0.16f) else AohiColors.Gold)
+                    .border(1.dp, if (isLive) AohiColors.Bad.copy(alpha = 0.45f) else Color.Transparent, CircleShape)
+                    .clickable { if (isLive) vm.disconnect() else onRequestScan() }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = if (isLive) "Ngắt" else "Kết nối",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isLive) Color(0xFFFCA5A5) else AohiColors.GoldInk
+                )
+            }
+        }
+
+        if (state.isOverheated) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF450A0A))
+                    .border(1.dp, AohiColors.Bad.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                    .padding(11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Warning, contentDescription = null, tint = AohiColors.Bad, modifier = Modifier.size(18.dp))
+                Text(
+                    text = "Cảnh báo quá nhiệt: ${state.temperatureC ?: 0} °C!",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFFECACA)
+                )
+            }
+        }
+
+        // Clean Big Watt Hero Card
+        AohiCard {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("TỔNG CÔNG SUẤT", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = AohiColors.Muted, letterSpacing = 1.sp)
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = if (state.hasAnyTelemetry) "%.1f".format(state.totalWatts) else "0.0",
+                        fontSize = 54.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        color = Color.White
+                    )
+                    Text(
+                        text = " W",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = AohiColors.Gold,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { pct },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = AohiColors.Gold,
+                    trackColor = AohiColors.Surface2
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "${(pct * 100).toInt()}% / ${state.profile.maxWatts.toInt()}W",
+                    fontSize = 11.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = AohiColors.Muted
+                )
+                val batPct = state.builtInBatteryPct
+                if (batPct != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Pin tích hợp: $batPct%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        color = AohiColors.Ok
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SimpleKpiBox("Nhiệt độ", state.temperatureC?.let { "${it}°C" } ?: "--°C", Modifier.weight(1f))
+                    SimpleKpiBox("Điện năng", "%.2f Wh".format(state.totalWh), Modifier.weight(1f))
+                    SimpleKpiBox("Tiền điện", state.formattedCost(state.totalWh), Modifier.weight(1f))
+                }
+            }
+        }
+
+        // 3 Clean Mode Buttons
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChargerMode.entries.forEach { m ->
+                val isSelected = state.currentMode == m && state.pendingMode == null
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            if (isSelected) Brush.verticalGradient(listOf(AohiColors.Gold.copy(alpha = 0.18f), AohiColors.Surface))
+                            else Brush.verticalGradient(listOf(AohiColors.Surface, AohiColors.Surface))
+                        )
+                        .border(1.dp, if (isSelected) AohiColors.Gold.copy(alpha = 0.65f) else AohiColors.Line, RoundedCornerShape(16.dp))
+                        .clickable { vm.switchMode(m) }
+                        .padding(vertical = 12.dp, horizontal = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(m.title.replace(" Mode", ""), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (isSelected) Color.White else AohiColors.Muted)
+                    Text(m.subtitle, fontSize = 10.sp, color = if (isSelected) AohiColors.Gold else AohiColors.Dim, maxLines = 1)
+                }
+            }
+        }
+
+        // Ports Section Header + All On/Off
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("CÁC CỔNG SẠC", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = AohiColors.Muted, letterSpacing = 0.8.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("Bật hết", selected = false) { vm.setAllPortsPower(true) }
+                PillButton("Tắt hết", selected = false, accent = AohiColors.Bad) { vm.setAllPortsPower(false) }
+            }
+        }
+
+        // Direct 1-Tap Port Cards with Hardware ON/OFF Switch
+        state.profile.ports.forEach { p ->
+            val r = state.ports[p] ?: PortReading(p)
+            val live = r.status == PortStatus.CHARGING
+            val portOn = state.portEnabled[p] ?: true
+            val customName = state.portLabels[p].orEmpty()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(AohiColors.Surface)
+                    .border(1.dp, if (live) p.color.copy(alpha = 0.5f) else AohiColors.Line, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (live) p.color.copy(alpha = 0.16f) else AohiColors.Surface2),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(p.code, fontSize = 13.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, color = if (live) p.color else AohiColors.Muted)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (customName.isNotEmpty()) "${p.label} · $customName" else p.label,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (state.hasAnyTelemetry) "%.1fV · %.2fA".format(r.voltageV, r.currentA) else "0.0V · 0.00A",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = AohiColors.Muted
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = if (!portOn && !live) "OFF" else "%.1fW".format(r.powerW),
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (!portOn && !live) AohiColors.Bad else Color.White
+                    )
+                    Text(
+                        text = if (!portOn && !live) "Đã tắt" else if (state.hasAnyTelemetry) r.protocolBadge else "Trống",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (live) p.color else AohiColors.Dim
+                    )
+                }
+                Switch(
+                    checked = portOn,
+                    onCheckedChange = { vm.setPortPower(p, it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = p.color, checkedThumbColor = AohiColors.GoldInk)
+                )
+            }
+        }
+
+        // Bottom Quick Switch Row
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PillButton("Đồng hồ OLED", selected = false, modifier = Modifier.weight(1f)) { vm.setShowDeskMode(true) }
+            PillButton("Ảnh chờ GIF", selected = false, modifier = Modifier.weight(1f)) { onOpenSettings() }
+            PillButton("Chế độ Pro", selected = true, modifier = Modifier.weight(1f)) { vm.setSimpleUiMode(false) }
+        }
+
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun SimpleKpiBox(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.Black.copy(alpha = 0.28f))
+            .border(1.dp, AohiColors.Line, RoundedCornerShape(13.dp))
+            .padding(vertical = 9.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, fontSize = 10.sp, color = AohiColors.Muted)
+        Spacer(Modifier.height(2.dp))
+        Text(value, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, color = Color.White, maxLines = 1)
+    }
+}
+
 // ==================== TAB 1: DASHBOARD (TỔNG QUAN) ====================
 @Composable
 fun DashboardScreen(
