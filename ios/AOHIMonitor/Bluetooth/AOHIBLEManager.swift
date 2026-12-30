@@ -194,6 +194,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var voiceAlertsEnabled: Bool {
         didSet { UserDefaults.standard.set(voiceAlertsEnabled, forKey: "aohi_voice_tts") }
     }
+    @Published var voiceRate: Float {
+        didSet { UserDefaults.standard.set(voiceRate, forKey: "aohi_voice_rate") }
+    }
+    @Published var voiceIdentifier: String {
+        didSet {
+            UserDefaults.standard.set(voiceIdentifier, forKey: "aohi_voice_id")
+            refreshAvailableViVoices()
+        }
+    }
+    @Published var availableViVoices: [(id: String, label: String)] = []
+    @Published var activeVoiceLabel: String = "Tự động (ưu tiên giọng Việt nâng cao)"
     @Published var chartMarkers: [(Date, String)] = []
     @Published var autoRules: [AutoRuleItem] = []
     @Published var chargerScreenAwake: Bool = false
@@ -366,6 +377,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         self.webhookPushEnabled = d.bool(forKey: "aohi_webhook_en")
         self.safetyLocked = UserDefaults.standard.bool(forKey: "aohi_safety_lock")
         self.voiceAlertsEnabled = UserDefaults.standard.bool(forKey: "aohi_voice_tts")
+        let savedRate = d.float(forKey: "aohi_voice_rate")
+        self.voiceRate = (savedRate >= 0.35 && savedRate <= 0.65) ? savedRate : 0.47
+        self.voiceIdentifier = d.string(forKey: "aohi_voice_id") ?? ""
         if let d = UserDefaults.standard.data(forKey: "aohi_auto_rules_v7"),
            let arr = try? JSONDecoder().decode([AutoRuleItem].self, from: d) {
             self.autoRules = arr
@@ -389,6 +403,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             savedCables = decoded
         }
         hasSavedCustomPreset = (d.data(forKey: "aohi_my_custom_preset_v1") != nil)
+        refreshAvailableViVoices()
 
         parser.onFrame = { [weak self] cmd, payload, _, status in
             self?.handleParsedFrame(cmd: cmd, payload: payload, status: status)
@@ -1938,15 +1953,93 @@ extension AOHIBLEManager {
         showToast(safetyLocked ? "Đã bật Khóa an toàn (chống chạm nhầm)." : "Đã mở Khóa an toàn.")
     }
 
+    private func rankedViVoices() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.lowercased().hasPrefix("vi") }
+            .sorted { a, b in
+                if a.quality.rawValue != b.quality.rawValue { return a.quality.rawValue > b.quality.rawValue }
+                return a.name < b.name
+            }
+    }
+
+    func refreshAvailableViVoices() {
+        let voices = rankedViVoices()
+        availableViVoices = voices.map { v in
+            let qLabel: String
+            switch v.quality.rawValue {
+            case 3: qLabel = "Cao cấp"
+            case 2: qLabel = "Nâng cao"
+            default: qLabel = "Chuẩn"
+            }
+            return (id: v.identifier, label: "\(v.name) (\(qLabel))")
+        }
+        let picked = voices.first(where: { $0.identifier == voiceIdentifier }) ?? voices.first
+        if let p = picked {
+            let qLabel = p.quality.rawValue >= 3 ? "Cao cấp" : (p.quality.rawValue == 2 ? "Nâng cao" : "Chuẩn")
+            activeVoiceLabel = "Đang dùng: \(p.name) (\(qLabel))"
+        } else {
+            activeVoiceLabel = "Tiếng Việt mặc định iOS"
+        }
+    }
+
+    private func normalizeViSpeech(_ text: String) -> String {
+        var s = text
+        let rules: [(String, String)] = [
+            ("AOHI\\s*Monitor", "Bộ sạc A O H I"),
+            ("\\bAOHI\\b", "A O H I"),
+            ("\\bUSB-C([123])\\b", "cổng C $1"),
+            ("\\bUSB-A\\b", "cổng U S B A"),
+            ("\\bC([123])\\b", "cổng C $1"),
+            ("(\\d+(?:[.,]\\d+)?)\\s*°\\s*C\\b", "$1 độ Xê"),
+            ("(\\d+(?:[.,]\\d+)?)\\s*Wh\\b", "$1 oát giờ"),
+            ("(\\d+(?:[.,]\\d+)?)\\s*W\\b", "$1 oát"),
+            ("(\\d+(?:[.,]\\d+)?)\\s*%", "$1 phần trăm"),
+            ("\\bSmart\\s*Mode\\b", "chế độ Thông minh"),
+            ("\\bTurbo\\s*Mode\\b", "chế độ Tăng tốc"),
+            ("\\bCustom\\s*Mode\\b", "chế độ Tùy chỉnh"),
+            ("\\bSmart\\b", "Thông minh"),
+            ("\\bTurbo\\b", "Tăng tốc"),
+            ("\\bAuto\\s*Cut-?off\\b", "tự ngắt nguồn")
+        ]
+        for (pat, rep) in rules {
+            if let rx = try? NSRegularExpression(pattern: pat, options: [.caseInsensitive]) {
+                let range = NSRange(s.startIndex..<s.endIndex, in: s)
+                s = rx.stringByReplacingMatches(in: s, options: [], range: range, withTemplate: rep)
+            }
+        }
+        s = s.replacingOccurrences(of: "→", with: " sang ")
+             .replacingOccurrences(of: "≥", with: " từ ")
+             .replacingOccurrences(of: "≤", with: " tối đa ")
+             .replacingOccurrences(of: "<", with: " dưới ")
+             .replacingOccurrences(of: ">", with: " trên ")
+        return s.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     func speakAlert(_ text: String, force: Bool = false) {
         guard force || voiceAlertsEnabled else { return }
         if !force && quietHoursEnabled {
             let hr = Calendar.current.component(.hour, from: Date())
             if hr >= 22 || hr < 7 { return }
         }
-        let u = AVSpeechUtterance(string: text)
-        u.voice = AVSpeechSynthesisVoice(language: isEn ? "en-US" : "vi-VN")
-        u.rate = 0.51
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers, .mixWithOthers])
+            try session.setActive(true)
+        } catch {}
+
+        let spoken = isEn ? text : normalizeViSpeech(text)
+        let u = AVSpeechUtterance(string: spoken)
+        if isEn {
+            u.voice = AVSpeechSynthesisVoice(language: "en-US")
+        } else {
+            let voices = rankedViVoices()
+            u.voice = voices.first(where: { $0.identifier == voiceIdentifier })
+                ?? voices.first
+                ?? AVSpeechSynthesisVoice(language: "vi-VN")
+        }
+        u.rate = max(0.35, min(0.62, voiceRate))
+        u.pitchMultiplier = 1.0
+        u.volume = 1.0
         if speechSynth.isSpeaking { speechSynth.stopSpeaking(at: .immediate) }
         speechSynth.speak(u)
     }

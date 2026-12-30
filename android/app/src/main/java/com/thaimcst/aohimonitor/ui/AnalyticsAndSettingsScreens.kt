@@ -1039,11 +1039,40 @@ fun SettingsScreen(
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
-            SettingSwitchRow("Đọc thông báo giọng nói (TTS)", "Tự đọc tiếng Việt / Anh khi đầy pin, lỏng cáp, quá nhiệt", state.voiceAlertsEnabled) {
+            SettingSwitchRow("Đọc thông báo giọng nói (TTS)", state.activeVoiceLabel, state.voiceAlertsEnabled) {
                 vm.setVoiceAlertsEnabled(it)
             }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Tốc độ:", color = AohiColors.Muted, fontSize = 11.sp, modifier = Modifier.width(48.dp))
+                listOf(0.82f to "Chậm", 0.94f to "Rõ (chuẩn)", 1.08f to "Nhanh").forEach { (r, lbl) ->
+                    val on = kotlin.math.abs(state.voiceRate - r) < 0.04f
+                    PillButton(lbl, selected = on, modifier = Modifier.weight(1f)) { vm.setVoiceRate(r) }
+                }
+            }
+            if (state.availableViVoices.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                state.availableViVoices.chunked(2).forEach { pair ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        pair.forEach { (vName, vLabel) ->
+                            val isChosen = state.voiceName == vName || (state.voiceName.isBlank() && state.availableViVoices.firstOrNull()?.first == vName)
+                            PillButton(vLabel, selected = isChosen, modifier = Modifier.weight(1f)) { vm.selectViVoice(vName) }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+            val ttsCtx = androidx.compose.ui.platform.LocalContext.current
             Spacer(Modifier.height(4.dp))
-            PillButton("Nghe thử giọng nói", selected = false) { vm.speakAlert("AOHI Monitor sẵn sàng thông báo bằng giọng nói.", force = true) }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("Nghe thử giọng Việt", selected = true, modifier = Modifier.weight(1f)) {
+                    vm.speakAlert("Bộ sạc A O H I đã sẵn sàng thông báo bằng giọng nói tiếng Việt rõ ràng.", force = true)
+                }
+                PillButton("Tải giọng Google Việt", selected = false, modifier = Modifier.weight(1f)) {
+                    vm.openAndroidTtsSettings(ttsCtx)
+                }
+            }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
 
             SettingSwitchRow("Giờ yên lặng ban đêm (22:00 – 07:00)", "Tắt chuông thông báo đêm nhưng Auto Cut-off & Lịch vẫn chạy ngầm", state.quietHoursEnabled) {

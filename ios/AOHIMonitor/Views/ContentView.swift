@@ -834,23 +834,65 @@ struct ContentView: View {
 
     private var v7ProSettingsCard: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Tính năng thông minh v7.2")
+            Text("Tính năng thông minh v7.4")
                 .font(.system(size: 13.5, weight: .bold)).foregroundColor(UITheme.text)
 
             Toggle(isOn: $ble.voiceAlertsEnabled) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Đọc thông báo giọng nói (TTS)").font(.system(size: 12.5, weight: .semibold)).foregroundColor(UITheme.text)
-                    Text("Tự đọc khi đầy pin, lỏng cáp, quá nhiệt").font(.system(size: 11)).foregroundColor(UITheme.muted)
+                    Text(ble.activeVoiceLabel).font(.system(size: 11)).foregroundColor(UITheme.muted)
                 }
             }
             .tint(UITheme.gold)
 
-            Button { ble.speakAlert("AOHI Monitor sẵn sàng thông báo bằng giọng nói.", force: true) } label: {
-                Text("Nghe thử giọng nói").font(.system(size: 11.5, weight: .semibold))
-                    .padding(.horizontal, 12).padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
-                    .foregroundColor(UITheme.text)
+            HStack(spacing: 5) {
+                Text("Tốc độ:").font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted).frame(width: 46, alignment: .leading)
+                ForEach([(Float(0.42), "Chậm"), (Float(0.47), "Rõ (chuẩn)"), (Float(0.53), "Nhanh")], id: \.1) { r, lbl in
+                    let on = abs(ble.voiceRate - r) < 0.025
+                    Button(lbl) { ble.voiceRate = r }
+                        .font(.system(size: 10, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(Capsule().fill(on ? UITheme.gold.opacity(0.2) : UITheme.surface2).overlay(Capsule().stroke(on ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(on ? UITheme.goldHi : UITheme.muted)
+                        .buttonStyle(.plain)
+                }
+            }
+
+            if !ble.availableViVoices.isEmpty {
+                VStack(spacing: 5) {
+                    ForEach(ble.availableViVoices, id: \.id) { item in
+                        let isChosen = (ble.voiceIdentifier == item.id) || (ble.voiceIdentifier.isEmpty && ble.availableViVoices.first?.id == item.id)
+                        Button {
+                            ble.voiceIdentifier = item.id
+                        } label: {
+                            HStack {
+                                Text(item.label).font(.system(size: 11, weight: .semibold))
+                                Spacer()
+                                if isChosen {
+                                    Image(systemName: "checkmark.circle.fill").font(.system(size: 12)).foregroundColor(UITheme.goldHi)
+                                }
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(isChosen ? UITheme.gold.opacity(0.16) : UITheme.surface2)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(isChosen ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                            .foregroundColor(isChosen ? UITheme.goldHi : UITheme.text)
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Button {
+                ble.refreshAvailableViVoices()
+                ble.speakAlert("Bộ sạc A O H I đã sẵn sàng thông báo bằng giọng nói tiếng Việt rõ ràng.", force: true)
+            } label: {
+                Text("Nghe thử giọng tiếng Việt").font(.system(size: 11.5, weight: .bold))
+                    .frame(maxWidth: .infinity).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.gold.opacity(0.18)).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.gold.opacity(0.5), lineWidth: 1)))
+                    .foregroundColor(UITheme.goldHi)
             }.buttonStyle(.plain)
+
+            Text("Mẹo giọng tự nhiên nhất trên iPhone: Cài đặt → Trợ năng → Nội dung được đọc → Giọng nói → Tiếng Việt → tải Linh (Nâng cao).")
+                .font(.system(size: 10)).foregroundColor(UITheme.dim)
 
             Divider().background(UITheme.line)
 

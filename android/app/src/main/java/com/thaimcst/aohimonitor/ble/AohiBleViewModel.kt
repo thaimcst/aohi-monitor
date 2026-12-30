@@ -30,8 +30,10 @@ import java.util.concurrent.TimeUnit
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.media.AudioAttributes
 import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import androidx.core.content.FileProvider
 import java.io.FileOutputStream
 import android.os.ParcelUuid
@@ -187,6 +189,10 @@ data class AohiUiState(
     val safetyLocked: Boolean = false,
     val simpleUiMode: Boolean = false,
     val voiceAlertsEnabled: Boolean = false,
+    val voiceRate: Float = 0.94f,
+    val voiceName: String = "",
+    val availableViVoices: List<Pair<String, String>> = emptyList(),
+    val activeVoiceLabel: String = "Tự động (ưu tiên Google Tiếng Việt)",
     val chartMarkers: List<Pair<Long, String>> = emptyList(),
     val autoRules: List<AutoRule> = emptyList(),
     val standbySavedWh: Double = 0.0,
@@ -407,6 +413,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         syncLiveBridgeAndWidget(_uiState.value, force = true)
         startOneSecondLoop()
         startWatchdogLoop()
+        ensureTtsInitialized()
     }
 
     override fun onCleared() {
@@ -457,6 +464,8 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             safetyLocked = prefs.getBoolean("safety_lock", false),
             simpleUiMode = prefs.getBoolean("simple_ui", false),
             voiceAlertsEnabled = prefs.getBoolean("voice_tts", false),
+            voiceRate = prefs.getFloat("voice_rate", 0.94f).coerceIn(0.75f, 1.25f),
+            voiceName = prefs.getString("voice_name", "") ?: "",
             autoRules = loadAutoRulesFromPrefs(),
             savedCables = loadSavedCablesFromPrefs(),
             hasSavedCustomPreset = !prefs.getString("custom_watt_preset", "").isNullOrBlank(),
@@ -2557,10 +2566,177 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     fun setVoiceAlertsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("voice_tts", enabled).apply()
         _uiState.update { it.copy(voiceAlertsEnabled = enabled) }
-        if (enabled && tts == null) {
-            try { tts = TextToSpeech(getApplication()) { st -> ttsReady = (st == TextToSpeech.SUCCESS) } } catch (_: Exception) {}
+        if (enabled) ensureTtsInitialized()
+        showToast(if (enabled) "Đã bật đọc thông báo giọng nói tiếng Việt." else "Đã tắt giọng nói.")
+    }
+
+    fun setVoiceRate(rate: Float) {
+        val clamped = rate.coerceIn(0.75f, 1.25f)
+        prefs.edit().putFloat("voice_rate", clamped).apply()
+        _uiState.update { it.copy(voiceRate = clamped) }
+        try { tts?.setSpeechRate(clamped) } catch (_: Exception) {}
+    }
+
+    fun selectViVoice(voiceName: String) {
+        prefs.edit().putString("voice_name", voiceName).apply()
+        _uiState.update { it.copy(voiceName = voiceName) }
+        applyBestTtsVoice()
+        showToast(if (voiceName.isBlank()) "Đã chọn giọng tiếng Việt tự động rõ nhất." else "Đã đổi giọng đọc tiếng Việt.")
+    }
+
+    fun openAndroidTtsSettings(context: Context) {
+        try {
+            val intent = Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            try {
+                val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(installIntent)
+            } catch (_: Exception) {
+                showToast("Hãy vào Cài đặt máy → Chuyển văn bản thành giọng nói → chọn Google Tiếng Việt.")
+            }
         }
-        showToast(if (enabled) "Đã bật đọc thông báo giọng nói." else "Đã tắt giọng nói.")
+    }
+
+    private fun isGoogleTtsInstalled(): Boolean {
+        return try {
+            getApplication<Application>().packageManager.getPackageInfo("com.google.android.tts", 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun normalizeViSpeech(text: String): String {
+        var s = text
+        s = s.replace(Regex("AOHI\\s*Monitor", RegexOption.IGNORE_CASE), "Bộ sạc A O H I")
+        s = s.replace(Regex("\\bAOHI\\b", RegexOption.IGNORE_CASE), "A O H I")
+        s = s.replace(Regex("\\bUSB-C([123])\\b", RegexOption.IGNORE_CASE), "cổng C $1")
+        s = s.replace(Regex("\\bUSB-A\\b", RegexOption.IGNORE_CASE), "cổng U S B A")
+        s = s.replace(Regex("\\bC([123])\\b"), "cổng C $1")
+        s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*°\\s*C\\b", RegexOption.IGNORE_CASE), "$1 độ Xê")
+        s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*Wh\\b", RegexOption.IGNORE_CASE), "$1 oát giờ")
+        s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*W\\b", RegexOption.IGNORE_CASE), "$1 oát")
+        s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*%"), "$1 phần trăm")
+        s = s.replace("→", " sang ").replace("≥", " từ ").replace("≤", " tối đa ").replace("<", " dưới ").replace(">", " trên ")
+        s = s.replace(Regex("\\bSmart\\s*Mode\\b", RegexOption.IGNORE_CASE), "chế độ Thông minh")
+        s = s.replace(Regex("\\bTurbo\\s*Mode\\b", RegexOption.IGNORE_CASE), "chế độ Tăng tốc")
+        s = s.replace(Regex("\\bCustom\\s*Mode\\b", RegexOption.IGNORE_CASE), "chế độ Tùy chỉnh")
+        s = s.replace(Regex("\\bSmart\\b", RegexOption.IGNORE_CASE), "Thông minh")
+        s = s.replace(Regex("\\bTurbo\\b", RegexOption.IGNORE_CASE), "Tăng tốc")
+        s = s.replace(Regex("\\bAuto\\s*Cut-?off\\b", RegexOption.IGNORE_CASE), "tự ngắt nguồn")
+        return s.replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun rankAndroidViVoice(v: Voice): Int {
+        val nm = v.name.lowercase(Locale.US)
+        var sc = v.quality
+        if (v.locale.country.equals("VN", true)) sc += 80
+        if (nm.contains("vic") || nm.contains("vif") || nm.contains("gft") || nm.contains("vid") || nm.contains("vie")) sc += 120
+        if (nm.contains("neural") || nm.contains("natural") || nm.contains("hd")) sc += 100
+        if (!v.isNetworkConnectionRequired) sc += 40 // reliable offline & zero latency
+        if (nm.contains("espeak") || nm.contains("compact")) sc -= 150
+        return sc
+    }
+
+    private fun friendlyViVoiceLabel(v: Voice, index: Int): String {
+        val nm = v.name.lowercase(Locale.US)
+        val gender = when {
+            nm.contains("vic") || nm.contains("vif") || nm.contains("gft") -> "Nữ"
+            nm.contains("vid") || nm.contains("vie") -> "Nam"
+            else -> "Việt"
+        }
+        val qual = when {
+            v.quality >= Voice.QUALITY_VERY_HIGH -> "Rất rõ"
+            v.quality >= Voice.QUALITY_HIGH -> "Rõ"
+            else -> "Cơ bản"
+        }
+        val net = if (v.isNetworkConnectionRequired) " · Mạng" else ""
+        return "Giọng $gender ${index + 1} ($qual$net)"
+    }
+
+    private fun applyBestTtsVoice() {
+        val engine = tts ?: return
+        if (!ttsReady) return
+        val st = _uiState.value
+        try {
+            engine.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            engine.setPitch(1.0f)
+            engine.setSpeechRate(st.voiceRate.coerceIn(0.75f, 1.25f))
+
+            val viLocale = Locale("vi", "VN")
+            val allVoices = engine.voices?.toList().orEmpty()
+            val viVoices = allVoices.filter { v ->
+                v.locale.language.equals("vi", true) &&
+                    !v.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+            }.sortedByDescending { rankAndroidViVoice(it) }
+
+            val labeled = viVoices.take(6).mapIndexed { idx, v -> v.name to friendlyViVoiceLabel(v, idx) }
+
+            if (st.isEn) {
+                engine.language = Locale.US
+                _uiState.update { it.copy(availableViVoices = labeled) }
+                return
+            }
+
+            val chosen = viVoices.firstOrNull { it.name == st.voiceName } ?: viVoices.firstOrNull()
+            if (chosen != null) {
+                engine.voice = chosen
+                val chosenLbl = labeled.firstOrNull { it.first == chosen.name }?.second ?: chosen.name
+                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = chosenLbl) }
+            } else {
+                val res = engine.setLanguage(viLocale)
+                val hint = if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    "Máy chưa tải giọng Việt — bấm Tải giọng Google Việt"
+                } else {
+                    "Tiếng Việt mặc định hệ thống"
+                }
+                _uiState.update { it.copy(availableViVoices = labeled, activeVoiceLabel = hint) }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun ensureTtsInitialized(onReady: (() -> Unit)? = null) {
+        if (tts != null && ttsReady) {
+            applyBestTtsVoice()
+            onReady?.invoke()
+            return
+        }
+        try {
+            val ctx = getApplication<Application>()
+            val initListener = TextToSpeech.OnInitListener { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    mainHandler.post {
+                        applyBestTtsVoice()
+                        onReady?.invoke()
+                    }
+                } else if (isGoogleTtsInstalled()) {
+                    // Fallback to system default engine if Google TTS init failed
+                    try {
+                        tts = TextToSpeech(ctx) { fallbackSt ->
+                            ttsReady = (fallbackSt == TextToSpeech.SUCCESS)
+                            if (ttsReady) {
+                                mainHandler.post {
+                                    applyBestTtsVoice()
+                                    onReady?.invoke()
+                                }
+                            }
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+            tts = if (isGoogleTtsInstalled()) {
+                TextToSpeech(ctx, initListener, "com.google.android.tts")
+            } else {
+                TextToSpeech(ctx, initListener)
+            }
+        } catch (_: Exception) {}
     }
 
     fun speakAlert(text: String, force: Boolean = false) {
@@ -2570,20 +2746,13 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             val hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
             if (hr >= 22 || hr < 7) return
         }
-        try {
-            if (tts == null) {
-                tts = TextToSpeech(getApplication()) { ok ->
-                    ttsReady = (ok == TextToSpeech.SUCCESS)
-                    if (ttsReady) {
-                        tts?.language = if (st.isEn) Locale.US else Locale("vi", "VN")
-                        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
-                    }
-                }
-            } else if (ttsReady) {
-                tts?.language = if (st.isEn) Locale.US else Locale("vi", "VN")
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
-            }
-        } catch (_: Exception) {}
+        val spoken = if (st.isEn) text else normalizeViSpeech(text)
+        ensureTtsInitialized {
+            try {
+                tts?.setSpeechRate(_uiState.value.voiceRate.coerceIn(0.75f, 1.25f))
+                tts?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "aohi_tts")
+            } catch (_: Exception) {}
+        }
     }
 
     fun addChartMarker(label: String) {

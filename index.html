@@ -1547,10 +1547,21 @@ body.simple-ui .simple-view{display:flex}
         <input class="ios-switch" type="checkbox" id="optBell" checked>
       </div>
       <div class="opt-row">
-        <label for="optVoice"><b>Đọc thông báo giọng nói (TTS)</b><small>Tự đọc tiếng Việt / Anh khi đầy pin, lỏng cáp, quá nhiệt</small></label>
+        <label for="optVoice"><b>Đọc thông báo giọng nói (TTS)</b><small id="voiceActiveHint">Tự động chọn giọng tiếng Việt rõ nhất</small></label>
         <div style="display:flex;align-items:center;gap:6px">
-          <button class="mini-btn" id="btnTestVoice" style="height:26px;font-size:11px">Thử</button>
+          <button class="mini-btn" id="btnTestVoice" style="height:26px;font-size:11px">Nghe thử</button>
           <input class="ios-switch" type="checkbox" id="optVoice">
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;margin:2px 0 8px">
+        <select id="voiceSelect" style="width:100%;height:32px;border-radius:9px;background:var(--surface-2);color:var(--text);border:1px solid var(--line);padding:0 9px;font-size:11.5px;outline:none">
+          <option value="">Tự động (ưu tiên giọng tiếng Việt rõ nhất)</option>
+        </select>
+        <div style="display:flex;align-items:center;gap:5px">
+          <span style="font-size:11px;color:var(--muted);min-width:52px">Tốc độ:</span>
+          <button class="mini-btn" data-vrate="0.85" style="flex:1;height:26px;font-size:11px">Chậm</button>
+          <button class="mini-btn on" data-vrate="0.95" style="flex:1;height:26px;font-size:11px">Rõ (chuẩn)</button>
+          <button class="mini-btn" data-vrate="1.08" style="flex:1;height:26px;font-size:11px">Nhanh</button>
         </div>
       </div>
       <div class="opt-row">
@@ -4119,8 +4130,80 @@ if ($('btnSafetyLock')) {
   syncSafetyLockUI();
 }
 
-// 2. Voice Alerts (Web Speech TTS)
+// 2. Voice Alerts (Clear Vietnamese Web Speech TTS Engine)
 let voiceEnabled = store.get('aohi_voice_tts', '0') === '1';
+let voicePreferredUri = store.get('aohi_voice_uri', '');
+let voiceSpeechRate = parseFloat(store.get('aohi_voice_rate', '0.95')) || 0.95;
+
+function normalizeViSpeech(text) {
+  let s = String(text || '');
+  s = s.replace(/AOHI\s*Monitor/gi, 'Bộ sạc A O H I');
+  s = s.replace(/\bAOHI\b/gi, 'A O H I');
+  s = s.replace(/\bUSB-C([123])\b/gi, 'cổng C $1');
+  s = s.replace(/\bUSB-A\b/gi, 'cổng U S B A');
+  s = s.replace(/\bC([123])\b/g, 'cổng C $1');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*°\s*C\b/gi, '$1 độ Xê');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*Wh\b/gi, '$1 oát giờ');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*W\b/g, '$1 oát');
+  s = s.replace(/(\d+(?:[.,]\d+)?)\s*%/g, '$1 phần trăm');
+  s = s.replace(/→/g, ' sang ').replace(/≥/g, ' từ ').replace(/≤/g, ' tối đa ').replace(/</g, ' dưới ').replace(/>/g, ' trên ');
+  s = s.replace(/\bSmart\s*Mode\b/gi, 'chế độ Thông minh').replace(/\bTurbo\s*Mode\b/gi, 'chế độ Tăng tốc').replace(/\bCustom\s*Mode\b/gi, 'chế độ Tùy chỉnh');
+  s = s.replace(/\bSmart\b/gi, 'Thông minh').replace(/\bTurbo\b/gi, 'Tăng tốc');
+  s = s.replace(/\bAuto\s*Cut-?off\b/gi, 'tự ngắt nguồn');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function rankViVoice(v) {
+  const nm = (v.name || '').toLowerCase();
+  const lang = (v.lang || '').toLowerCase();
+  let sc = 0;
+  if (lang === 'vi-vn' || lang === 'vi_vn') sc += 40;
+  else if (lang.startsWith('vi')) sc += 25;
+  if (nm.includes('natural') || nm.includes('neural')) sc += 100;
+  if (nm.includes('hoaimy') || nm.includes('namminh')) sc += 90;
+  if (nm.includes('google') && (nm.includes('vi') || nm.includes('tiếng việt') || lang.startsWith('vi'))) sc += 80;
+  if (nm.includes('premium') || nm.includes('enhanced') || nm.includes('nâng cao') || nm.includes('cao cấp')) sc += 75;
+  if (nm.includes('linh') || nm.includes('an') || nm.includes('mai')) sc += 30;
+  if (nm.includes('espeak') || nm.includes('compact')) sc -= 40;
+  return sc;
+}
+
+function getRankedVoices(forEn) {
+  if (!('speechSynthesis' in window)) return [];
+  const all = window.speechSynthesis.getVoices() || [];
+  if (forEn) {
+    return all.filter(v => (v.lang || '').toLowerCase().startsWith('en')).sort((a, b) => {
+      const sa = /natural|neural|google|samantha|enhanced/i.test(a.name) ? 10 : 0;
+      const sb = /natural|neural|google|samantha|enhanced/i.test(b.name) ? 10 : 0;
+      return sb - sa;
+    });
+  }
+  return all.filter(v => (v.lang || '').toLowerCase().startsWith('vi') || /viet|tiếng việt|hoaimy|namminh|linh/i.test(v.name || ''))
+    .sort((a, b) => rankViVoice(b) - rankViVoice(a));
+}
+
+function refreshVoiceSelector() {
+  const sel = $('voiceSelect');
+  const hint = $('voiceActiveHint');
+  const list = getRankedVoices(appLang === 'en');
+  if (sel) {
+    const prevVal = voicePreferredUri;
+    sel.innerHTML = `<option value="">Tự động (${list[0] ? 'ưu tiên: ' + list[0].name : 'giọng hệ thống rõ nhất'})</option>` +
+      list.map(v => `<option value="${escHtml(v.voiceURI || v.name)}">${escHtml(v.name)} (${escHtml(v.lang)})</option>`).join('');
+    if (prevVal && list.some(v => (v.voiceURI || v.name) === prevVal)) sel.value = prevVal;
+    else sel.value = '';
+  }
+  if (hint) {
+    const chosen = list.find(v => (v.voiceURI || v.name) === voicePreferredUri) || list[0];
+    hint.textContent = chosen ? `Đang dùng: ${chosen.name} · tốc độ ${voiceSpeechRate.toFixed(2)}x` : 'Tự động chọn giọng tiếng Việt rõ nhất';
+  }
+}
+
+if ('speechSynthesis' in window) {
+  try { window.speechSynthesis.onvoiceschanged = refreshVoiceSelector; } catch {}
+  setTimeout(refreshVoiceSelector, 250);
+}
+
 if ($('optVoice')) {
   $('optVoice').checked = voiceEnabled;
   $('optVoice').addEventListener('change', e => {
@@ -4129,25 +4212,49 @@ if ($('optVoice')) {
     showToast(voiceEnabled ? 'Đã bật đọc thông báo giọng nói.' : 'Đã tắt giọng nói.');
   });
 }
-function speakAlert(text) {
-  if (!voiceEnabled || !('speechSynthesis' in window)) return;
+if ($('voiceSelect')) {
+  $('voiceSelect').addEventListener('change', e => {
+    voicePreferredUri = e.target.value || '';
+    store.set('aohi_voice_uri', voicePreferredUri);
+    refreshVoiceSelector();
+    showToast(voicePreferredUri ? 'Đã đổi giọng đọc tiếng Việt.' : 'Đã chọn giọng tiếng Việt tự động rõ nhất.');
+  });
+}
+document.querySelectorAll('[data-vrate]').forEach(btn => {
+  const r = parseFloat(btn.getAttribute('data-vrate'));
+  btn.classList.toggle('on', Math.abs(r - voiceSpeechRate) < 0.03);
+  btn.addEventListener('click', () => {
+    voiceSpeechRate = r;
+    store.set('aohi_voice_rate', String(r));
+    document.querySelectorAll('[data-vrate]').forEach(b => b.classList.toggle('on', b === btn));
+    refreshVoiceSelector();
+  });
+});
+
+function speakAlert(text, force = false) {
+  if ((!force && !voiceEnabled) || !('speechSynthesis' in window)) return;
   try {
-    if ($('optQuietHours') && $('optQuietHours').checked) {
+    if (!force && $('optQuietHours') && $('optQuietHours').checked) {
       const hr = new Date().getHours();
       if (hr >= 22 || hr < 7) return;
     }
     window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = appLang === 'en' ? 'en-US' : 'vi-VN';
-    u.rate = 1.02;
+    const isEnLang = appLang === 'en';
+    const spoken = isEnLang ? String(text || '') : normalizeViSpeech(text);
+    const u = new SpeechSynthesisUtterance(spoken);
+    u.lang = isEnLang ? 'en-US' : 'vi-VN';
+    u.rate = Math.max(0.75, Math.min(1.25, voiceSpeechRate));
+    u.pitch = 1.0;
+    const list = getRankedVoices(isEnLang);
+    const picked = (voicePreferredUri && list.find(v => (v.voiceURI || v.name) === voicePreferredUri)) || list[0] || null;
+    if (picked) u.voice = picked;
     window.speechSynthesis.speak(u);
   } catch {}
 }
 if ($('btnTestVoice')) {
   $('btnTestVoice').addEventListener('click', () => {
-    const prev = voiceEnabled; voiceEnabled = true;
-    speakAlert(tr('AOHI Monitor sẵn sàng thông báo bằng giọng nói.', 'AOHI Monitor voice alerts ready.'));
-    voiceEnabled = prev;
+    refreshVoiceSelector();
+    speakAlert(tr('Bộ sạc A O H I đã sẵn sàng thông báo bằng giọng nói tiếng Việt rõ ràng.', 'AOHI Monitor voice alerts are ready.'), true);
   });
 }
 
