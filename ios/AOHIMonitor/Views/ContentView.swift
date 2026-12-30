@@ -1,10 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import UIKit
 
 struct ContentView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var selectedPort: PortID = .c1
     @State private var activeTab: Int = 0
+    @State private var showPhotoPicker = false
+    @State private var showGifDocPicker = false
+    @State private var standbySignText = "AOHI PRO"
     @State private var showSettings = false
     @State private var draftPortName = ""
 
@@ -54,6 +58,7 @@ struct ContentView: View {
                             CableBenchmarkCardView()
                         } else {
                             keepScreenOnCard
+                            standbyImageCard
                             v7ProSettingsCard
                             ClockScheduleCardView()
                             PdEventTimelineCardView()
@@ -106,6 +111,10 @@ struct ContentView: View {
         }
         .sheet(isPresented: $ble.showScannerSheet) { ScannerSheetView().environmentObject(ble) }
         .sheet(isPresented: $showSettings) { SettingsSheetView().environmentObject(ble) }
+        .sheet(isPresented: $showPhotoPicker) { PhotoLibraryPicker { img in ble.prepareStandbyFromImage(img) } }
+        .sheet(isPresented: $showGifDocPicker) {
+            GifDocumentPicker { data, name in ble.prepareStandbyFromFileData(data, filename: name) }
+        }
         .fullScreenCover(isPresented: $ble.isDeskModeActive) { DeskModeView().environmentObject(ble) }
     }
 
@@ -389,6 +398,113 @@ struct ContentView: View {
             }.buttonStyle(.plain)
         }
         .instrumentCard(padding: 12)
+    }
+
+    private var standbyImageCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text("Ảnh chờ màn hình củ sạc (190×190)")
+                    .font(.system(size: 13.5, weight: .bold)).foregroundColor(UITheme.text)
+                Spacer()
+                Text(ble.otaBusy ? "\(Int(ble.otaProgress * 100))%" : (ble.otaSizeBytes > 0 ? "Sẵn sàng" : "GIF89a"))
+                    .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                    .foregroundColor(ble.otaBusy ? UITheme.warn : UITheme.goldHi)
+            }
+
+            Toggle(isOn: Binding(get: { ble.chargerScreenAwake }, set: { ble.setChargerScreenAwake($0) })) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Giữ màn hình củ sạc luôn sáng").font(.system(size: 12.5, weight: .semibold)).foregroundColor(UITheme.text)
+                    Text("Lệnh phần cứng trực tiếp (Tag 0x1A)").font(.system(size: 11)).foregroundColor(UITheme.muted)
+                }
+            }
+            .tint(UITheme.gold)
+
+            Divider().background(UITheme.line)
+
+            HStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.black)
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(UITheme.gold.opacity(0.4), lineWidth: 1.5))
+                    if let img = ble.otaPreviewImage {
+                        Image(uiImage: img).resizable().scaledToFill()
+                            .frame(width: 88, height: 88).clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    } else {
+                        Image(systemName: "photo.on.rectangle.angled").font(.system(size: 24)).foregroundColor(UITheme.dim)
+                    }
+                }
+                .frame(width: 88, height: 88)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 6) {
+                        Button { showPhotoPicker = true } label: {
+                            Text("Ảnh thư viện").font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 9).padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.gold.opacity(0.16)).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.gold.opacity(0.45), lineWidth: 1)))
+                                .foregroundColor(UITheme.goldHi)
+                        }.buttonStyle(.plain)
+                        Button { showGifDocPicker = true } label: {
+                            Text("Tệp GIF").font(.system(size: 11, weight: .semibold))
+                                .padding(.horizontal, 9).padding(.vertical, 6)
+                                .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                                .foregroundColor(UITheme.text)
+                        }.buttonStyle(.plain)
+                    }
+                    Text("Hỗ trợ GIF động 190×190 nguyên bản hoặc mọi ảnh (tự nén GIF89a).")
+                        .font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Button { ble.preparePresetStandby(kind: "aohi", customText: standbySignText) } label: {
+                    Text("Mẫu AOHI").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+                Button { ble.preparePresetStandby(kind: "cyber", customText: standbySignText) } label: {
+                    Text("Cyber Ring").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+                Button { ble.preparePresetStandby(kind: "minimal", customText: standbySignText) } label: {
+                    Text("Chữ ký").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(UITheme.text)
+                }.buttonStyle(.plain)
+            }
+
+            TextField("Chữ hiển thị trên củ sạc (vd: AOHI PRO)", text: $standbySignText)
+                .font(.system(size: 12.5)).foregroundColor(UITheme.text)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+
+            ProgressView(value: ble.otaProgress)
+                .tint(UITheme.gold)
+            Text(ble.otaStatusText)
+                .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
+
+            HStack(spacing: 8) {
+                Button { ble.flashStandbyGif(paceMs: 22) } label: {
+                    Text(ble.otaBusy ? "Đang nạp ảnh chờ…" : "Nạp ảnh chờ lên củ sạc")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 11).fill(ble.otaSizeBytes > 0 && !ble.otaBusy ? UITheme.gold : UITheme.surface2))
+                        .foregroundColor(ble.otaSizeBytes > 0 && !ble.otaBusy ? UITheme.goldInk : UITheme.muted)
+                }
+                .buttonStyle(.plain)
+                .disabled(ble.otaBusy || ble.otaSizeBytes == 0)
+
+                if ble.otaBusy {
+                    Button { ble.cancelStandbyFlash() } label: {
+                        Text("Hủy").font(.system(size: 12, weight: .bold))
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 11).fill(UITheme.bad.opacity(0.16)).overlay(RoundedRectangle(cornerRadius: 11).stroke(UITheme.bad.opacity(0.45), lineWidth: 1)))
+                            .foregroundColor(UITheme.bad)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .instrumentCard()
     }
 
     private var v7ProSettingsCard: some View {
@@ -1290,5 +1406,57 @@ private struct ChronoTickShape: Shape {
             p.addLine(to: CGPoint(x: c.x + ca * (r - length), y: c.y + sa * (r - length)))
         }
         return p
+    }
+}
+
+/// iOS 15 compatible Photo Library Picker
+private struct PhotoLibraryPicker: UIViewControllerRepresentable {
+    var onPick: (UIImage) -> Void
+    @Environment(\.presentationMode) private var presentationMode
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let vc = UIImagePickerController()
+        vc.sourceType = .photoLibrary
+        vc.delegate = context.coordinator
+        return vc
+    }
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let parent: PhotoLibraryPicker
+        init(_ p: PhotoLibraryPicker) { parent = p }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let img = info[.originalImage] as? UIImage { parent.onPick(img) }
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+    }
+}
+
+/// iOS 15 compatible GIF / Image Document Picker (preserves animated GIF89a bytes untouched)
+private struct GifDocumentPicker: UIViewControllerRepresentable {
+    var onPick: (Data, String) -> Void
+    @Environment(\.presentationMode) private var presentationMode
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let types: [UTType] = [.gif, .png, .jpeg, .data]
+        let vc = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        vc.delegate = context.coordinator
+        return vc
+    }
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let parent: GifDocumentPicker
+        init(_ p: GifDocumentPicker) { parent = p }
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            if let url = urls.first, let data = try? Data(contentsOf: url) {
+                parent.onPick(data, url.lastPathComponent)
+            }
+            parent.presentationMode.wrappedValue.dismiss()
+        }
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            parent.presentationMode.wrappedValue.dismiss()
+        }
     }
 }

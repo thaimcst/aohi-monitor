@@ -23,6 +23,10 @@ import android.os.Build
 import android.os.Handler
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -185,6 +189,12 @@ data class AohiUiState(
     val chartMarkers: List<Pair<Long, String>> = emptyList(),
     val autoRules: List<AutoRule> = emptyList(),
     val standbySavedWh: Double = 0.0,
+    val chargerScreenAwake: Boolean = false,
+    val otaBusy: Boolean = false,
+    val otaProgress: Float = 0f,
+    val otaStatusText: String = "Chưa chọn ảnh chờ",
+    val otaLabel: String = "",
+    val otaSizeBytes: Int = 0,
     val toastMessage: String? = null
 ) {
     val isEn: Boolean get() = language == "en"
@@ -301,6 +311,12 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     private var tts: TextToSpeech? = null
     private var ttsReady: Boolean = false
     private val ruleLastFireMs = mutableMapOf<String, Long>()
+    @Volatile private var preparedGifBytes: ByteArray? = null
+    @Volatile private var otaCancelRequested: Boolean = false
+    @Volatile private var otaWaitCmd: Int = -1
+    @Volatile private var otaWaitLatch: CountDownLatch? = null
+    @Volatile private var otaWaitStatus: Int = -1
+    @Volatile private var otaWaitPayload: ByteArray = ByteArray(0)
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -311,7 +327,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     val uiState: StateFlow<AohiUiState> = _uiState.asStateFlow()
 
     private val parser = AohiFrameParser(
-        onFrame = { cmd, payload, _ -> handleParsedFrame(cmd, payload) },
+        onFrame = { cmd, payload, _, status -> handleParsedFrame(cmd, payload, status) },
         onChecksumError = { _uiState.update { it.copy(errorCount = it.errorCount + 1) } }
     )
 
@@ -828,7 +844,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
     private fun requestTelemetry(force: Boolean = false) {
         val st = _uiState.value
-        if (st.connState != ConnState.CONNECTED || txChar == null) return
+        if (st.connState != ConnState.CONNECTED || txChar == null || st.otaBusy) return
         val now = System.currentTimeMillis()
         val gap = if (st.ecoMode) 2400L else 420L
         if (!force && ((pollInFlight && now - lastCmd4TxMs < 1500L) || now - lastCmd4TxMs < gap)) return
@@ -963,7 +979,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // MARK: - Protocol Handling
-    private fun handleParsedFrame(cmd: Int, payload: ByteArray) {
+    private fun handleParsedFrame(cmd: Int, payload: ByteArray, status: Int = 0) {
         val now = System.currentTimeMillis()
         rxTimestamps.addLast(now)
         while (rxTimestamps.isNotEmpty() && now - rxTimestamps.first() > 5000L) {
@@ -1039,9 +1055,18 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             }
             6 -> {
                 lastCmd6RxMs = now
-                if (_uiState.value.connState == ConnState.CONNECTED) {
+                if (_uiState.value.connState == ConnState.CONNECTED && !_uiState.value.otaBusy) {
                     _uiState.update { it.copy(syncBadge = if (it.ecoMode) "Eco · cmd=6" else "Tức thì · cmd=6") }
                     requestTelemetry(force = false)
+                }
+            }
+            7, 8, 9 -> {
+                appendLog(isTx = false, cmd = cmd, payload = payload, note = "OTA 0x0$cmd st=$status")
+                if (otaWaitCmd == cmd) {
+                    otaWaitStatus = status
+                    otaWaitPayload = payload
+                    otaWaitCmd = -1
+                    otaWaitLatch?.countDown()
                 }
             }
             else -> appendLog(false, cmd, payload, "khung khác")
@@ -1614,7 +1639,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "7.0.0")
+                            put("version", "7.1.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)
@@ -2631,6 +2656,182 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 AutoRule(o.optString("id", UUID.randomUUID().toString()), o.optString("c"), o.optInt("v", 58), o.optString("a", "smart"))
             }
         } catch (_: Exception) { emptyList() }
+    }
+
+
+    // MARK: - v7.1.0 Charger Standby Image (190x190 GIF89a) & Tag 0x1A Keep Screen On
+    fun setChargerScreenAwake(enabled: Boolean) {
+        val st = _uiState.value
+        val v = if (enabled) 1 else 0
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update { it.copy(chargerScreenAwake = enabled, registers = it.registers + (0x1A to v.toLong())) }
+            showToast("Demo: Màn hình củ sạc ${if (enabled) "luôn sáng" else "tự tắt chờ"}")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước.")
+            return
+        }
+        _uiState.update { it.copy(chargerScreenAwake = enabled) }
+        sendFrame(5, byteArrayOf(0x1A, 0x01, v.toByte()))
+        showToast("Đã gửi lệnh giữ màn hình củ sạc: ${if (enabled) "BẬT" else "TẮT"} (Tag 0x1A)")
+    }
+
+    fun preparePresetStandby(kind: String, customText: String) {
+        Thread {
+            try {
+                val maxW = _uiState.value.profile.maxWatts.toInt()
+                val bmp = GifStandbyEncoder.generatePresetBitmap(kind, customText, maxW)
+                val gif = GifStandbyEncoder.encodeBitmapToGif89a(bmp)
+                preparedGifBytes = gif
+                val chunks = (gif.size + 4 + 127) / 128
+                _uiState.update {
+                    it.copy(
+                        otaLabel = "Mẫu ${kind.uppercase()}",
+                        otaSizeBytes = gif.size,
+                        otaProgress = 0f,
+                        otaStatusText = "Sẵn sàng · %.1f KiB · %d gói (190×190 GIF89a)".format(gif.size / 1024.0, chunks)
+                    )
+                }
+                showToast("Đã tạo ảnh chờ mẫu ${kind.uppercase()} (%.1f KiB)".format(gif.size / 1024.0))
+            } catch (e: Exception) {
+                showToast("Lỗi tạo ảnh chờ: ${e.message}")
+            }
+        }.start()
+    }
+
+    fun prepareStandbyImageFromUri(context: android.content.Context, uri: Uri) {
+        Thread {
+            try {
+                val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Không đọc được file ảnh")
+                val gif: ByteArray
+                val lbl: String
+                if (GifStandbyEncoder.isValid190Gif89a(raw)) {
+                    gif = raw
+                    lbl = "GIF động 190×190"
+                } else {
+                    val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
+                        ?: throw IllegalStateException("Định dạng ảnh không hỗ trợ")
+                    gif = GifStandbyEncoder.encodeBitmapToGif89a(bmp)
+                    lbl = "Ảnh đã nén 190×190"
+                }
+                if (gif.size > GifStandbyEncoder.OTA_GIF_MAX_BYTES) {
+                    throw IllegalStateException("Ảnh vượt quá giới hạn 1.5 MiB")
+                }
+                preparedGifBytes = gif
+                val chunks = (gif.size + 4 + 127) / 128
+                _uiState.update {
+                    it.copy(
+                        otaLabel = lbl,
+                        otaSizeBytes = gif.size,
+                        otaProgress = 0f,
+                        otaStatusText = "$lbl · %.1f KiB · %d gói".format(gif.size / 1024.0, chunks)
+                    )
+                }
+                showToast("Đã chuẩn bị $lbl (%.1f KiB)!".format(gif.size / 1024.0))
+            } catch (e: Exception) {
+                showToast("Lỗi chọn ảnh chờ: ${e.message}")
+            }
+        }.start()
+    }
+
+    fun cancelStandbyFlash() {
+        otaCancelRequested = true
+    }
+
+    fun flashStandbyGif(paceMs: Long = 22L) {
+        val raw = preparedGifBytes
+        if (raw == null || raw.isEmpty()) {
+            showToast("Hãy chọn ảnh hoặc bấm Tạo mẫu ảnh chờ trước.")
+            return
+        }
+        val st = _uiState.value
+        if (st.otaBusy) return
+        if (st.connState != ConnState.DEMO && (st.connState != ConnState.CONNECTED || txChar == null)) {
+            showToast("Hãy kết nối với củ sạc (hoặc bật Demo để thử nghiệm).")
+            return
+        }
+
+        otaCancelRequested = false
+        _uiState.update { it.copy(otaBusy = true, otaProgress = 0.02f, otaStatusText = "Đang chuẩn bị nạp ảnh chờ…") }
+
+        Thread {
+            try {
+                val csum = GifStandbyEncoder.computeGifChecksum32Le(raw)
+                val sendData = ByteArray(raw.size + 4)
+                raw.copyInto(sendData, 0)
+                csum.copyInto(sendData, raw.size)
+                val totalChunks = (sendData.size + 127) / 128
+
+                if (st.connState == ConnState.DEMO) {
+                    _uiState.update { it.copy(otaProgress = 0.08f, otaStatusText = "Demo: CMD 0x07 xóa Flash…") }
+                    Thread.sleep(600)
+                    val steps = min(24, totalChunks)
+                    for (i in 1..steps) {
+                        if (otaCancelRequested) throw IllegalStateException("Đã hủy")
+                        val p = 0.08f + (i.toFloat() / steps) * 0.88f
+                        _uiState.update { it.copy(otaProgress = p, otaStatusText = "Demo: Gửi gói ${(i * totalChunks) / steps}/$totalChunks…") }
+                        Thread.sleep(55)
+                    }
+                    _uiState.update { it.copy(otaProgress = 1f, otaStatusText = "Demo hoàn tất! (${st.otaLabel})") }
+                    showToast("Mô phỏng nạp ảnh chờ thành công!")
+                    return@Thread
+                }
+
+                // Step 1: CMD 0x07 Begin (type=0x03, totalSize u32 LE)
+                _uiState.update { it.copy(otaProgress = 0.04f, otaStatusText = "Bước 1/3: CMD 0x07 xóa Flash (tối đa 45s)…") }
+                val startLatch = CountDownLatch(1)
+                otaWaitCmd = 7; otaWaitLatch = startLatch; otaWaitStatus = -1
+                sendFrame(7, GifStandbyEncoder.buildStartPayload(sendData.size))
+                if (!startLatch.await(45, TimeUnit.SECONDS)) throw IllegalStateException("Quá hạn chờ CMD 0x07 (45s)")
+                if (otaWaitStatus != 0) throw IllegalStateException("Củ sạc từ chối CMD 0x07 (st=$otaWaitStatus)")
+
+                // Step 2: CMD 0x08 Stream 128B chunks with 16B zero padding
+                var offset = 0
+                var idx = 0
+                while (offset < sendData.size) {
+                    if (otaCancelRequested) throw IllegalStateException("Đã hủy bởi người dùng")
+                    val end = min(sendData.size, offset + 128)
+                    val chunk = sendData.copyOfRange(offset, end)
+                    sendFrame(8, GifStandbyEncoder.buildChunkPayload(offset, chunk))
+                    if (idx % 4 == 0 || end == sendData.size) {
+                        val p = 0.06f + ((idx + 1).toFloat() / totalChunks.toFloat()) * 0.88f
+                        _uiState.update { it.copy(otaProgress = p, otaStatusText = "Bước 2/3: Đang gửi ${idx + 1}/$totalChunks gói…") }
+                    }
+                    Thread.sleep(paceMs)
+                    offset = end
+                    idx++
+                }
+
+                // Step 3: Settle 500ms + CMD 0x09 Finish & Verify checksum
+                _uiState.update { it.copy(otaProgress = 0.96f, otaStatusText = "Bước 3/3: CMD 0x09 kiểm tra checksum & lưu ảnh…") }
+                Thread.sleep(500)
+                val endLatch = CountDownLatch(1)
+                otaWaitCmd = 9; otaWaitLatch = endLatch; otaWaitStatus = -1; otaWaitPayload = ByteArray(0)
+                sendFrame(9, ByteArray(0))
+                val endTimeoutSec = max(45L, (totalChunks * 80L / 1000L) + 45L)
+                if (!endLatch.await(endTimeoutSec, TimeUnit.SECONDS)) throw IllegalStateException("Quá hạn chờ CMD 0x09")
+                val okByte = if (otaWaitPayload.isNotEmpty()) (otaWaitPayload[0].toInt() and 0xFF) else 0
+                if (otaWaitStatus != 0 || okByte != 1) {
+                    throw IllegalStateException("Xác thực ảnh thất bại (st=$otaWaitStatus, code=$okByte)")
+                }
+
+                _uiState.update { it.copy(otaProgress = 1f, otaStatusText = "Đã đổi ảnh chờ thành công! (${it.otaLabel})") }
+                showToast("Đổi ảnh chờ màn hình củ sạc thành công!")
+                speakAlert("Đã đổi ảnh chờ màn hình củ sạc thành công.")
+                addPdEvent("GIF", "Đã nạp ảnh chờ: ${st.otaLabel} (%.1f KiB)".format(raw.size / 1024.0), "ok")
+            } catch (e: Exception) {
+                _uiState.update { it.copy(otaProgress = 0f, otaStatusText = "Lỗi nạp ảnh: ${e.message}") }
+                showToast("Lỗi nạp ảnh chờ: ${e.message}")
+            } finally {
+                otaWaitCmd = -1; otaWaitLatch = null; otaCancelRequested = false
+                _uiState.update { it.copy(otaBusy = false) }
+                if (_uiState.value.connState == ConnState.CONNECTED) {
+                    mainHandler.postDelayed({ sendFrame(1); sendFrame(4) }, 300L)
+                }
+            }
+        }.start()
     }
 
 }

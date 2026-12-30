@@ -638,8 +638,10 @@ fun SettingsScreen(
     state: AohiUiState,
     vm: AohiBleViewModel,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onPickStandbyImage: () -> Unit
 ) {
+    var signText by remember { mutableStateOf("AOHI PRO") }
     var customTag by remember { mutableStateOf("1A") }
     var customVal by remember { mutableStateOf("01") }
     var schedHour by remember { mutableIntStateOf(5) }
@@ -1048,6 +1050,68 @@ fun SettingsScreen(
                 }
                 PillButton("240W · AOC-C025 (4 cổng)", selected = state.demoProfile == ChargerProfile.C025, modifier = Modifier.weight(1f)) {
                     vm.switchDemoProfile(ChargerProfile.C025)
+                }
+            }
+        }
+
+        // v7.1 Standby Screen Image (190x190 GIF89a) & Tag 0x1A Keep Charger Screen On
+        AohiCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Ảnh chờ màn hình củ sạc (190×190)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text(
+                    if (state.otaBusy) "${(state.otaProgress * 100).toInt()}%" else if (state.otaSizeBytes > 0) "Sẵn sàng" else "GIF89a",
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = if (state.otaBusy) AohiColors.Warn else AohiColors.Gold
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            SettingSwitchRow("Giữ màn hình củ sạc luôn sáng", "Lệnh phần cứng trực tiếp (Tag 0x1A)", state.chargerScreenAwake) {
+                vm.setChargerScreenAwake(it)
+            }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
+            Text(
+                "Hỗ trợ GIF động 190×190 nguyên bản hoặc mọi ảnh JPG/PNG từ thư viện (tự cắt & nén GIF89a).",
+                fontSize = 11.sp,
+                color = AohiColors.Muted
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PillButton("Chọn ảnh / GIF", selected = true, modifier = Modifier.weight(1.2f)) { onPickStandbyImage() }
+                PillButton("AOHI", selected = false, modifier = Modifier.weight(0.7f)) { vm.preparePresetStandby("aohi", signText) }
+                PillButton("Cyber", selected = false, modifier = Modifier.weight(0.7f)) { vm.preparePresetStandby("cyber", signText) }
+                PillButton("Chữ ký", selected = false, modifier = Modifier.weight(0.8f)) { vm.preparePresetStandby("minimal", signText) }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = signText,
+                onValueChange = { signText = it.take(16) },
+                label = { Text("Chữ ký hiển thị trên củ sạc", fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { state.otaProgress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
+                color = AohiColors.Gold,
+                trackColor = AohiColors.Surface2
+            )
+            Spacer(Modifier.height(5.dp))
+            Text(state.otaStatusText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted)
+            Spacer(Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PillButton(
+                    if (state.otaBusy) "Đang nạp…" else "Nạp ảnh chờ lên củ sạc",
+                    selected = state.otaSizeBytes > 0 && !state.otaBusy,
+                    modifier = Modifier.weight(1f)
+                ) { if (!state.otaBusy) vm.flashStandbyGif(22L) }
+                if (state.otaBusy) {
+                    PillButton("Hủy", selected = false, accent = AohiColors.Bad) { vm.cancelStandbyFlash() }
                 }
             }
         }

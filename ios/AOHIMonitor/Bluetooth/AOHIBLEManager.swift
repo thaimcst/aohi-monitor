@@ -196,6 +196,19 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
     @Published var chartMarkers: [(Date, String)] = []
     @Published var autoRules: [AutoRuleItem] = []
+    @Published var chargerScreenAwake: Bool = false
+    @Published var otaBusy: Bool = false
+    @Published var otaProgress: Double = 0.0
+    @Published var otaStatusText: String = "Chưa chọn ảnh chờ"
+    @Published var otaLabel: String = ""
+    @Published var otaSizeBytes: Int = 0
+    @Published var otaPreviewImage: UIImage? = nil
+    private var preparedGifData: Data? = nil
+    private var otaCancelReq: Bool = false
+    private var otaWaitCmd: UInt8 = 0
+    private var otaWaitSem: DispatchSemaphore? = nil
+    private var otaWaitStatus: UInt8 = 0xFF
+    private var otaWaitPayload = Data()
     private let speechSynth = AVSpeechSynthesizer()
     private var ruleLastFire: [UUID: Date] = [:]
     @Published var lastWebhookStatus: String = ""
@@ -362,8 +375,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         loadClockSchedules()
         loadSavedChargers()
 
-        parser.onFrame = { [weak self] cmd, payload, _ in
-            self?.handleParsedFrame(cmd: cmd, payload: payload)
+        parser.onFrame = { [weak self] cmd, payload, _, status in
+            self?.handleParsedFrame(cmd: cmd, payload: payload, status: status)
         }
         parser.onChecksumError = { [weak self] in
             self?.errorCount += 1
@@ -1354,7 +1367,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
 
     private func requestTelemetry(force: Bool = false) {
-        guard connectionState.isConnected, txCharacteristic != nil else { return }
+        guard connectionState.isConnected, txCharacteristic != nil, !otaBusy else { return }
         let now = Date()
         let minGap: TimeInterval = ecoMode ? 2.4 : 0.42
         if !force {
@@ -1379,7 +1392,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     }
     private func stopWatchdog() { watchdogTimer?.invalidate(); watchdogTimer = nil }
 
-    private func handleParsedFrame(cmd: UInt8, payload: Data) {
+    private func handleParsedFrame(cmd: UInt8, payload: Data, status: UInt8 = 0) {
         rxCount += 1
         let now = Date()
         rxTimestamps.append(now)
@@ -1427,9 +1440,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
         case 6:
             lastCmd6RxDate = now
-            if connectionState.isConnected {
+            if connectionState.isConnected && !otaBusy {
                 syncModeBadge = ecoMode ? "Eco · cmd=6" : "Tức thì · cmd=6"
                 requestTelemetry(force: false)
+            }
+        case 7, 8, 9:
+            appendLog(isTX: false, cmd: cmd, payload: payload, note: "OTA 0x0\(cmd) st=\(status)")
+            if otaWaitCmd == cmd {
+                otaWaitStatus = status
+                otaWaitPayload = payload
+                otaWaitCmd = 0
+                otaWaitSem?.signal()
             }
 
         default:
@@ -1682,7 +1703,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             }
             let payload: [String: Any] = [
                 "app": "AOHI Monitor",
-                "version": "7.0.0",
+                "version": "7.1.0",
                 "event": eventTag,
                 "title": title,
                 "body": body,
@@ -1982,6 +2003,194 @@ extension AOHIBLEManager {
                 (nm as NSString).draw(at: CGPoint(x: 154, y: y), withAttributes: [.font: UIFont.systemFont(ofSize: 20, weight: .medium), .foregroundColor: UIColor.white])
                 let stat = String(format: "Đỉnh %.1fW · %.2f Wh", r?.peakW ?? 0, r?.energyWh ?? 0)
                 (stat as NSString).draw(at: CGPoint(x: 520, y: y), withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 19, weight: .medium), .foregroundColor: muted])
+            }
+        }
+    }
+}
+
+// MARK: - v7.1.0 Standby Screen Image (190x190 GIF89a OTA) & Tag 0x1A Keep Charger Screen On
+extension AOHIBLEManager {
+    func setChargerScreenAwake(_ enabled: Bool) {
+        let v: UInt8 = enabled ? 1 : 0
+        if connectionState == .demo {
+            chargerScreenAwake = enabled
+            registers[0x1A] = UInt32(v)
+            showToast("Demo: Màn hình củ sạc \(enabled ? "luôn sáng" : "tự tắt chờ")")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước.")
+            return
+        }
+        chargerScreenAwake = enabled
+        sendFrame(cmd: 5, data: [0x1A, 0x01, v])
+        showToast("Đã gửi lệnh giữ màn hình củ sạc: \(enabled ? "BẬT" : "TẮT") (Tag 0x1A)")
+    }
+
+    func preparePresetStandby(kind: String, customText: String) {
+        let maxW = Int(profile.maxWatts)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let img = GifStandbyEncoder.generatePresetImage(kind: kind, customText: customText, maxWatts: maxW)
+            let gif = GifStandbyEncoder.encodeImageToGif89a(img)
+            let chunks = (gif.count + 4 + 127) / 128
+            DispatchQueue.main.async {
+                self.preparedGifData = gif
+                self.otaPreviewImage = img
+                self.otaLabel = "Mẫu \(kind.uppercased())"
+                self.otaSizeBytes = gif.count
+                self.otaProgress = 0
+                self.otaStatusText = String(format: "Sẵn sàng · %.1f KiB · %d gói (190×190 GIF89a)", Double(gif.count) / 1024.0, chunks)
+                self.showToast(String(format: "Đã tạo ảnh chờ mẫu %@ (%.1f KiB)", kind.uppercased(), Double(gif.count) / 1024.0))
+            }
+        }
+    }
+
+    func prepareStandbyFromImage(_ img: UIImage, label: String = "Ảnh thư viện") {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let cropped = GifStandbyEncoder.cropSquare190(img)
+            let gif = GifStandbyEncoder.encodeImageToGif89a(cropped)
+            let chunks = (gif.count + 4 + 127) / 128
+            DispatchQueue.main.async {
+                self.preparedGifData = gif
+                self.otaPreviewImage = cropped
+                self.otaLabel = label
+                self.otaSizeBytes = gif.count
+                self.otaProgress = 0
+                self.otaStatusText = String(format: "%@ · %.1f KiB · %d gói (GIF89a)", label, Double(gif.count) / 1024.0, chunks)
+                self.showToast(String(format: "Đã cắt & nén ảnh 190×190 (%.1f KiB)!", Double(gif.count) / 1024.0))
+            }
+        }
+    }
+
+    func prepareStandbyFromFileData(_ raw: Data, filename: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            if GifStandbyEncoder.isValid190Gif89a(raw) {
+                let preview = UIImage(data: raw)
+                let chunks = (raw.count + 4 + 127) / 128
+                DispatchQueue.main.async {
+                    self.preparedGifData = raw
+                    self.otaPreviewImage = preview
+                    self.otaLabel = filename
+                    self.otaSizeBytes = raw.count
+                    self.otaProgress = 0
+                    self.otaStatusText = String(format: "GIF động 190×190 · %.1f KiB · %d gói", Double(raw.count) / 1024.0, chunks)
+                    self.showToast("Đã nạp GIF động 190×190 nguyên bản!")
+                }
+            } else if let img = UIImage(data: raw) {
+                self.prepareStandbyFromImage(img, label: filename)
+            } else {
+                DispatchQueue.main.async { self.showToast("Không đọc được file ảnh / GIF này.") }
+            }
+        }
+    }
+
+    func cancelStandbyFlash() { otaCancelReq = true }
+
+    func flashStandbyGif(paceMs: Int = 22) {
+        guard let raw = preparedGifData, !raw.isEmpty else {
+            showToast("Hãy chọn ảnh hoặc bấm Tạo mẫu ảnh chờ trước.")
+            return
+        }
+        guard !otaBusy else { return }
+        guard connectionState == .demo || (connectionState.isConnected && txCharacteristic != nil) else {
+            showToast("Hãy kết nối với củ sạc (hoặc bật Demo để thử nghiệm).")
+            return
+        }
+
+        let isDemo = (connectionState == .demo)
+        let label = otaLabel
+        otaCancelReq = false
+        otaBusy = true
+        otaProgress = 0.02
+        otaStatusText = "Đang chuẩn bị nạp ảnh chờ…"
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            var sendData = raw
+            sendData.append(contentsOf: GifStandbyEncoder.computeGifChecksum32Le(raw))
+            let totalChunks = (sendData.count + 127) / 128
+
+            func finishError(_ msg: String) {
+                DispatchQueue.main.async {
+                    self.otaBusy = false
+                    self.otaProgress = 0
+                    self.otaStatusText = "Lỗi nạp ảnh: \(msg)"
+                    self.showToast("Lỗi nạp ảnh chờ: \(msg)")
+                    self.otaWaitCmd = 0; self.otaWaitSem = nil
+                    if self.connectionState.isConnected {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                            self.sendFrame(cmd: 1); self.sendFrame(cmd: 4)
+                        }
+                    }
+                }
+            }
+
+            if isDemo {
+                DispatchQueue.main.async { self.otaProgress = 0.08; self.otaStatusText = "Demo: CMD 0x07 xóa Flash…" }
+                Thread.sleep(forTimeInterval: 0.6)
+                let steps = min(24, totalChunks)
+                for i in 1...steps {
+                    if self.otaCancelReq { finishError("Đã hủy"); return }
+                    let p = 0.08 + (Double(i) / Double(steps)) * 0.88
+                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Demo: Gửi gói \((i * totalChunks) / steps)/\(totalChunks)…" }
+                    Thread.sleep(forTimeInterval: 0.055)
+                }
+                DispatchQueue.main.async {
+                    self.otaBusy = false; self.otaProgress = 1.0
+                    self.otaStatusText = "Demo hoàn tất! (\(label))"
+                    self.showToast("Mô phỏng nạp ảnh chờ thành công!")
+                }
+                return
+            }
+
+            // Step 1: CMD 0x07 Begin (upgradeType = 0x03, totalSize u32 LE)
+            DispatchQueue.main.async { self.otaProgress = 0.04; self.otaStatusText = "Bước 1/3: CMD 0x07 xóa Flash (tối đa 45s)…" }
+            let startSem = DispatchSemaphore(value: 0)
+            self.otaWaitCmd = 7; self.otaWaitSem = startSem; self.otaWaitStatus = 0xFF
+            let startPayload = [UInt8](GifStandbyEncoder.buildStartPayload(sendDataLen: sendData.count))
+            DispatchQueue.main.async { self.sendFrame(cmd: 7, data: startPayload) }
+            if startSem.wait(timeout: .now() + 45) == .timedOut { finishError("Quá hạn chờ CMD 0x07 (45s)"); return }
+            if self.otaWaitStatus != 0 { finishError("Củ sạc từ chối CMD 0x07 (st=\(self.otaWaitStatus))"); return }
+
+            // Step 2: CMD 0x08 Stream 128B chunks with 16B zero padding
+            var offset = 0
+            var idx = 0
+            while offset < sendData.count {
+                if self.otaCancelReq { finishError("Đã hủy bởi người dùng"); return }
+                let end = min(sendData.count, offset + 128)
+                let chunk = sendData.subdata(in: offset..<end)
+                let payload = [UInt8](GifStandbyEncoder.buildChunkPayload(offset: offset, chunk: chunk))
+                DispatchQueue.main.async { self.sendFrame(cmd: 8, data: payload) }
+                if idx % 4 == 0 || end == sendData.count {
+                    let p = 0.06 + (Double(idx + 1) / Double(totalChunks)) * 0.88
+                    let sentIdx = idx + 1
+                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Bước 2/3: Đang gửi \(sentIdx)/\(totalChunks) gói…" }
+                }
+                Thread.sleep(forTimeInterval: Double(paceMs) / 1000.0)
+                offset = end
+                idx += 1
+            }
+
+            // Step 3: Settle 500ms + CMD 0x09 Finish & Verify checksum
+            DispatchQueue.main.async { self.otaProgress = 0.96; self.otaStatusText = "Bước 3/3: CMD 0x09 kiểm tra checksum & lưu ảnh…" }
+            Thread.sleep(forTimeInterval: 0.5)
+            let endSem = DispatchSemaphore(value: 0)
+            self.otaWaitCmd = 9; self.otaWaitSem = endSem; self.otaWaitStatus = 0xFF; self.otaWaitPayload = Data()
+            DispatchQueue.main.async { self.sendFrame(cmd: 9, data: []) }
+            let endTimeout = max(45.0, Double(totalChunks) * 0.08 + 45.0)
+            if endSem.wait(timeout: .now() + endTimeout) == .timedOut { finishError("Quá hạn chờ CMD 0x09"); return }
+            let okByte: UInt8 = self.otaWaitPayload.first ?? 0
+            if self.otaWaitStatus != 0 || okByte != 1 { finishError("Xác thực ảnh thất bại (st=\(self.otaWaitStatus), code=\(okByte))"); return }
+
+            DispatchQueue.main.async {
+                self.otaBusy = false; self.otaProgress = 1.0
+                self.otaStatusText = "Đã đổi ảnh chờ thành công! (\(label))"
+                self.showToast("Đổi ảnh chờ màn hình củ sạc thành công!")
+                self.speakAlert("Đã đổi ảnh chờ màn hình củ sạc thành công.")
+                self.addPdEvent(tag: "GIF", message: String(format: "Đã nạp ảnh chờ: %@ (%.1f KiB)", label, Double(raw.count) / 1024.0), severity: "ok")
+                self.otaWaitCmd = 0; self.otaWaitSem = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    self.sendFrame(cmd: 1); self.sendFrame(cmd: 4)
+                }
             }
         }
     }

@@ -360,7 +360,7 @@ object AohiProtocol {
 }
 
 class AohiFrameParser(
-    private val onFrame: (cmd: Int, payload: ByteArray, seq: Int) -> Unit,
+    private val onFrame: (cmd: Int, payload: ByteArray, seq: Int, status: Int) -> Unit,
     private val onChecksumError: () -> Unit
 ) {
     private val buf = ArrayList<Byte>(512)
@@ -391,8 +391,9 @@ class AohiFrameParser(
             if (sum == (buf[head + total - 1].toInt() and 0xFF)) {
                 val seq = buf[head + 3].toInt() and 0xFF
                 val cmd = buf[head + 4].toInt() and 0xFF
+                val status = buf[head + 5].toInt() and 0xFF
                 val payload = ByteArray(plen) { idx -> buf[head + 8 + idx] }
-                onFrame(cmd, payload, seq)
+                onFrame(cmd, payload, seq, status)
             } else {
                 onChecksumError()
             }

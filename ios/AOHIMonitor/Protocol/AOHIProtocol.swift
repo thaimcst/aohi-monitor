@@ -449,7 +449,7 @@ struct SavedChargerProfile: Identifiable, Codable {
 
 final class AOHIFrameParser {
     private var buffer: [UInt8] = []
-    var onFrame: ((UInt8, Data, UInt8) -> Void)?
+    var onFrame: ((UInt8, Data, UInt8, UInt8) -> Void)?
     var onChecksumError: (() -> Void)?
 
     func reset() { buffer.removeAll(keepingCapacity: true) }
@@ -468,8 +468,9 @@ final class AOHIFrameParser {
             if sum == buffer[head + total - 1] {
                 let seq = buffer[head + 3]
                 let cmd = buffer[head + 4]
+                let status = buffer[head + 5]
                 let payload = Data(buffer[(head + 8)..<(head + total - 1)])
-                onFrame?(cmd, payload, seq)
+                onFrame?(cmd, payload, seq, status)
             } else {
                 onChecksumError?()
             }

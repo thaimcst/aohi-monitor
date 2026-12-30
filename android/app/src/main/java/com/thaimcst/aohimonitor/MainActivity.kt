@@ -64,6 +64,11 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val pickStandbyImageLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) vm.prepareStandbyImageFromUri(this, uri)
+        }
+
     private val importBackupLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
@@ -112,7 +117,8 @@ class MainActivity : ComponentActivity() {
                     onShareCsv = { shareCsvFile() },
                     onShareReport = { shareTextReport() },
                     onExportBackup = { shareBackupJsonFile() },
-                    onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }
+                    onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) },
+                    onPickStandbyImage = { pickStandbyImageLauncher.launch(arrayOf("image/*", "application/octet-stream")) }
                 )
             }
         }
@@ -220,7 +226,8 @@ private fun AohiNativeRoot(
     onShareCsv: () -> Unit,
     onShareReport: () -> Unit,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onPickStandbyImage: () -> Unit
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
 
@@ -305,7 +312,8 @@ private fun AohiNativeRoot(
                         state = state,
                         vm = vm,
                         onExportBackup = onExportBackup,
-                        onImportBackup = onImportBackup
+                        onImportBackup = onImportBackup,
+                        onPickStandbyImage = onPickStandbyImage
                     )
                 }
             }

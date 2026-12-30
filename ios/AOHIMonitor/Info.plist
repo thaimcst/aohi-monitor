@@ -53,5 +53,7 @@
 	</array>
 	<key>UIUserInterfaceStyle</key>
 	<string>Dark</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Chọn ảnh hoặc GIF từ thư viện để nạp làm ảnh chờ 190x190 lên màn hình củ sạc AOHI.</string>
 </dict>
 </plist>

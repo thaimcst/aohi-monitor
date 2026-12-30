@@ -746,6 +746,25 @@ body.hud-standalone{background:transparent!important}
 body.hud-standalone .hud-overlay{display:flex;background:transparent}
 body.hud-standalone .hud-ctrls{opacity:.15;transition:opacity .2s}
 body.hud-standalone .hud-ctrls:hover{opacity:1}
+
+/* v7.1 Standby Image / GIF89a Uploader (190x190 OLED) */
+.gif-preview-row{display:flex;align-items:center;gap:14px;margin:10px 0}
+.gif-frame{
+  width:116px;height:116px;border-radius:18px;flex:none;overflow:hidden;
+  background:#050608;border:2px solid var(--gold-line);
+  display:grid;place-items:center;position:relative;
+}
+.gif-frame img,.gif-frame canvas{width:100%;height:100%;object-fit:cover;display:block}
+.gif-meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.gif-meta small{font:400 11px var(--mono);color:var(--muted);line-height:1.4}
+.gif-prog-track{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin:8px 0 4px}
+.gif-prog-fill{height:100%;width:0;background:var(--gold);border-radius:99px;transition:width .18s ease}
+.gif-sign-row{display:flex;gap:6px;margin-top:8px}
+.gif-sign-row input{
+  flex:1;min-width:0;padding:7px 10px;border-radius:9px;
+  background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:12px;
+}
+.gif-sign-row input:focus{border-color:var(--gold-line);outline:none}
 </style>
 </head>
 <body>
@@ -1269,6 +1288,55 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
       </div>
     </section>
 
+    <!-- Group 1.5: Charger Standby Screen & GIF89a Uploader (v7.1 — CMD 0x07/0x08/0x09 + Tag 0x1A) -->
+    <section class="card" id="standbyCard">
+      <div class="card-head">
+        <span class="card-title">Ảnh chờ màn hình củ sạc (190×190)</span>
+        <span class="t-pill" id="gifStatusPill">Sẵn sàng</span>
+      </div>
+      <div class="opt-row" style="padding-top:0">
+        <label for="optChargerAwake"><b>Giữ màn hình củ sạc luôn sáng</b><small>Gửi trực tiếp lệnh phần cứng (Tag 0x1A) xuống củ sạc</small></label>
+        <input class="ios-switch" type="checkbox" id="optChargerAwake">
+      </div>
+      <div class="gif-preview-row">
+        <div class="gif-frame">
+          <img id="gifPreviewImg" alt="Xem trước ảnh chờ 190×190" style="display:none">
+          <canvas id="gifPreviewCanvas" width="190" height="190"></canvas>
+        </div>
+        <div class="gif-meta">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <label class="mini-btn gold" style="cursor:pointer">
+              <span>Chọn ảnh / GIF</span>
+              <input type="file" id="gifFileInput" accept="image/gif,image/png,image/jpeg,image/webp,.gif,.bin" style="display:none">
+            </label>
+            <select id="gifPaceSel" class="sel-clean" style="min-width:0;padding:4px 8px;font-size:11px">
+              <option value="20" selected>Nhanh (20ms)</option>
+              <option value="35">Ổn định (35ms)</option>
+              <option value="55">Chậm/Linux (55ms)</option>
+            </select>
+          </div>
+          <small id="gifInfoText">Hỗ trợ GIF động 190×190 (giữ nguyên chuyển động) hoặc mọi ảnh JPG/PNG (tự nén GIF89a 190×190).</small>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button class="mini-btn" data-gifpreset="aohi">Mẫu AOHI Gold</button>
+        <button class="mini-btn" data-gifpreset="cyber">Mẫu Cyber Ring</button>
+        <button class="mini-btn" data-gifpreset="minimal">Mẫu Chữ ký</button>
+      </div>
+      <div class="gif-sign-row">
+        <input id="gifSignText" placeholder="Chữ hiển thị trên củ sạc (vd: AOHI 170W)…" value="AOHI PRO" maxlength="16">
+        <button class="mini-btn" id="btnGenSignGif">Tạo ảnh</button>
+      </div>
+      <div class="gif-prog-track"><div class="gif-prog-fill" id="gifProgFill"></div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+        <small id="gifProgText" style="font:400 11px var(--mono);color:var(--muted)">Chưa chọn ảnh để nạp.</small>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="pill-act pill-gold" id="btnFlashGif" style="flex:1" disabled>Nạp ảnh chờ lên củ sạc</button>
+        <button class="mini-btn danger" id="btnCancelGif" style="display:none;height:34px">Hủy</button>
+      </div>
+    </section>
+
     <!-- Group 2: Alerts & Webhook -->
     <section class="card">
       <div class="card-head"><span class="card-title">Thông báo &amp; Tự động hóa</span></div>
@@ -1624,7 +1692,7 @@ class FrameParser {
       if (total > 512) { head++; continue; }
       if (b.length - head < total) break;
       let sum = 0; for (let i = head; i < head + total - 1; i++) sum = (sum + b[i]) & 255;
-      if (sum === b[head + total - 1]) this.onFrame(b[head + 4], new Uint8Array(b.slice(head + 8, head + total - 1)), b[head + 3]);
+      if (sum === b[head + total - 1]) this.onFrame(b[head + 4], new Uint8Array(b.slice(head + 8, head + total - 1)), b[head + 3], b[head + 5]);
       else if (this.onError) this.onError();
       head += total;
     }
@@ -2018,7 +2086,7 @@ function renderPdTimeline() {
 $('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
 
 $('btnExportJson').addEventListener('click', () => {
-  const dump = { app: 'AOHI Monitor', version: '7.0.0', exportedAt: Date.now(), storage: {} };
+  const dump = { app: 'AOHI Monitor', version: '7.1.0', exportedAt: Date.now(), storage: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -2140,7 +2208,7 @@ if ($('optWebhookEn')) {
     const curW = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
     const tStr = S[2] != null ? `${S[2]}°C` : '–';
     dispatchWebExternalAlert(
-      tr('AOHI Monitor v7.0.0 · Tin thử nghiệm', 'AOHI Monitor v7.0.0 · Test Alert'),
+      tr('AOHI Monitor v7.1.0 · Tin thử nghiệm', 'AOHI Monitor v7.1.0 · Test Alert'),
       tr(`Kết nối Webhook/Telegram OK · Tổng ${curW.toFixed(1)}W · Nhiệt ${tStr}`, `Webhook/Telegram connected · Total ${curW.toFixed(1)}W · Temp ${tStr}`),
       'test',
       true
@@ -2184,7 +2252,7 @@ async function dispatchWebExternalAlert(title, body, eventTag = 'alert', force =
   if (hasWh) {
     const payload = JSON.stringify({
       source: 'AOHI Monitor',
-      version: '7.0.0',
+      version: '7.1.0',
       model: activeProfile.code,
       event: eventTag,
       title,
@@ -3250,12 +3318,13 @@ function renderTelemetry(record = true) {
   renderSelectedPortPanel();
   drawMainChart();
   drawPortLabScope();
+  if ($('optChargerAwake') && S[0x1A] != null) $('optChargerAwake').checked = S[0x1A] === 1;
   if (typeof onTelemetryV7 === 'function') onTelemetryV7(totW, temp, active, hasAny);
   if ($('diagDetails').open) renderLogs();
 }
 
 /* ==================== FRAME PARSER (AUTO-DETECT C024 vs C025) ==================== */
-const parser = new FrameParser((cmd, payload) => {
+const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
   rxFrames++;
   const now = Date.now();
   rxTimes.push(now); while (rxTimes.length && now - rxTimes[0] > 5000) rxTimes.shift();
@@ -3293,10 +3362,13 @@ const parser = new FrameParser((cmd, payload) => {
     if (isOnline) requestTelemetry(true);
   } else if (cmd === 6) {
     lastCmd6RxMs = now;
-    if (isOnline) {
+    if (isOnline && !otaBusy) {
       $('syncText').textContent = isEco() ? 'Eco · cmd=6' : 'Tức thì · cmd=6';
       requestTelemetry(false);
     }
+  } else if (cmd === 7 || cmd === 8 || cmd === 9) {
+    addLog('RX', cmd, payload, `OTA cmd=0x0${cmd} st=${rxStatus ?? 0}`);
+    if (typeof onOtaRxFrame === 'function') onOtaRxFrame(cmd, payload, rxStatus ?? 0);
   }
 }, () => { errFrames++; if ($('diagDetails').open) renderLogs(); });
 
@@ -3348,7 +3420,7 @@ function sendFrame(cmd, data = []) {
   return txQueue;
 }
 function requestTelemetry(force = false) {
-  if (!isOnline || !txChar) return;
+  if (!isOnline || !txChar || otaBusy) return;
   const now = Date.now(), gap = isEco() ? 2400 : 420;
   if (!force && ((pollInFlight && now - lastCmd4TxMs < 1500) || now - lastCmd4TxMs < gap)) return;
   pollInFlight = true; lastCmd4TxMs = now; sendFrame(4);
@@ -3356,7 +3428,7 @@ function requestTelemetry(force = false) {
 function startWatchdog() {
   clearInterval(watchdogTimer);
   watchdogTimer = setInterval(() => {
-    if (!isOnline) return;
+    if (!isOnline || otaBusy) return;
     const now = Date.now(), fb = isEco() ? 3000 : 1800;
     if (now - lastCmd6RxMs > fb && now - lastCmd4TxMs >= fb) {
       $('syncText').textContent = isEco() ? 'Eco · Poll' : 'Dự phòng · Poll';
@@ -3694,7 +3766,7 @@ $('btnReset').addEventListener('click', () => {
 });
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
 
-/* ==================== 4-TAB APP NAVIGATION (v7.0.0) ==================== */
+/* ==================== 4-TAB APP NAVIGATION (v7.1.0) ==================== */
 let activeTab = 'overview';
 function switchTab(name) {
   activeTab = name;
@@ -3759,7 +3831,7 @@ $('cutDelayMin').value = String(store.get('aohi_cutmin', '5'));
 $('kwhPrice').value = String(store.get('aohi_kwh', '3000'));
 loadSession();
 
-/* ==================== v7.0.0 PRO FEATURES ENGINE ==================== */
+/* ==================== v7.1.0 PRO FEATURES ENGINE ==================== */
 // 1. Safety Lock
 let safetyLocked = store.get('aohi_safety_lock', '0') === '1';
 function syncSafetyLockUI() {
@@ -4050,7 +4122,7 @@ function downloadReportPng() {
 
   // Footer
   ctx.fillStyle = '#61697A'; ctx.font = '500 16px monospace';
-  ctx.fillText('thaimcst.github.io/aohi-monitor · v7.0.0', 88, 1126);
+  ctx.fillText('thaimcst.github.io/aohi-monitor · v7.1.0', 88, 1126);
 
   const a = document.createElement('a');
   a.href = c.toDataURL('image/png');
@@ -4271,6 +4343,399 @@ if ($('btnInstallPwa')) {
   });
 }
 
+
+
+/* ==================== v7.1.0 STANDBY IMAGE / GIF89a BLE OTA (CMD 0x07 / 0x08 / 0x09) ==================== */
+let otaBusy = false;
+let otaCancelReq = false;
+let otaWaiter = null; // { cmd, resolve, reject, timer }
+let preparedGifBytes = null; // raw 190x190 GIF89a bytes (without 4B trailer checksum)
+let preparedGifLabel = '';
+
+const OTA_GIF_MAX = 1572864; // 1.5 MiB safety ceiling
+
+function u32LeBytes(n) {
+  return [n & 0xFF, (n >>> 8) & 0xFF, (n >>> 16) & 0xFF, (n >>> 24) & 0xFF];
+}
+
+function computeGifSum32(bytes) {
+  let sum = 0;
+  for (let i = 0; i < bytes.length; i++) sum = (sum + bytes[i]) >>> 0;
+  return sum >>> 0;
+}
+
+function inspectGif89a(raw) {
+  if (!raw || raw.length < 14) return null;
+  const sig = String.fromCharCode(raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]);
+  if (sig !== 'GIF89a' && sig !== 'GIF87a') return null;
+  const w = raw[6] | (raw[7] << 8), h = raw[8] | (raw[9] << 8);
+  return { sig, w, h, valid190: sig === 'GIF89a' && w === 190 && h === 190 && raw[raw.length - 1] === 0x3B };
+}
+
+/**
+ * Pure client-side spec-compliant 190x190 GIF89a encoder:
+ * - 256-entry Global Color Table (packed = 0xF7), 6x7x6 perceptual cube + 4 extra grays
+ * - Floyd-Steinberg error diffusion dithering for smooth photo quality on OLED
+ * - Standard LZW (minCodeSize = 8, clear=256, eoi=257, max 12-bit) + NETSCAPE2.0 + 0x3B trailer
+ */
+function encodeCanvasToGif89a(canvas) {
+  const W = 190, H = 190;
+  const ctx = canvas.getContext('2d');
+  const rgba = ctx.getImageData(0, 0, W, H).data;
+
+  // Build 256-color Global Color Table (6x7x6 = 252 + 4 grays)
+  const pal = new Uint8Array(256 * 3);
+  let pi = 0;
+  for (let r = 0; r < 6; r++) {
+    for (let g = 0; g < 7; g++) {
+      for (let b = 0; b < 6; b++) {
+        pal[pi * 3] = Math.round(r * 255 / 5);
+        pal[pi * 3 + 1] = Math.round(g * 255 / 6);
+        pal[pi * 3 + 2] = Math.round(b * 255 / 5);
+        pi++;
+      }
+    }
+  }
+  [36, 92, 164, 224].forEach(v => { pal[pi * 3] = v; pal[pi * 3 + 1] = v; pal[pi * 3 + 2] = v; pi++; });
+
+  // Quantize + Floyd-Steinberg dithering
+  const buf = new Float32Array(W * H * 3);
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+    const a = rgba[i + 3] / 255;
+    buf[j] = rgba[i] * a; buf[j + 1] = rgba[i + 1] * a; buf[j + 2] = rgba[i + 2] * a;
+  }
+  const indices = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = y * W + x, off = idx * 3;
+      const r = Math.max(0, Math.min(255, buf[off]));
+      const g = Math.max(0, Math.min(255, buf[off + 1]));
+      const b = Math.max(0, Math.min(255, buf[off + 2]));
+      const ri = Math.round(r * 5 / 255), gi = Math.round(g * 6 / 255), bi = Math.round(b * 5 / 255);
+      const ci = (ri * 7 + gi) * 6 + bi;
+      indices[idx] = ci;
+      const er = r - pal[ci * 3], eg = g - pal[ci * 3 + 1], eb = b - pal[ci * 3 + 2];
+      const spread = (nx, ny, f) => {
+        if (nx < 0 || nx >= W || ny < 0 || ny >= H) return;
+        const o = (ny * W + nx) * 3;
+        buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f;
+      };
+      spread(x + 1, y, 7 / 16); spread(x - 1, y + 1, 3 / 16);
+      spread(x, y + 1, 5 / 16); spread(x + 1, y + 1, 1 / 16);
+    }
+  }
+
+  // LZW compression (minCodeSize = 8)
+  const out = [];
+  const pushStr = str => { for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i)); };
+  pushStr('GIF89a');
+  out.push(W & 0xFF, (W >> 8) & 0xFF, H & 0xFF, (H >> 8) & 0xFF);
+  out.push(0xF7, 0x00, 0x00); // 256-entry GCT, bg=0, aspect=0
+  for (let i = 0; i < pal.length; i++) out.push(pal[i]);
+  // NETSCAPE2.0 loop extension
+  out.push(0x21, 0xFF, 0x0B); pushStr('NETSCAPE2.0'); out.push(0x03, 0x01, 0x00, 0x00, 0x00);
+  // Graphic Control Extension (disposal=1, delay=100ms)
+  out.push(0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00);
+  // Image Descriptor (0,0,190,190, no LCT, non-interlaced)
+  out.push(0x2C, 0x00, 0x00, 0x00, 0x00, W & 0xFF, (W >> 8) & 0xFF, H & 0xFF, (H >> 8) & 0xFF, 0x00);
+  out.push(0x08); // LZW minimum code size = 8
+
+  const CLEAR = 256, EOI = 257;
+  let codeSize = 9, nextCode = 258;
+  let dict = new Map();
+  let bitBuf = 0, bitCnt = 0;
+  const lzwBytes = [];
+  const emit = code => {
+    bitBuf |= (code << bitCnt);
+    bitCnt += codeSize;
+    while (bitCnt >= 8) { lzwBytes.push(bitBuf & 0xFF); bitBuf >>>= 8; bitCnt -= 8; }
+  };
+  emit(CLEAR);
+  let prefix = indices[0];
+  for (let i = 1; i < indices.length; i++) {
+    const k = indices[i];
+    const key = (prefix << 8) | k;
+    const found = dict.get(key);
+    if (found !== undefined) {
+      prefix = found;
+    } else {
+      emit(prefix);
+      if (nextCode < 4096) {
+        dict.set(key, nextCode++);
+        if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
+      } else {
+        emit(CLEAR);
+        dict.clear();
+        codeSize = 9;
+        nextCode = 258;
+      }
+      prefix = k;
+    }
+  }
+  emit(prefix);
+  emit(EOI);
+  if (bitCnt > 0) lzwBytes.push(bitBuf & 0xFF);
+
+  for (let i = 0; i < lzwBytes.length; i += 255) {
+    const len = Math.min(255, lzwBytes.length - i);
+    out.push(len);
+    for (let j = 0; j < len; j++) out.push(lzwBytes[i + j]);
+  }
+  out.push(0x00, 0x3B); // block terminator + GIF trailer
+  return new Uint8Array(out);
+}
+
+function setPreparedGif(bytes, label, previewUrl = null) {
+  const info = inspectGif89a(bytes);
+  if (!info || !info.valid190) {
+    showToast('Ảnh GIF không đúng chuẩn 190×190 GIF89a.');
+    return;
+  }
+  if (bytes.length > OTA_GIF_MAX) {
+    showToast(`File quá lớn (${(bytes.length / 1024).toFixed(0)} KiB > 1536 KiB).`);
+    return;
+  }
+  preparedGifBytes = bytes;
+  preparedGifLabel = label;
+  const chunks = Math.ceil((bytes.length + 4) / 128);
+  const pace = Number($('gifPaceSel')?.value) || 20;
+  const estSec = Math.max(4, Math.round((chunks * pace) / 1000 + 5));
+  if ($('gifInfoText')) $('gifInfoText').textContent = `${label} · 190×190 GIF89a · ${(bytes.length / 1024).toFixed(1)} KiB · ${chunks} gói (~${estSec}s)`;
+  if ($('gifStatusPill')) { $('gifStatusPill').textContent = 'Đã chuẩn bị'; $('gifStatusPill').className = 't-pill ok'; }
+  if ($('gifProgText')) $('gifProgText').textContent = `Sẵn sàng nạp ${chunks} khối (Checksum 32-bit LE tự động).`;
+  if ($('btnFlashGif')) $('btnFlashGif').disabled = false;
+  if (previewUrl && $('gifPreviewImg') && $('gifPreviewCanvas')) {
+    $('gifPreviewImg').src = previewUrl;
+    $('gifPreviewImg').style.display = 'block';
+    $('gifPreviewCanvas').style.display = 'none';
+  } else if ($('gifPreviewImg') && $('gifPreviewCanvas')) {
+    $('gifPreviewImg').style.display = 'none';
+    $('gifPreviewCanvas').style.display = 'block';
+  }
+}
+
+function drawBuiltInStandby(kind, customText) {
+  const cv = $('gifPreviewCanvas');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const txt = (customText || $('gifSignText')?.value || 'AOHI PRO').trim() || 'AOHI PRO';
+  ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, 190, 190);
+  if (kind === 'aohi') {
+    const g = ctx.createRadialGradient(95, 95, 10, 95, 95, 92);
+    g.addColorStop(0, '#282010'); g.addColorStop(1, '#050608');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 190, 190);
+    ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(95, 95, 76, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#E8B54C';
+    ctx.beginPath(); ctx.moveTo(104, 42); ctx.lineTo(74, 100); ctx.lineTo(96, 100); ctx.lineTo(86, 148); ctx.lineTo(116, 90); ctx.lineTo(94, 90); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#F3F5F8'; ctx.font = '700 15px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(txt.slice(0, 14), 95, 174);
+  } else if (kind === 'cyber') {
+    ctx.strokeStyle = '#60A5FA'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(95, 95, 80, 0.25 * Math.PI, 1.75 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(95, 95, 66, 0.75 * Math.PI, 2.05 * Math.PI); ctx.stroke();
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px monospace'; ctx.textAlign = 'center';
+    ctx.fillText(activeProfile.maxWatts + 'W', 95, 96);
+    ctx.fillStyle = '#E8B54C'; ctx.font = '600 12px monospace';
+    ctx.fillText(txt.slice(0, 14), 95, 120);
+  } else {
+    ctx.strokeStyle = 'rgba(232,181,76,0.75)'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(14, 14, 162, 162);
+    ctx.fillStyle = '#E8B54C'; ctx.font = '600 11px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('AOHI · ' + activeProfile.maxWatts + 'W', 95, 66);
+    ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px sans-serif';
+    ctx.fillText(txt.slice(0, 12), 95, 108);
+    ctx.fillStyle = '#9FA7B8'; ctx.font = '500 11px monospace';
+    ctx.fillText('STANDBY', 95, 142);
+  }
+  const gifBytes = encodeCanvasToGif89a(cv);
+  setPreparedGif(gifBytes, `Mẫu ${kind.toUpperCase()}`, null);
+}
+
+if ($('gifFileInput')) {
+  $('gifFileInput').addEventListener('change', async e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const ab = await file.arrayBuffer();
+      const raw = new Uint8Array(ab);
+      const info = inspectGif89a(raw);
+      if (info && info.valid190) {
+        const url = URL.createObjectURL(new Blob([raw], { type: 'image/gif' }));
+        setPreparedGif(raw, file.name, url);
+        showToast('Đã nạp GIF động 190×190 nguyên bản!');
+      } else {
+        // Auto center-crop & encode any JPG/PNG/WebP/non-190 GIF to 190x190 GIF89a
+        const imgUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const cv = $('gifPreviewCanvas');
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 190, 190);
+          const side = Math.min(img.width, img.height);
+          const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, 190, 190);
+          URL.revokeObjectURL(imgUrl);
+          const gifBytes = encodeCanvasToGif89a(cv);
+          setPreparedGif(gifBytes, file.name + ' (đã nén 190×190)', null);
+          showToast(`Đã tự động cắt & nén ${file.name} thành GIF89a 190×190!`);
+        };
+        img.onerror = () => { URL.revokeObjectURL(imgUrl); showToast('Không đọc được file ảnh này.'); };
+        img.src = imgUrl;
+      }
+    } catch (err) {
+      showToast('Lỗi đọc ảnh: ' + err.message);
+    }
+    e.target.value = '';
+  });
+}
+document.querySelectorAll('[data-gifpreset]').forEach(b => b.addEventListener('click', () => drawBuiltInStandby(b.dataset.gifpreset)));
+if ($('btnGenSignGif')) $('btnGenSignGif').addEventListener('click', () => drawBuiltInStandby('minimal', $('gifSignText').value));
+
+// Hardware Keep Charger Screen On (Tag 0x1A confirmed)
+if ($('optChargerAwake')) {
+  $('optChargerAwake').addEventListener('change', e => {
+    const val = e.target.checked ? 1 : 0;
+    if (demoTimer) { S[0x1A] = val; showToast(`Demo: Màn hình củ sạc ${val ? 'luôn sáng' : 'tự tắt chờ'}`); return; }
+    if (!isOnline || !txChar) { e.target.checked = !e.target.checked; showToast('Hãy kết nối củ sạc trước.'); return; }
+    sendFrame(5, [0x1A, 0x01, val]);
+    showToast(`Đã gửi lệnh giữ màn hình củ sạc: ${val ? 'BẬT' : 'TẮT'} (Tag 0x1A)`);
+  });
+}
+
+function onOtaRxFrame(cmd, payload, status) {
+  if (!otaWaiter || otaWaiter.cmd !== cmd) return;
+  const w = otaWaiter;
+  otaWaiter = null;
+  clearTimeout(w.timer);
+  w.resolve({ payload, status });
+}
+
+function waitOtaReply(cmd, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (otaWaiter && otaWaiter.cmd === cmd) otaWaiter = null;
+      reject(new Error(`Quá thời gian chờ phản hồi CMD 0x0${cmd} (${Math.round(timeoutMs / 1000)}s)`));
+    }, timeoutMs);
+    otaWaiter = { cmd, resolve, reject, timer };
+  });
+}
+
+async function writeOtaFrameRaw(cmd, payloadArr) {
+  const pkt = buildFrame(seq++, cmd, payloadArr);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const props = txChar.properties;
+      if ((!props || props.writeWithoutResponse) && typeof txChar.writeValueWithoutResponse === 'function') {
+        await txChar.writeValueWithoutResponse(pkt);
+      } else if (typeof txChar.writeValueWithResponse === 'function') {
+        await txChar.writeValueWithResponse(pkt);
+      } else {
+        await txChar.writeValue(pkt);
+      }
+      txFrames++;
+      return;
+    } catch (err) {
+      if (attempt === 2) throw err;
+      await new Promise(r => setTimeout(r, 500));
+    }
+  }
+}
+
+async function flashStandbyGif() {
+  if (!preparedGifBytes) return showToast('Hãy chọn hoặc tạo ảnh chờ 190×190 trước.');
+  if (otaBusy) return;
+  if (!demoTimer && (!isOnline || !txChar)) return showToast('Hãy kết nối với củ sạc (hoặc bật Demo để thử nghiệm).');
+
+  otaBusy = true; otaCancelReq = false;
+  $('btnFlashGif').disabled = true;
+  $('btnCancelGif').style.display = 'inline-flex';
+  const setUi = (pct, msg, pill, cls = 't-pill warm') => {
+    if ($('gifProgFill')) $('gifProgFill').style.width = `${Math.min(100, Math.max(0, pct))}%`;
+    if ($('gifProgText')) $('gifProgText').textContent = msg;
+    if ($('gifStatusPill')) { $('gifStatusPill').textContent = pill; $('gifStatusPill').className = cls; }
+  };
+
+  try {
+    const raw = preparedGifBytes;
+    const sum32 = computeGifSum32(raw);
+    const sendData = new Uint8Array(raw.length + 4);
+    sendData.set(raw, 0);
+    sendData.set(u32LeBytes(sum32), raw.length);
+    const totalChunks = Math.ceil(sendData.length / 128);
+    const paceMs = Number($('gifPaceSel')?.value) || 20;
+
+    if (demoTimer) {
+      setUi(5, 'Demo: CMD 0x07 xóa vùng nhớ Flash…', 'Xóa Flash');
+      await new Promise(r => setTimeout(r, 700));
+      for (let i = 0; i < Math.min(totalChunks, 25); i++) {
+        if (otaCancelReq) throw new Error('Đã hủy bởi người dùng');
+        const p = Math.round(((i + 1) / Math.min(totalChunks, 25)) * 90) + 5;
+        setUi(p, `Demo: Đang gửi gói ${Math.round(((i + 1) / Math.min(totalChunks, 25)) * totalChunks)}/${totalChunks}…`, `${p}%`);
+        await new Promise(r => setTimeout(r, 60));
+      }
+      setUi(100, `Demo hoàn tất! Checksum 0x${sum32.toString(16).toUpperCase()} hợp lệ.`, 'Thành công', 't-pill ok');
+      showToast('Mô phỏng nạp ảnh chờ thành công!');
+      return;
+    }
+
+    // Step 1: CMD 0x07 Begin (upgradeType = 0x03 for GIF, totalSize u32 LE)
+    setUi(3, `Bước 1/3: Gửi CMD 0x07 (${sendData.length} B) — đang xóa Flash (chờ tối đa 45s)…`, 'Xóa Flash');
+    const startAckP = waitOtaReply(7, 45000);
+    await writeOtaFrameRaw(7, [0x03, ...u32LeBytes(sendData.length)]);
+    const startAck = await startAckP;
+    if (startAck.status !== 0) throw new Error(`Củ sạc từ chối CMD 0x07 (status=${startAck.status})`);
+
+    // Step 2: CMD 0x08 Stream 128-byte chunks (16-byte aligned zero padding, 0 RX acks)
+    for (let idx = 0, offset = 0; offset < sendData.length; idx++, offset += 128) {
+      if (otaCancelReq) throw new Error('Đã hủy bởi người dùng');
+      const chunk = sendData.subarray(offset, Math.min(sendData.length, offset + 128));
+      const pad = (16 - (chunk.length & 0x0F)) & 0x0F;
+      const payload = new Uint8Array(4 + chunk.length + pad);
+      payload.set(u32LeBytes(offset), 0);
+      payload.set(chunk, 4);
+      await writeOtaFrameRaw(8, payload);
+      if (idx % 4 === 0 || idx === totalChunks - 1) {
+        const pct = Math.round(((idx + 1) / totalChunks) * 90) + 5;
+        setUi(pct, `Bước 2/3: Đang gửi ${idx + 1}/${totalChunks} gói (${(offset / 1024).toFixed(1)} KiB)…`, `${pct}%`);
+      }
+      if (paceMs > 0) await new Promise(r => setTimeout(r, paceMs));
+    }
+
+    // Step 3: Settle 500ms + CMD 0x09 Finish & Verify 4-byte LE checksum
+    setUi(97, 'Bước 3/3: Gửi CMD 0x09 — củ sạc đang kiểm tra checksum & lưu ảnh…', 'Xác thực');
+    await new Promise(r => setTimeout(r, 500));
+    const endTimeout = Math.max(45000, totalChunks * 80 + 45000);
+    const endAckP = waitOtaReply(9, endTimeout);
+    await writeOtaFrameRaw(9, []);
+    const endAck = await endAckP;
+    const okByte = endAck.payload && endAck.payload.length > 0 ? endAck.payload[0] : 0;
+    if (endAck.status !== 0 || okByte !== 1) {
+      throw new Error(`Xác thực ảnh thất bại (status=${endAck.status}, code=${okByte}). Hãy thử nhịp chậm 55ms.`);
+    }
+
+    setUi(100, `Đã đổi ảnh chờ thành công! (${preparedGifLabel})`, 'Thành công', 't-pill ok');
+    showToast('Đổi ảnh chờ màn hình củ sạc thành công!');
+    speakAlert('Đã đổi ảnh chờ màn hình củ sạc thành công.');
+    addPdEvent('GIF', `Đã nạp ảnh chờ: ${preparedGifLabel} (${(raw.length / 1024).toFixed(1)} KiB)`, 'ok');
+  } catch (err) {
+    setUi(0, 'Lỗi nạp ảnh: ' + err.message, 'Thất bại', 't-pill hot');
+    showToast('Lỗi nạp ảnh chờ: ' + err.message);
+  } finally {
+    otaBusy = false; otaCancelReq = false;
+    if (otaWaiter) { clearTimeout(otaWaiter.timer); otaWaiter = null; }
+    $('btnFlashGif').disabled = !preparedGifBytes;
+    $('btnCancelGif').style.display = 'none';
+    if (isOnline && txChar) {
+      setTimeout(() => { sendFrame(1); sendFrame(4); }, 300);
+    }
+  }
+}
+if ($('btnFlashGif')) $('btnFlashGif').addEventListener('click', flashStandbyGif);
+if ($('btnCancelGif')) $('btnCancelGif').addEventListener('click', () => { otaCancelReq = true; });
+// Render initial AOHI Gold preview cleanly on startup
+setTimeout(() => { if ($('gifPreviewCanvas') && !preparedGifBytes) drawBuiltInStandby('aohi', 'AOHI PRO'); }, 120);
 
 applyProfile('C024');
 applyWebLanguage(appLang);
