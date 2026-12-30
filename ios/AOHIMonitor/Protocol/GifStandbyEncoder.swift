@@ -22,12 +22,51 @@ enum GifStandbyEncoder {
     }
 
     static func isValid190Gif89a(_ raw: Data) -> Bool {
-        guard raw.count >= 14, raw.count <= otaGifMaxBytes else { return false }
-        let bytes = [UInt8](raw.prefix(10))
+        guard raw.count >= 782, raw.count <= otaGifMaxBytes else { return false }
+        let bytes = [UInt8](raw)
         guard let sig = String(bytes: bytes[0..<6], encoding: .ascii), sig == "GIF89a" else { return false }
         let w = Int(bytes[6]) | (Int(bytes[7]) << 8)
         let h = Int(bytes[8]) | (Int(bytes[9]) << 8)
-        return w == canvasSize && h == canvasSize && raw.last == 0x3B
+        let packed = bytes[10]
+        guard w == canvasSize, h == canvasSize else { return false }
+        guard (packed & 0x80) != 0 && (packed & 0x07) == 7 else { return false }
+
+        var pos = 13 + 256 * 3
+        var frames = 0
+        while pos < bytes.count {
+            let intro = bytes[pos]
+            pos += 1
+            if intro == 0x3B {
+                return frames >= 1
+            } else if intro == 0x21 {
+                if pos >= bytes.count { return false }
+                pos += 1
+                while pos < bytes.count {
+                    let subLen = Int(bytes[pos])
+                    pos += 1
+                    if subLen == 0 { break }
+                    pos += subLen
+                }
+            } else if intro == 0x2C {
+                if pos + 9 >= bytes.count { return false }
+                let flags = bytes[pos + 8]
+                if (flags & 0x80) != 0 { return false } // Local Color Table forbidden
+                if (flags & 0x40) != 0 { return false } // Interlaced forbidden
+                pos += 9
+                if pos >= bytes.count { return false }
+                pos += 1 // LZW min code size
+                while pos < bytes.count {
+                    let subLen = Int(bytes[pos])
+                    pos += 1
+                    if subLen == 0 { break }
+                    pos += subLen
+                }
+                frames += 1
+            } else {
+                return false
+            }
+        }
+        return false
     }
 
     static func buildStartPayload(sendDataLen: Int) -> Data {
@@ -124,6 +163,52 @@ enum GifStandbyEncoder {
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 24, weight: .bold), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
                 (txt as NSString).draw(in: CGRect(x: 10, y: 108, width: 170, height: 22),
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: gold, .paragraphStyle: pStyle])
+            } else if kind == "pulse" {
+                for r in 0..<3 {
+                    let frac = (phase + CGFloat(r) / 3.0).truncatingRemainder(dividingBy: 1.0)
+                    let rad = 22.0 + frac * 70.0
+                    let alpha = max(0.08, 1.0 - frac)
+                    gold.withAlphaComponent(alpha * 0.75).setStroke()
+                    let ring = UIBezierPath(ovalIn: CGRect(x: 95 - rad, y: 95 - rad, width: rad * 2, height: rad * 2))
+                    ring.lineWidth = 2.4; ring.stroke()
+                }
+                let wave = UIBezierPath()
+                for x in stride(from: 18, through: 172, by: 3) {
+                    let t = CGFloat(x - 18) / 154.0
+                    let env = sin(t * .pi)
+                    let y = 95.0 - sin(t * 4.0 * .pi - phase * 2.0 * .pi) * 28.0 * env
+                    if x == 18 { wave.move(to: CGPoint(x: CGFloat(x), y: y)) }
+                    else { wave.addLine(to: CGPoint(x: CGFloat(x), y: y)) }
+                }
+                mint.setStroke(); wave.lineWidth = 3.0; wave.stroke()
+                ("\(maxWatts)W PULSE" as NSString).draw(in: CGRect(x: 8, y: 24, width: 174, height: 18),
+                    withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 11, weight: .bold), .foregroundColor: gold, .paragraphStyle: pStyle])
+                (txt as NSString).draw(in: CGRect(x: 8, y: 152, width: 174, height: 22),
+                    withAttributes: [.font: UIFont.boldSystemFont(ofSize: 14), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
+            } else if kind == "matrix" {
+                let cols = 10
+                let chars = ["0", "1", "A", "W", "V", "9", "7", "F"]
+                for col in 0..<cols {
+                    let x = 14 + col * 17
+                    let head = ((phase * 16.0 + CGFloat((col * 5) % 13)).truncatingRemainder(dividingBy: 14.0))
+                    for row in 0..<11 {
+                        let dist = (head - CGFloat(row) + 14.0).truncatingRemainder(dividingBy: 14.0)
+                        guard dist < 5.0 else { continue }
+                        let alpha = max(0.15, 1.0 - dist / 5.0)
+                        let colr = dist < 1.0 ? UIColor.white : gold.withAlphaComponent(alpha * 0.85)
+                        let ch = chars[(col * 3 + row + Int(phase * 16)) % chars.count]
+                        (ch as NSString).draw(at: CGPoint(x: CGFloat(x), y: CGFloat(10 + row * 16)),
+                            withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .bold), .foregroundColor: colr])
+                    }
+                }
+                UIColor(red: 0.02, green: 0.024, blue: 0.031, alpha: 0.82).setFill()
+                let box = UIBezierPath(roundedRect: CGRect(x: 24, y: 68, width: 142, height: 56), cornerRadius: 10)
+                box.fill()
+                gold.setStroke(); box.lineWidth = 1.6; box.stroke()
+                (String(txt.prefix(12)) as NSString).draw(in: CGRect(x: 26, y: 76, width: 138, height: 22),
+                    withAttributes: [.font: UIFont.boldSystemFont(ofSize: 16), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
+                ("\(maxWatts)W · GAN" as NSString).draw(in: CGRect(x: 26, y: 100, width: 138, height: 16),
+                    withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 10.5, weight: .semibold), .foregroundColor: gold, .paragraphStyle: pStyle])
             } else {
                 gold.withAlphaComponent(0.45 + pulse * 0.55).setStroke()
                 let frame = UIBezierPath(rect: CGRect(x: 14, y: 14, width: 162, height: 162))
@@ -150,13 +235,14 @@ enum GifStandbyEncoder {
         }
     }
 
-    static func encodeImageToGif89a(_ src: UIImage) -> Data {
-        encodeImagesToGif89a([src], delayCs: 10)
+    static func encodeImageToGif89a(_ src: UIImage, brightnessPct: Int = 0) -> Data {
+        encodeImagesToGif89a([src], delayCs: 10, brightnessPct: brightnessPct)
     }
 
-    static func encodeImagesToGif89a(_ frames: [UIImage], delayCs: Int = 7) -> Data {
+    static func encodeImagesToGif89a(_ frames: [UIImage], delayCs: Int = 7, brightnessPct: Int = 0) -> Data {
         guard !frames.isEmpty else { return Data() }
         let w = canvasSize, h = canvasSize
+        let gain: Float = max(0.4, min(1.6, 1.0 + Float(brightnessPct) / 100.0))
 
         // 256-color Global Color Table (6x7x6 cube + 4 extra grays)
         var pal = [UInt8](repeating: 0, count: 256 * 3)
@@ -202,9 +288,9 @@ enum GifStandbyEncoder {
             }
 
             for i in 0..<(w * h) {
-                buf[i * 3] = Float(rgba[i * 4])
-                buf[i * 3 + 1] = Float(rgba[i * 4 + 1])
-                buf[i * 3 + 2] = Float(rgba[i * 4 + 2])
+                buf[i * 3] = min(255, Float(rgba[i * 4]) * gain)
+                buf[i * 3 + 1] = min(255, Float(rgba[i * 4 + 1]) * gain)
+                buf[i * 3 + 2] = min(255, Float(rgba[i * 4 + 2]) * gain)
             }
 
             for y in 0..<h {

@@ -201,6 +201,12 @@ data class AohiUiState(
     val otaStatusText: String = "Chưa chọn ảnh chờ",
     val otaLabel: String = "",
     val otaSizeBytes: Int = 0,
+    val otaBrightnessPct: Int = 0,
+    val otaDelayCs: Int = 7,
+    val otaPaceMs: Long = 22L,
+    val negotiatedMtu: Int = 0,
+    val savedCables: List<SavedCableRecord> = emptyList(),
+    val hasSavedCustomPreset: Boolean = false,
     val toastMessage: String? = null
 ) {
     val isEn: Boolean get() = language == "en"
@@ -452,6 +458,8 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             simpleUiMode = prefs.getBoolean("simple_ui", false),
             voiceAlertsEnabled = prefs.getBoolean("voice_tts", false),
             autoRules = loadAutoRulesFromPrefs(),
+            savedCables = loadSavedCablesFromPrefs(),
+            hasSavedCustomPreset = !prefs.getString("custom_watt_preset", "").isNullOrBlank(),
             standbySavedWh = prefs.getFloat("saved_wh", 0f).toDouble(),
             hotThresholdC = prefs.getInt("hot_c", 60),
             thermalAutoProtect = prefs.getBoolean("tguard", true),
@@ -890,6 +898,9 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
         @SuppressLint("MissingPermission")
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                mainHandler.post { _uiState.update { it.copy(negotiatedMtu = mtu) } }
+            }
             gatt.discoverServices()
         }
 
@@ -1014,7 +1025,9 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { st ->
                     val newProf = when {
                         model.contains("C025", true) -> ChargerProfile.C025
+                        model.contains("310", true) -> ChargerProfile.P310
                         model.contains("P017", true) -> ChargerProfile.P017
+                        model.contains("100", true) -> ChargerProfile.P100
                         model.contains("C024", true) -> ChargerProfile.C024
                         else -> st.profile
                     }
@@ -1050,10 +1063,8 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 val t = AohiProtocol.parseTlvRaw(payload)
                 val fws = t.mapValues { AohiProtocol.toAscii(it.value) }
                 _uiState.update { st ->
-                    st.copy(
-                        profile = if (t.containsKey(4)) ChargerProfile.C025 else st.profile,
-                        deviceInfo = st.deviceInfo.copy(portFws = fws)
-                    )
+                    val prof = if (t.containsKey(4) && st.profile.ports.size < 4) ChargerProfile.C025 else st.profile
+                    st.copy(profile = prof, deviceInfo = st.deviceInfo.copy(portFws = fws))
                 }
                 appendLog(false, cmd, payload, "MCU ${fws.size} cổng")
             }
@@ -1061,7 +1072,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 pollInFlight = false
                 val delta = AohiProtocol.parseTlvUint(payload)
                 _uiState.update { st ->
-                    val prof = if (delta.containsKey(0x15) || delta.containsKey(0x19)) ChargerProfile.C025 else st.profile
+                    val prof = if ((delta.containsKey(0x15) || delta.containsKey(0x19)) && st.profile.ports.size < 4) ChargerProfile.C025 else st.profile
                     st.copy(profile = prof, registers = st.registers + delta)
                 }
                 applyTelemetrySnapshot(now)
@@ -1071,6 +1082,10 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(pendingPortSwitch = null) }
                 when (status) {
                     0 -> appendLog(false, cmd, payload, "ACK CMD 5 OK")
+                    0x01 -> {
+                        appendLog(false, cmd, payload, "CMD 5 none (0x01)")
+                        showToast("Củ sạc phản hồi không thay đổi / none (0x01).")
+                    }
                     0x05 -> {
                         appendLog(false, cmd, payload, "ERR 0x05 Quá nhiệt")
                         showToast("Củ sạc báo quá nhiệt phần cứng (status=0x05)!")
@@ -1085,13 +1100,26 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         showToast("Củ sạc phản hồi lỗi phần cứng (0x%02X)".format(status))
                     }
                 }
-                if (_uiState.value.connState == ConnState.CONNECTED) requestTelemetry(force = true)
+                if (_uiState.value.connState == ConnState.CONNECTED && !_uiState.value.otaBusy) requestTelemetry(force = true)
             }
             6 -> {
                 lastCmd6RxMs = now
                 if (_uiState.value.connState == ConnState.CONNECTED && !_uiState.value.otaBusy) {
                     _uiState.update { it.copy(syncBadge = if (it.ecoMode) "Eco · cmd=6" else "Tức thì · cmd=6") }
-                    requestTelemetry(force = false)
+                    if (payload.size >= 3) {
+                        val delta = AohiProtocol.parseTlvUint(payload)
+                        if (delta.isNotEmpty()) {
+                            _uiState.update { st ->
+                                val prof = if ((delta.containsKey(0x15) || delta.containsKey(0x19)) && st.profile.ports.size < 4) ChargerProfile.C025 else st.profile
+                                st.copy(profile = prof, registers = st.registers + delta)
+                            }
+                            applyTelemetrySnapshot(now)
+                        } else {
+                            requestTelemetry(force = false)
+                        }
+                    } else {
+                        requestTelemetry(force = false)
+                    }
                 }
             }
             7, 8, 9 -> {
@@ -1709,7 +1737,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "7.3.0")
+                            put("version", "7.4.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)
@@ -2200,7 +2228,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
 
     fun buildCsv(): String {
         val st = _uiState.value
-        val is4 = st.profile == ChargerProfile.C025
+        val is4 = st.profile.ports.contains(PortId.C3)
         val sb = StringBuilder("\uFEFF")
         sb.appendLine(
             if (is4) "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),C3 (V),C3 (A),C3 (W),A (V),A (A),A (W)"
@@ -2747,12 +2775,25 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         showToast("Đã gửi lệnh giữ màn hình củ sạc: ${if (enabled) "BẬT" else "TẮT"} (Tag 0x1A)")
     }
 
+    fun setOtaStudioOptions(brightnessPct: Int? = null, delayCs: Int? = null, paceMs: Long? = null) {
+        _uiState.update {
+            it.copy(
+                otaBrightnessPct = brightnessPct ?: it.otaBrightnessPct,
+                otaDelayCs = delayCs ?: it.otaDelayCs,
+                otaPaceMs = paceMs ?: it.otaPaceMs
+            )
+        }
+    }
+
     fun preparePresetStandby(kind: String, customText: String) {
+        val st = _uiState.value
+        val maxW = st.profile.maxWatts.toInt()
+        val delayCs = st.otaDelayCs
+        val bright = st.otaBrightnessPct
         Thread {
             try {
-                val maxW = _uiState.value.profile.maxWatts.toInt()
                 val frames = GifStandbyEncoder.generateAnimatedPresetFrames(kind, customText, maxW, frameCount = 16)
-                val gif = GifStandbyEncoder.encodeBitmapsToGif89a(frames, delayCs = 7)
+                val gif = GifStandbyEncoder.encodeBitmapsToGif89a(frames, delayCs = delayCs, brightnessPct = bright)
                 preparedGifBytes = gif
                 val chunks = (gif.size + 4 + 127) / 128
                 _uiState.update {
@@ -2760,7 +2801,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         otaLabel = "Mẫu động ${kind.uppercase()} (16f)",
                         otaSizeBytes = gif.size,
                         otaProgress = 0f,
-                        otaStatusText = "Sẵn sàng · %.1f KiB · %d gói (16 khung 190×190)".format(gif.size / 1024.0, chunks)
+                        otaStatusText = "Sẵn sàng · %.1f KiB · %d gói (16f · %dms)".format(gif.size / 1024.0, chunks, delayCs * 10)
                     )
                 }
                 showToast("Đã tạo ảnh chờ động ${kind.uppercase()} (16 khung · %.1f KiB)".format(gif.size / 1024.0))
@@ -2770,7 +2811,31 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         }.start()
     }
 
-    // MARK: - v7.2.0 Hardware Port Wattage Cap (Custom Mode), 2-in-1 Mode & Factory Reset (CMD 0x0A)
+    fun sharePreparedGif(context: android.content.Context, ext: String) {
+        val raw = preparedGifBytes
+        if (raw == null || raw.isEmpty()) {
+            showToast("Hãy chọn hoặc tạo ảnh chờ 190×190 trước.")
+            return
+        }
+        try {
+            val dir = java.io.File(context.cacheDir, "exports").apply { mkdirs() }
+            val fname = "aohi-standby-190x190.$ext"
+            val outFile = java.io.File(dir, fname)
+            outFile.writeBytes(raw)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = if (ext == "gif") "image/gif" else "application/octet-stream"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, fname)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(intent, "Lưu / Chia sẻ $fname").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            showToast("Không xuất được file .$ext: ${e.message}")
+        }
+    }
+
+    // MARK: - v7.2.0 / v7.4.0 Hardware Port Wattage Cap, Custom Presets, 2-in-1 Mode & Factory Reset
     fun setPortWattCap(port: PortId, watts: Double) {
         lastManualControlMs = System.currentTimeMillis()
         val st = _uiState.value
@@ -2799,7 +2864,6 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             showToast("Hãy kết nối với củ sạc trước khi đặt giới hạn công suất.")
             return
         }
-        // TLV: Mode = Custom (0x01,0x01,0x03) + Port Cap (capTag, 0x04, u32 BE in 0.1W)
         val payload = byteArrayOf(
             0x01, 0x01, 0x03,
             capTag.toByte(), 0x04,
@@ -2817,6 +2881,136 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         }
         addPdEvent("CUSTOM", "Đặt giới hạn ${port.label} = ${clampedW.toInt()}W ($tagHex)", "info")
         showToast("Đã gửi giới hạn ${port.label} = ${clampedW.toInt()}W (Custom Mode · $tagHex)")
+    }
+
+    fun applyCustomWattPreset(caps: Map<PortId, Double>, label: String) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        if (st.safetyLocked) {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để áp dụng hồ sơ.")
+            return
+        }
+        val outBytes = ArrayList<Byte>(32)
+        outBytes.add(0x01); outBytes.add(0x01); outBytes.add(0x03)
+        val newCaps = st.portCapWatts.toMutableMap()
+        val newRegs = st.registers.toMutableMap()
+        val summary = mutableListOf<String>()
+        for (p in st.profile.ports) {
+            val req = caps[p] ?: continue
+            val clamped = req.coerceIn(5.0, p.maxWatts(st.profile).toDouble())
+            val val10 = (clamped * 10.0).roundToInt()
+            val capTag = p.capTag(st.profile)
+            outBytes.add(capTag.toByte()); outBytes.add(0x04)
+            outBytes.add(((val10 ushr 24) and 0xFF).toByte())
+            outBytes.add(((val10 ushr 16) and 0xFF).toByte())
+            outBytes.add(((val10 ushr 8) and 0xFF).toByte())
+            outBytes.add((val10 and 0xFF).toByte())
+            newCaps[p] = clamped
+            newRegs[capTag] = val10.toLong()
+            summary.add("${p.code}:${clamped.toInt()}W")
+        }
+        if (st.connState == ConnState.DEMO) {
+            newRegs[1] = 3L
+            _uiState.update { it.copy(currentMode = ChargerMode.CUSTOM, portCapWatts = newCaps, registers = newRegs) }
+            showToast("Demo Custom [$label]: ${summary.joinToString(" · ")}")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi áp dụng hồ sơ.")
+            return
+        }
+        sendFrame(5, outBytes.toByteArray())
+        _uiState.update { it.copy(pendingMode = ChargerMode.CUSTOM, portCapWatts = newCaps) }
+        addPdEvent("CUSTOM", "Hồ sơ $label: ${summary.joinToString(" · ")}", "info")
+        showToast("Đã gửi hồ sơ [$label]: ${summary.joinToString(" · ")}")
+    }
+
+    fun saveCurrentCustomWattPreset() {
+        val st = _uiState.value
+        val obj = JSONObject()
+        val summary = mutableListOf<String>()
+        for (p in st.profile.ports) {
+            val w = (st.portCapWatts[p] ?: p.maxWatts(st.profile).toDouble()).roundToInt()
+            obj.put(p.code, w)
+            summary.add("${p.code}:${w}W")
+        }
+        prefs.edit().putString("custom_watt_preset", obj.toString()).apply()
+        _uiState.update { it.copy(hasSavedCustomPreset = true) }
+        showToast("Đã lưu hồ sơ \"Của tôi\": ${summary.joinToString(" · ")}")
+    }
+
+    fun applySavedCustomWattPreset() {
+        val raw = prefs.getString("custom_watt_preset", "") ?: ""
+        if (raw.isBlank()) return
+        try {
+            val obj = JSONObject(raw)
+            val map = mutableMapOf<PortId, Double>()
+            for (p in PortId.entries) {
+                if (obj.has(p.code)) map[p] = obj.getDouble(p.code)
+            }
+            if (map.isNotEmpty()) applyCustomWattPreset(map, "Của tôi")
+        } catch (_: Exception) {}
+    }
+
+    // MARK: - Cable Vault (Sổ đo & xếp hạng dây cáp)
+    fun saveBenchCableToVault(slot: String, customName: String) {
+        val st = _uiState.value
+        val res = if (slot == "A") st.benchSlotA else st.benchSlotB
+        if (res == null) {
+            showToast("Hãy đo Cáp $slot (10s) trước khi lưu.")
+            return
+        }
+        val cleanName = customName.trim().take(28).ifEmpty { "Cáp $slot (${sessionFmt.format(Date())})" }
+        val rec = SavedCableRecord(
+            id = UUID.randomUUID().toString(),
+            name = cleanName,
+            avgW = res.avgW,
+            peakW = res.peakW,
+            rippleV = res.rippleV,
+            grade = res.grade,
+            score = res.score
+        )
+        val updated = (listOf(rec) + st.savedCables).take(20)
+        saveSavedCablesToPrefs(updated)
+        _uiState.update { it.copy(savedCables = updated) }
+        showToast("Đã lưu \"$cleanName\" vào Sổ đo cáp (${res.score}/100)!")
+    }
+
+    fun deleteSavedCable(id: String) {
+        val updated = _uiState.value.savedCables.filterNot { it.id == id }
+        saveSavedCablesToPrefs(updated)
+        _uiState.update { it.copy(savedCables = updated) }
+    }
+
+    private fun saveSavedCablesToPrefs(list: List<SavedCableRecord>) {
+        val arr = JSONArray()
+        for (c in list) {
+            arr.put(JSONObject().apply {
+                put("id", c.id); put("n", c.name); put("aw", c.avgW); put("pw", c.peakW)
+                put("rv", c.rippleV); put("g", c.grade); put("s", c.score)
+            })
+        }
+        prefs.edit().putString("cable_vault_v1", arr.toString()).apply()
+    }
+
+    private fun loadSavedCablesFromPrefs(): List<SavedCableRecord> {
+        val raw = prefs.getString("cable_vault_v1", "") ?: ""
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                SavedCableRecord(
+                    id = o.optString("id", UUID.randomUUID().toString()),
+                    name = o.optString("n", "Cáp USB-C"),
+                    avgW = o.optDouble("aw", 0.0),
+                    peakW = o.optDouble("pw", 0.0),
+                    rippleV = o.optDouble("rv", 0.0),
+                    grade = o.optString("g", "Cáp 3A"),
+                    score = o.optInt("s", 50)
+                )
+            }
+        } catch (_: Exception) { emptyList() }
     }
 
     fun setPowerBankMode(mode: Int) {
@@ -2867,20 +3061,21 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun prepareStandbyImageFromUri(context: android.content.Context, uri: Uri) {
+        val bright = _uiState.value.otaBrightnessPct
         Thread {
             try {
                 val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Không đọc được file ảnh")
                 val gif: ByteArray
                 val lbl: String
-                if (GifStandbyEncoder.isValid190Gif89a(raw)) {
+                if (GifStandbyEncoder.isValid190Gif89a(raw) && bright == 0) {
                     gif = raw
-                    lbl = "GIF động 190×190"
+                    lbl = "GIF/.bin chuẩn 190×190 (0xF7)"
                 } else {
                     val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size)
-                        ?: throw IllegalStateException("Định dạng ảnh không hỗ trợ")
-                    gif = GifStandbyEncoder.encodeBitmapToGif89a(bmp)
-                    lbl = "Ảnh đã nén 190×190"
+                        ?: throw IllegalStateException("Định dạng ảnh / .bin không hợp lệ")
+                    gif = GifStandbyEncoder.encodeBitmapToGif89a(bmp, brightnessPct = bright)
+                    lbl = "Ảnh đã chuẩn hóa 0xF7"
                 }
                 if (gif.size > GifStandbyEncoder.OTA_GIF_MAX_BYTES) {
                     throw IllegalStateException("Ảnh vượt quá giới hạn 1.5 MiB")
@@ -2906,6 +3101,38 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         otaCancelRequested = true
     }
 
+    @SuppressLint("MissingPermission")
+    private fun writeOtaFrameWithRetry(cmd: Int, payload: ByteArray): Boolean {
+        val frame = AohiProtocol.buildFrame(seq++, cmd, payload)
+        for (attempt in 0 until 3) {
+            val gatt = activeGatt ?: return false
+            val tx = txChar ?: return false
+            val writeType = if ((tx.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0) {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            }
+            val ok = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(tx, frame, writeType) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    tx.writeType = writeType
+                    @Suppress("DEPRECATION")
+                    tx.value = frame
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(tx)
+                }
+            } catch (_: Exception) { false }
+            if (ok) {
+                _uiState.update { it.copy(txCount = it.txCount + 1) }
+                return true
+            }
+            if (attempt < 2) Thread.sleep(500)
+        }
+        return false
+    }
+
     fun flashStandbyGif(paceMs: Long = 22L) {
         val raw = preparedGifBytes
         if (raw == null || raw.isEmpty()) {
@@ -2917,6 +3144,9 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         if (st.connState != ConnState.DEMO && (st.connState != ConnState.CONNECTED || txChar == null)) {
             showToast("Hãy kết nối với củ sạc (hoặc bật Demo để thử nghiệm).")
             return
+        }
+        if (st.connState == ConnState.CONNECTED && st.negotiatedMtu in 1..143) {
+            showToast("Cảnh báo: ATT MTU (${st.negotiatedMtu}) < 144 byte — khối 141B có thể không truyền hết.")
         }
 
         otaCancelRequested = false
@@ -2949,18 +3179,22 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.copy(otaProgress = 0.04f, otaStatusText = "Bước 1/3: CMD 0x07 xóa Flash (tối đa 45s)…") }
                 val startLatch = CountDownLatch(1)
                 otaWaitCmd = 7; otaWaitLatch = startLatch; otaWaitStatus = -1
-                sendFrame(7, GifStandbyEncoder.buildStartPayload(sendData.size))
+                if (!writeOtaFrameWithRetry(7, GifStandbyEncoder.buildStartPayload(sendData.size))) {
+                    throw IllegalStateException("Lỗi ghi GATT CMD 0x07 (đã thử lại 3 lần)")
+                }
                 if (!startLatch.await(45, TimeUnit.SECONDS)) throw IllegalStateException("Quá hạn chờ CMD 0x07 (45s)")
                 if (otaWaitStatus != 0) throw IllegalStateException("Củ sạc từ chối CMD 0x07 (st=$otaWaitStatus)")
 
-                // Step 2: CMD 0x08 Stream 128B chunks with 16B zero padding
+                // Step 2: CMD 0x08 Stream 128B chunks with 16B zero padding & 3x 500ms retry
                 var offset = 0
                 var idx = 0
                 while (offset < sendData.size) {
                     if (otaCancelRequested) throw IllegalStateException("Đã hủy bởi người dùng")
                     val end = min(sendData.size, offset + 128)
                     val chunk = sendData.copyOfRange(offset, end)
-                    sendFrame(8, GifStandbyEncoder.buildChunkPayload(offset, chunk))
+                    if (!writeOtaFrameWithRetry(8, GifStandbyEncoder.buildChunkPayload(offset, chunk))) {
+                        throw IllegalStateException("Lỗi ghi GATT gói ${idx + 1}/$totalChunks sau 3 lần thử")
+                    }
                     if (idx % 4 == 0 || end == sendData.size) {
                         val p = 0.06f + ((idx + 1).toFloat() / totalChunks.toFloat()) * 0.88f
                         _uiState.update { it.copy(otaProgress = p, otaStatusText = "Bước 2/3: Đang gửi ${idx + 1}/$totalChunks gói…") }
@@ -2975,7 +3209,9 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 Thread.sleep(500)
                 val endLatch = CountDownLatch(1)
                 otaWaitCmd = 9; otaWaitLatch = endLatch; otaWaitStatus = -1; otaWaitPayload = ByteArray(0)
-                sendFrame(9, ByteArray(0))
+                if (!writeOtaFrameWithRetry(9, ByteArray(0))) {
+                    throw IllegalStateException("Lỗi ghi GATT CMD 0x09")
+                }
                 val endTimeoutSec = max(45L, (totalChunks * 80L / 1000L) + 45L)
                 if (!endLatch.await(endTimeoutSec, TimeUnit.SECONDS)) throw IllegalStateException("Quá hạn chờ CMD 0x09")
                 val okByte = if (otaWaitPayload.isNotEmpty()) (otaWaitPayload[0].toInt() and 0xFF) else 0

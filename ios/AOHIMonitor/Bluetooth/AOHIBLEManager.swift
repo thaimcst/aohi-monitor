@@ -208,6 +208,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var otaLabel: String = ""
     @Published var otaSizeBytes: Int = 0
     @Published var otaPreviewImage: UIImage? = nil
+    @Published var otaBrightnessPct: Int = 0
+    @Published var otaDelayCs: Int = 7
+    @Published var otaPaceMs: Int = 22
+    @Published var savedCables: [SavedCableRecord] = []
+    @Published var hasSavedCustomPreset: Bool = false
     private var preparedGifData: Data? = nil
     private var otaCancelReq: Bool = false
     private var otaWaitCmd: UInt8 = 0
@@ -379,6 +384,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         loadDailyEnergy()
         loadClockSchedules()
         loadSavedChargers()
+        if let cd = d.data(forKey: "aohi_cable_vault_v1"),
+           let decoded = try? JSONDecoder().decode([SavedCableRecord].self, from: cd) {
+            savedCables = decoded
+        }
+        hasSavedCustomPreset = (d.data(forKey: "aohi_my_custom_preset_v1") != nil)
 
         parser.onFrame = { [weak self] cmd, payload, _, status in
             self?.handleParsedFrame(cmd: cmd, payload: payload, status: status)
@@ -1341,7 +1351,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
     // MARK: - CSV Export
     func generateCSV() -> String {
-        let is4 = (profile == .c025)
+        let is4 = profile.ports.contains(.c3)
         var lines = [is4
             ? "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),C3 (V),C3 (A),C3 (W),A (V),A (A),A (W)"
             : "Thời gian,Chế độ,Nhiệt độ (°C),Tổng (W),C1 (V),C1 (A),C1 (W),C2 (V),C2 (A),C2 (W),A (V),A (A),A (W)"]
@@ -1386,7 +1396,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     private func startWatchdog() {
         stopWatchdog()
         watchdogTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
-            guard let self = self, self.connectionState.isConnected else { return }
+            guard let self = self, self.connectionState.isConnected, !self.otaBusy else { return }
             let now = Date()
             let fb: TimeInterval = self.ecoMode ? 3.0 : 1.8
             if now.timeIntervalSince(self.lastCmd6RxDate) > fb && now.timeIntervalSince(self.lastCmd4TxDate) >= fb {
@@ -1412,9 +1422,12 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             deviceInfo.firmware = AOHIProtocol.toAscii(t[3])
             deviceInfo.serial = AOHIProtocol.toAscii(t[4])
             deviceInfo.mac = AOHIProtocol.toMac(t[5])
-            if deviceInfo.model.contains("C025") { profile = .c025 }
-            else if deviceInfo.model.contains("P017") { profile = .p017 }
-            else if deviceInfo.model.contains("C024") { profile = .c024 }
+            let mUpper = deviceInfo.model.uppercased()
+            if mUpper.contains("C025") { profile = .c025 }
+            else if mUpper.contains("310") { profile = .p310 }
+            else if mUpper.contains("P017") { profile = .p017 }
+            else if mUpper.contains("100") { profile = .p100 }
+            else if mUpper.contains("C024") { profile = .c024 }
             appendLog(isTX: false, cmd: cmd, payload: payload, note: "\(deviceInfo.model) FW \(deviceInfo.firmware)")
 
         case 2:
@@ -1428,13 +1441,13 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             let t = AOHIProtocol.parseTlvRaw(payload)
             deviceInfo.portFws = [:]
             for (k, v) in t { deviceInfo.portFws[k] = AOHIProtocol.toAscii(v) }
-            if t[4] != nil { profile = .c025 }
+            if t[4] != nil && profile.ports.count < 4 { profile = .c025 }
             appendLog(isTX: false, cmd: cmd, payload: payload, note: "MCU \(deviceInfo.portFws.count) cổng")
 
         case 4:
             pollInFlight = false
             let delta = AOHIProtocol.parseTlvUint(payload)
-            if delta[0x15] != nil || delta[0x19] != nil { profile = .c025 }
+            if (delta[0x15] != nil || delta[0x19] != nil) && profile.ports.count < 4 { profile = .c025 }
             for (k, v) in delta { registers[k] = v }
             applyTelemetrySnapshot(now: now)
             appendLog(isTX: false, cmd: cmd, payload: payload, note: delta.isEmpty ? "không đổi" : "\(delta.count) trường")
@@ -1443,6 +1456,8 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             pendingPortSwitch = nil
             if status == 0 {
                 appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK CMD 5 OK")
+            } else if status == 0x01 {
+                appendLog(isTX: false, cmd: cmd, payload: payload, note: "ST 0x01 Không đổi / trống")
             } else if status == 0x05 {
                 appendLog(isTX: false, cmd: cmd, payload: payload, note: "ERR 0x05 Quá nhiệt")
                 showToast("Củ sạc báo quá nhiệt phần cứng (status=0x05)!")
@@ -1454,11 +1469,23 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                 appendLog(isTX: false, cmd: cmd, payload: payload, note: String(format: "ERR st=0x%02X", status))
                 showToast(String(format: "Củ sạc phản hồi lỗi phần cứng (0x%02X)", status))
             }
-            if connectionState.isConnected { requestTelemetry(force: true) }
+            if connectionState.isConnected && !otaBusy { requestTelemetry(force: true) }
 
         case 6:
             lastCmd6RxDate = now
-            if connectionState.isConnected && !otaBusy {
+            if payload.count >= 3 {
+                let delta = AOHIProtocol.parseTlvUint(payload)
+                if !delta.isEmpty {
+                    if (delta[0x15] != nil || delta[0x19] != nil) && profile.ports.count < 4 { profile = .c025 }
+                    for (k, v) in delta { registers[k] = v }
+                    syncModeBadge = ecoMode ? "Eco · cmd=6" : "Tức thì · cmd=6"
+                    applyTelemetrySnapshot(now: now)
+                    appendLog(isTX: false, cmd: cmd, payload: payload, note: "push \(delta.count) trường")
+                } else if connectionState.isConnected && !otaBusy {
+                    syncModeBadge = ecoMode ? "Eco · cmd=6" : "Tức thì · cmd=6"
+                    requestTelemetry(force: false)
+                }
+            } else if connectionState.isConnected && !otaBusy {
                 syncModeBadge = ecoMode ? "Eco · cmd=6" : "Tức thì · cmd=6"
                 requestTelemetry(force: false)
             }
@@ -1746,7 +1773,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             }
             let payload: [String: Any] = [
                 "app": "AOHI Monitor",
-                "version": "7.3.0",
+                "version": "7.4.0",
                 "event": eventTag,
                 "title": title,
                 "body": body,
@@ -2076,12 +2103,38 @@ extension AOHIBLEManager {
         showToast("Đã gửi lệnh giữ màn hình củ sạc: \(enabled ? "BẬT" : "TẮT") (Tag 0x1A)")
     }
 
+    func setOtaStudioOptions(brightnessPct: Int? = nil, delayCs: Int? = nil, paceMs: Int? = nil) {
+        if let b = brightnessPct { otaBrightnessPct = max(-40, min(40, b)) }
+        if let d = delayCs { otaDelayCs = max(3, min(30, d)) }
+        if let p = paceMs { otaPaceMs = max(15, min(120, p)) }
+    }
+
+    func exportPreparedGifFile(ext: String) -> URL? {
+        guard let raw = preparedGifData, !raw.isEmpty else {
+            showToast("Chưa có ảnh chờ 190×190 để xuất file.")
+            return nil
+        }
+        let cleanExt = (ext == "bin") ? "bin" : "gif"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("aohi-standby-190x190.\(cleanExt)")
+        do {
+            try raw.write(to: url, options: .atomic)
+            showToast("Đã xuất tệp .\(cleanExt) (190×190 · \(String(format: "%.1f", Double(raw.count) / 1024.0)) KiB)")
+            return url
+        } catch {
+            showToast("Lỗi xuất file: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
     func preparePresetStandby(kind: String, customText: String) {
         let maxW = Int(profile.maxWatts)
+        let bright = otaBrightnessPct
+        let delay = otaDelayCs
         DispatchQueue.global(qos: .userInitiated).async {
             let frames = GifStandbyEncoder.generateAnimatedPresetImages(kind: kind, customText: customText, maxWatts: maxW, frameCount: 16)
-            let gif = GifStandbyEncoder.encodeImagesToGif89a(frames, delayCs: 7)
-            let preview = UIImage.animatedImage(with: frames, duration: 1.12) ?? frames.first
+            let gif = GifStandbyEncoder.encodeImagesToGif89a(frames, delayCs: delay, brightnessPct: bright)
+            let dur = max(0.4, Double(frames.count) * Double(delay) / 100.0)
+            let preview = UIImage.animatedImage(with: frames, duration: dur) ?? frames.first
             let chunks = (gif.count + 4 + 127) / 128
             DispatchQueue.main.async {
                 self.preparedGifData = gif
@@ -2089,7 +2142,7 @@ extension AOHIBLEManager {
                 self.otaLabel = "Mẫu động \(kind.uppercased()) (16f)"
                 self.otaSizeBytes = gif.count
                 self.otaProgress = 0
-                self.otaStatusText = String(format: "Sẵn sàng · %.1f KiB · %d gói (16 khung 190×190)", Double(gif.count) / 1024.0, chunks)
+                self.otaStatusText = String(format: "Sẵn sàng · %.1f KiB · %d gói (16f · %dms · sáng %+d%%)", Double(gif.count) / 1024.0, chunks, delay * 10, bright)
                 self.showToast(String(format: "Đã tạo ảnh chờ động %@ (16 khung · %.1f KiB)", kind.uppercased(), Double(gif.count) / 1024.0))
             }
         }
@@ -2135,6 +2188,116 @@ extension AOHIBLEManager {
         showToast("Đã gửi giới hạn \(port.label) = \(Int(clampedW))W (Custom Mode · \(tagHex))")
     }
 
+    // MARK: - v7.4.0 Multi-Port Custom Mode Presets & Cable Vault
+    func applyCustomWattPreset(_ caps: [PortID: Int], label: String) {
+        lastManualControlDate = Date()
+        if safetyLocked {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để áp dụng Preset.")
+            return
+        }
+        var payload: [UInt8] = [0x01, 0x01, 0x03]
+        var appliedParts: [String] = []
+        var clampedMap: [PortID: Double] = [:]
+
+        for p in profile.ports {
+            let maxW = p.maxWatts(for: profile)
+            let reqW = caps[p] ?? Int(portCapWatts[p] ?? Double(maxW))
+            let cw = max(5, min(maxW, reqW))
+            let val10 = UInt32(cw * 10)
+            let capTag = p.capTag(for: profile)
+            payload.append(contentsOf: [
+                capTag, 0x04,
+                UInt8((val10 >> 24) & 0xFF),
+                UInt8((val10 >> 16) & 0xFF),
+                UInt8((val10 >> 8) & 0xFF),
+                UInt8(val10 & 0xFF)
+            ])
+            clampedMap[p] = Double(cw)
+            appliedParts.append("\(p.shortLabel) \(cw)W")
+        }
+
+        if connectionState == .demo {
+            currentMode = .custom
+            registers[1] = 3
+            for (p, w) in clampedMap {
+                portCapWatts[p] = w
+                registers[p.capTag(for: profile)] = UInt64((w * 10.0).rounded())
+            }
+            showToast("Demo Preset \(label): \(appliedParts.joined(separator: " · "))")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc (hoặc bật Demo) trước khi áp dụng Preset.")
+            return
+        }
+        sendFrame(cmd: 5, data: payload)
+        pendingMode = .custom
+        for (p, w) in clampedMap { portCapWatts[p] = w }
+        addPdEvent(tag: "CUSTOM", message: "Preset \(label): \(appliedParts.joined(separator: " · "))", severity: "ok")
+        showToast("Đã áp dụng Preset \(label) (\(appliedParts.joined(separator: " · ")))")
+    }
+
+    func saveCurrentCustomWattPreset() {
+        var dict: [String: Int] = [:]
+        for p in profile.ports {
+            dict[p.rawValue] = Int((portCapWatts[p] ?? Double(p.maxWatts(for: profile))).rounded())
+        }
+        if let data = try? JSONEncoder().encode(dict) {
+            UserDefaults.standard.set(data, forKey: "aohi_my_custom_preset_v1")
+            hasSavedCustomPreset = true
+            let summary = profile.ports.map { "\($0.shortLabel) \(dict[$0.rawValue] ?? $0.maxWatts(for: profile))W" }.joined(separator: " · ")
+            showToast("Đã lưu Preset 'Của tôi': \(summary)")
+        }
+    }
+
+    func applySavedCustomWattPreset() {
+        guard let data = UserDefaults.standard.data(forKey: "aohi_my_custom_preset_v1"),
+              let dict = try? JSONDecoder().decode([String: Int].self, from: data) else {
+            showToast("Chưa có Preset 'Của tôi' — bấm '+ Lưu' để lưu cấu hình hiện tại.")
+            return
+        }
+        var caps: [PortID: Int] = [:]
+        for (k, v) in dict {
+            if let pid = PortID(rawValue: k) { caps[pid] = v }
+        }
+        applyCustomWattPreset(caps, label: "Của tôi")
+    }
+
+    func saveBenchCableToVault(slot: String, customName: String) {
+        let res = (slot == "A") ? benchSlotA : benchSlotB
+        guard let r = res else {
+            showToast("Chưa có dữ liệu đo của Cáp \(slot) để lưu.")
+            return
+        }
+        let trimmed = customName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? "Cáp \(slot) · \(r.grade)" : String(trimmed.prefix(32))
+        let rec = SavedCableRecord(
+            id: UUID().uuidString,
+            name: name,
+            avgW: r.avgW,
+            peakW: r.peakW,
+            rippleV: r.rippleV,
+            grade: r.grade,
+            score: r.score
+        )
+        savedCables.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        savedCables.append(rec)
+        savedCables.sort { $0.score > $1.score }
+        if savedCables.count > 20 { savedCables = Array(savedCables.prefix(20)) }
+        if let encoded = try? JSONEncoder().encode(savedCables) {
+            UserDefaults.standard.set(encoded, forKey: "aohi_cable_vault_v1")
+        }
+        showToast("Đã lưu \"\(name)\" (\(r.score)/100) vào Sổ xếp hạng cáp!")
+    }
+
+    func deleteSavedCable(id: String) {
+        savedCables.removeAll { $0.id == id }
+        if let encoded = try? JSONEncoder().encode(savedCables) {
+            UserDefaults.standard.set(encoded, forKey: "aohi_cable_vault_v1")
+        }
+        showToast("Đã xóa dây cáp khỏi Sổ xếp hạng.")
+    }
+
     func setPowerBankMode(_ mode: Int) {
         lastManualControlDate = Date()
         if safetyLocked {
@@ -2177,9 +2340,10 @@ extension AOHIBLEManager {
     }
 
     func prepareStandbyFromImage(_ img: UIImage, label: String = "Ảnh thư viện") {
+        let bright = otaBrightnessPct
         DispatchQueue.global(qos: .userInitiated).async {
             let cropped = GifStandbyEncoder.cropSquare190(img)
-            let gif = GifStandbyEncoder.encodeImageToGif89a(cropped)
+            let gif = GifStandbyEncoder.encodeImageToGif89a(cropped, brightnessPct: bright)
             let chunks = (gif.count + 4 + 127) / 128
             DispatchQueue.main.async {
                 self.preparedGifData = gif
@@ -2187,15 +2351,16 @@ extension AOHIBLEManager {
                 self.otaLabel = label
                 self.otaSizeBytes = gif.count
                 self.otaProgress = 0
-                self.otaStatusText = String(format: "%@ · %.1f KiB · %d gói (GIF89a)", label, Double(gif.count) / 1024.0, chunks)
+                self.otaStatusText = String(format: "%@ · %.1f KiB · %d gói (GIF89a · sáng %+d%%)", label, Double(gif.count) / 1024.0, chunks, bright)
                 self.showToast(String(format: "Đã cắt & nén ảnh 190×190 (%.1f KiB)!", Double(gif.count) / 1024.0))
             }
         }
     }
 
     func prepareStandbyFromFileData(_ raw: Data, filename: String) {
+        let bright = otaBrightnessPct
         DispatchQueue.global(qos: .userInitiated).async {
-            if GifStandbyEncoder.isValid190Gif89a(raw) {
+            if GifStandbyEncoder.isValid190Gif89a(raw) && bright == 0 {
                 let preview = UIImage(data: raw)
                 let chunks = (raw.count + 4 + 127) / 128
                 DispatchQueue.main.async {
@@ -2204,20 +2369,20 @@ extension AOHIBLEManager {
                     self.otaLabel = filename
                     self.otaSizeBytes = raw.count
                     self.otaProgress = 0
-                    self.otaStatusText = String(format: "GIF động 190×190 · %.1f KiB · %d gói", Double(raw.count) / 1024.0, chunks)
-                    self.showToast("Đã nạp GIF động 190×190 nguyên bản!")
+                    self.otaStatusText = String(format: "GIF89a chuẩn 190×190 · %.1f KiB · %d gói", Double(raw.count) / 1024.0, chunks)
+                    self.showToast("Đã nạp file GIF89a / .bin 190×190 chuẩn phần cứng!")
                 }
             } else if let img = UIImage(data: raw) {
                 self.prepareStandbyFromImage(img, label: filename)
             } else {
-                DispatchQueue.main.async { self.showToast("Không đọc được file ảnh / GIF này.") }
+                DispatchQueue.main.async { self.showToast("File không đúng chuẩn GIF89a 190×190 (256 màu GCT, không LCT/interlace).") }
             }
         }
     }
 
     func cancelStandbyFlash() { otaCancelReq = true }
 
-    func flashStandbyGif(paceMs: Int = 22) {
+    func flashStandbyGif(paceMs: Int? = nil) {
         guard let raw = preparedGifData, !raw.isEmpty else {
             showToast("Hãy chọn ảnh hoặc bấm Tạo mẫu ảnh chờ trước.")
             return
@@ -2229,6 +2394,14 @@ extension AOHIBLEManager {
         }
 
         let isDemo = (connectionState == .demo)
+        let effectivePace = max(15, min(120, paceMs ?? otaPaceMs))
+        if !isDemo, let p = activePeripheral {
+            let maxWrite = p.maximumWriteValueLength(for: .withoutResponse)
+            if maxWrite > 0 && maxWrite < 141 {
+                showToast("Cảnh báo BLE MTU nhỏ (max write \(maxWrite)B < 141B) — dễ lỗi khi nạp GIF.")
+                addPdEvent(tag: "MTU", message: "Max BLE write chỉ đạt \(maxWrite)B (< 141B chuẩn OTA GIF)", severity: "warn")
+            }
+        }
         let label = otaLabel
         otaCancelReq = false
         otaBusy = true
@@ -2239,6 +2412,21 @@ extension AOHIBLEManager {
             var sendData = raw
             sendData.append(contentsOf: GifStandbyEncoder.computeGifChecksum32Le(raw))
             let totalChunks = (sendData.count + 127) / 128
+
+            func sendOtaWithRetry(cmd: UInt8, data: [UInt8]) -> Bool {
+                for attempt in 1...3 {
+                    var ok = false
+                    DispatchQueue.main.sync {
+                        if self.connectionState.isConnected && self.activePeripheral != nil && self.txCharacteristic != nil {
+                            self.sendFrame(cmd: cmd, data: data)
+                            ok = true
+                        }
+                    }
+                    if ok { return true }
+                    if attempt < 3 { Thread.sleep(forTimeInterval: 0.5) }
+                }
+                return false
+            }
 
             func finishError(_ msg: String) {
                 DispatchQueue.main.async {
@@ -2262,7 +2450,7 @@ extension AOHIBLEManager {
                 for i in 1...steps {
                     if self.otaCancelReq { finishError("Đã hủy"); return }
                     let p = 0.08 + (Double(i) / Double(steps)) * 0.88
-                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Demo: Gửi gói \((i * totalChunks) / steps)/\(totalChunks)…" }
+                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Demo: Gửi gói \((i * totalChunks) / steps)/\(totalChunks) (\(effectivePace)ms)…" }
                     Thread.sleep(forTimeInterval: 0.055)
                 }
                 DispatchQueue.main.async {
@@ -2278,7 +2466,7 @@ extension AOHIBLEManager {
             let startSem = DispatchSemaphore(value: 0)
             self.otaWaitCmd = 7; self.otaWaitSem = startSem; self.otaWaitStatus = 0xFF
             let startPayload = [UInt8](GifStandbyEncoder.buildStartPayload(sendDataLen: sendData.count))
-            DispatchQueue.main.async { self.sendFrame(cmd: 7, data: startPayload) }
+            guard sendOtaWithRetry(cmd: 7, data: startPayload) else { finishError("Mất kết nối GATT khi gửi CMD 0x07"); return }
             if startSem.wait(timeout: .now() + 45) == .timedOut { finishError("Quá hạn chờ CMD 0x07 (45s)"); return }
             if self.otaWaitStatus != 0 { finishError("Củ sạc từ chối CMD 0x07 (st=\(self.otaWaitStatus))"); return }
 
@@ -2290,13 +2478,13 @@ extension AOHIBLEManager {
                 let end = min(sendData.count, offset + 128)
                 let chunk = sendData.subdata(in: offset..<end)
                 let payload = [UInt8](GifStandbyEncoder.buildChunkPayload(offset: offset, chunk: chunk))
-                DispatchQueue.main.async { self.sendFrame(cmd: 8, data: payload) }
+                guard sendOtaWithRetry(cmd: 8, data: payload) else { finishError("Mất kết nối GATT ở gói \(idx + 1)/\(totalChunks)"); return }
                 if idx % 4 == 0 || end == sendData.count {
                     let p = 0.06 + (Double(idx + 1) / Double(totalChunks)) * 0.88
                     let sentIdx = idx + 1
-                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Bước 2/3: Đang gửi \(sentIdx)/\(totalChunks) gói…" }
+                    DispatchQueue.main.async { self.otaProgress = p; self.otaStatusText = "Bước 2/3: Đang gửi \(sentIdx)/\(totalChunks) gói (\(effectivePace)ms)…" }
                 }
-                Thread.sleep(forTimeInterval: Double(paceMs) / 1000.0)
+                Thread.sleep(forTimeInterval: Double(effectivePace) / 1000.0)
                 offset = end
                 idx += 1
             }
@@ -2306,7 +2494,7 @@ extension AOHIBLEManager {
             Thread.sleep(forTimeInterval: 0.5)
             let endSem = DispatchSemaphore(value: 0)
             self.otaWaitCmd = 9; self.otaWaitSem = endSem; self.otaWaitStatus = 0xFF; self.otaWaitPayload = Data()
-            DispatchQueue.main.async { self.sendFrame(cmd: 9, data: []) }
+            guard sendOtaWithRetry(cmd: 9, data: []) else { finishError("Mất kết nối GATT khi gửi CMD 0x09"); return }
             let endTimeout = max(45.0, Double(totalChunks) * 0.08 + 45.0)
             if endSem.wait(timeout: .now() + endTimeout) == .timedOut { finishError("Quá hạn chờ CMD 0x09"); return }
             let okByte: UInt8 = self.otaWaitPayload.first ?? 0

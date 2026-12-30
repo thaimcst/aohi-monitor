@@ -1178,6 +1178,16 @@ body.simple-ui .simple-view{display:flex}
               <button class="tbtn" data-capw="100">100W</button>
               <button class="tbtn" data-capw="140">Max</button>
             </div>
+            <div class="ctrl-subhead" style="margin-top:8px;margin-bottom:4px">
+              <span>Hồ sơ chia công suất 1 chạm (gộp mọi cổng)</span>
+            </div>
+            <div class="cap-pills" id="customPresetRow">
+              <button class="tbtn" data-cpreset="work">Làm việc</button>
+              <button class="tbtn" data-cpreset="maxc1">Tối đa C1</button>
+              <button class="tbtn" data-cpreset="night">Mát đêm</button>
+              <button class="tbtn" id="btnApplyMyPreset" style="display:none">Của tôi</button>
+              <button class="tbtn" id="btnSaveMyPreset">+ Lưu</button>
+            </div>
           </div>
         </div>
 
@@ -1411,6 +1421,14 @@ body.simple-ui .simple-view{display:flex}
           </div>
         </div>
         <div class="bench-winner" id="benchWinner" style="display:none"></div>
+        <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--line)" id="cableVaultBox">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px">
+            <input id="cableVaultName" placeholder="Tên dây cáp (vd: AOHI 240W 2m)…" maxlength="28" style="flex:1;min-width:130px;padding:6px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line);color:#fff;font-size:12px">
+            <button class="mini-btn" id="btnSaveCableA">Lưu Cáp A</button>
+            <button class="mini-btn" id="btnSaveCableB">Lưu Cáp B</button>
+          </div>
+          <div id="cableVaultList" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted)">Chưa lưu dây cáp nào trong sổ đo.</div>
+        </div>
       </div>
     </details>
   </section>
@@ -1455,7 +1473,7 @@ body.simple-ui .simple-view{display:flex}
       </div>
     </section>
 
-    <!-- Group 1.5: Charger Standby Screen & GIF89a Uploader (v7.1 — CMD 0x07/0x08/0x09 + Tag 0x1A) -->
+    <!-- Group 1.5: Charger Standby Screen & GIF89a Uploader (v7.4 — CMD 0x07/0x08/0x09 + Tag 0x1A) -->
     <section class="card" id="standbyCard">
       <div class="card-head">
         <span class="card-title">Ảnh chờ màn hình củ sạc (190×190)</span>
@@ -1473,22 +1491,35 @@ body.simple-ui .simple-view{display:flex}
         <div class="gif-meta">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <label class="mini-btn gold" style="cursor:pointer">
-              <span>Chọn Ảnh / GIF / Video</span>
+              <span>Chọn Ảnh / GIF / .bin / Video</span>
               <input type="file" id="gifFileInput" accept="image/gif,image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,.gif,.bin" style="display:none">
             </label>
-            <select id="gifPaceSel" class="sel-clean" style="min-width:0;padding:4px 8px;font-size:11px">
+            <select id="gifPaceSel" class="sel-clean" style="min-width:0;padding:4px 8px;font-size:11px" title="Nhịp gửi gói BLE">
               <option value="20" selected>Nhanh (20ms)</option>
               <option value="35">Ổn định (35ms)</option>
               <option value="55">Chậm/Linux (55ms)</option>
             </select>
           </div>
-          <small id="gifInfoText">Hỗ trợ GIF động 190×190 nguyên bản, ảnh JPG/PNG hoặc Video ngắn MP4/MOV (tự cắt thành GIF động 16 khung hình 190×190).</small>
+          <small id="gifInfoText">Hỗ trợ GIF89a 190×190 (hoặc file .bin gốc của AOHi), ảnh JPG/PNG, Video MP4/MOV — tự kiểm tra chuẩn GCT 256 màu 0xF7.</small>
         </div>
       </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0">
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;flex:1;min-width:160px">
+          <span>Sáng: <b id="gifBrightVal" style="color:var(--gold);font-family:var(--mono)">0%</b></span>
+          <input type="range" id="gifBrightRange" min="-40" max="40" step="5" value="0" style="flex:1">
+        </label>
+        <select id="gifDelaySel" class="sel-clean" style="min-width:0;padding:4px 8px;font-size:11px" title="Tốc độ khung hình GIF">
+          <option value="5">Nhanh (50ms/f)</option>
+          <option value="7" selected>Mượt (70ms/f)</option>
+          <option value="10">Chậm (100ms/f)</option>
+        </select>
+      </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button class="mini-btn" data-gifpreset="aohi">Mẫu AOHI Gold</button>
-        <button class="mini-btn" data-gifpreset="cyber">Mẫu Cyber Ring</button>
-        <button class="mini-btn" data-gifpreset="minimal">Mẫu Chữ ký</button>
+        <button class="mini-btn" data-gifpreset="aohi">AOHI Gold</button>
+        <button class="mini-btn" data-gifpreset="cyber">Cyber Ring</button>
+        <button class="mini-btn" data-gifpreset="pulse">Sóng năng lượng</button>
+        <button class="mini-btn" data-gifpreset="matrix">Ma trận Gold</button>
+        <button class="mini-btn" data-gifpreset="minimal">Chữ ký</button>
       </div>
       <div class="gif-sign-row">
         <input id="gifSignText" placeholder="Chữ hiển thị trên củ sạc (vd: AOHI 170W)…" value="AOHI PRO" maxlength="16">
@@ -1497,6 +1528,10 @@ body.simple-ui .simple-view{display:flex}
       <div class="gif-prog-track"><div class="gif-prog-fill" id="gifProgFill"></div></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
         <small id="gifProgText" style="font:400 11px var(--mono);color:var(--muted)">Chưa chọn ảnh để nạp.</small>
+        <div style="display:flex;gap:5px">
+          <button class="mini-btn" id="btnExportGif" style="height:24px;font-size:10.5px">Tải .gif</button>
+          <button class="mini-btn" id="btnExportBin" style="height:24px;font-size:10.5px">Tải .bin</button>
+        </div>
       </div>
       <div style="display:flex;gap:8px">
         <button class="pill-act pill-gold" id="btnFlashGif" style="flex:1" disabled>Nạp ảnh chờ lên củ sạc</button>
@@ -1836,8 +1871,8 @@ const PROFILES = {
     ports: [
       { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
       { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
-      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 100, usbA: false },
-      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x15, iTag: 0x16, pTag: 0x17, capTag: 0x18, stTag: 0x19, fwTag: 4, maxW: 30,  usbA: true }
+      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x15, iTag: 0x16, pTag: 0x17, capTag: 0x18, stTag: 0x19, fwTag: 4, maxW: 100, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 30,  usbA: true }
     ]
   },
   P017: {
@@ -1845,6 +1880,23 @@ const PROFILES = {
     ports: [
       { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
       { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 30,  usbA: true }
+    ]
+  },
+  P100: {
+    code: 'P100', title: 'AOHI 2-in-1 100W', maxWatts: 100,
+    ports: [
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 100, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 100, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 22,  usbA: true }
+    ]
+  },
+  P310: {
+    code: 'P310', title: 'AOHI Powerbank 310W', maxWatts: 310,
+    ports: [
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
+      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x15, iTag: 0x16, pTag: 0x17, capTag: 0x18, stTag: 0x19, fwTag: 4, maxW: 100, usbA: false },
       { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 30,  usbA: true }
     ]
   }
@@ -3516,7 +3568,9 @@ const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
     DEV.chip = toAscii(t[1]); DEV.model = toAscii(t[2]); DEV.fw = toAscii(t[3]);
     DEV.serial = toAscii(t[4]); DEV.mac = toMac(t[5]);
     if (DEV.model.includes('C025') && activeProfile.code !== 'C025') applyProfile('C025');
+    else if (DEV.model.includes('310') && activeProfile.code !== 'P310') applyProfile('P310');
     else if (DEV.model.includes('P017') && activeProfile.code !== 'P017') applyProfile('P017');
+    else if (DEV.model.includes('100') && activeProfile.code !== 'P100') applyProfile('P100');
     else if (DEV.model.includes('C024') && activeProfile.code !== 'C024') applyProfile('C024');
     renderDeviceInfo(); addLog('RX', cmd, payload, `${DEV.model} ${DEV.fw}`);
   } else if (cmd === 2) {
@@ -3527,12 +3581,12 @@ const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
     const t = parseTlvRaw(payload);
     DEV.portFws = {};
     for (const [k, v] of Object.entries(t)) DEV.portFws[Number(k)] = toAscii(v);
-    if (t[4] && activeProfile.code !== 'C025') applyProfile('C025');
+    if (t[4] && activeProfile.ports.length < 4) applyProfile('C025');
     renderDeviceInfo(); addLog('RX', cmd, payload, `MCU ${Object.values(DEV.portFws).join('/')}`);
   } else if (cmd === 4) {
     pollInFlight = false;
     const d = parseTlvUint(payload);
-    if ((d[0x15] != null || d[0x19] != null) && activeProfile.code !== 'C025') applyProfile('C025');
+    if ((d[0x15] != null || d[0x19] != null) && activeProfile.ports.length < 4) applyProfile('C025');
     const ks = Object.keys(d);
     if (ks.length) Object.assign(S, d);
     renderTelemetry(true);
@@ -3540,21 +3594,34 @@ const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
   } else if (cmd === 5) {
     pendingPortSwitch = null; clearTimeout(pendingPortTimer);
     const stCode = rxStatus ?? 0;
-    addLog('RX', cmd, payload, stCode === 0 ? 'ACK CMD 5 OK' : `CMD 5 lỗi st=0x0${stCode}`);
+    addLog('RX', cmd, payload, stCode === 0 ? 'ACK CMD 5 OK' : `CMD 5 st=0x0${stCode}`);
     if (stCode === 0x05) showToast('Củ sạc từ chối lệnh: Đang quá nhiệt phần cứng (0x05)!');
     else if (stCode === 0x02) showToast('Model củ sạc này không hỗ trợ lệnh vừa gửi (0x02).');
+    else if (stCode === 0x01) showToast('Củ sạc phản hồi không thay đổi / none (0x01).');
     else if (stCode !== 0) showToast(`Củ sạc báo mã lỗi 0x0${stCode} cho lệnh CMD 5.`);
     renderSelectedPortPanel();
-    if (isOnline) requestTelemetry(true);
+    if (isOnline && !otaBusy) requestTelemetry(true);
   } else if (cmd === 10) {
     addLog('RX', cmd, payload, `ACK Factory Reset st=${rxStatus ?? 0}`);
     showToast((rxStatus ?? 0) === 0 ? 'Đã khôi phục cài đặt gốc củ sạc thành công!' : `Factory Reset báo lỗi (st=${rxStatus})`);
-    if (isOnline) setTimeout(() => { sendFrame(1); sendFrame(4); }, 500);
+    if (isOnline && !otaBusy) setTimeout(() => { sendFrame(1); sendFrame(4); }, 500);
   } else if (cmd === 6) {
     lastCmd6RxMs = now;
     if (isOnline && !otaBusy) {
       $('syncText').textContent = isEco() ? 'Eco · cmd=6' : 'Tức thì · cmd=6';
-      requestTelemetry(false);
+      if (payload && payload.length >= 3) {
+        const d = parseTlvUint(payload);
+        if ((d[0x15] != null || d[0x19] != null) && activeProfile.ports.length < 4) applyProfile('C025');
+        const ks = Object.keys(d);
+        if (ks.length) {
+          Object.assign(S, d);
+          renderTelemetry(true);
+        } else {
+          requestTelemetry(false);
+        }
+      } else {
+        requestTelemetry(false);
+      }
     }
   } else if (cmd === 7 || cmd === 8 || cmd === 9) {
     addLog('RX', cmd, payload, `OTA cmd=0x0${cmd} st=${rxStatus ?? 0}`);
@@ -4565,11 +4632,62 @@ function computeGifSum32(bytes) {
 }
 
 function inspectGif89a(raw) {
-  if (!raw || raw.length < 14) return null;
+  if (!raw || raw.length < 14 || raw.length > OTA_GIF_MAX) return null;
   const sig = String.fromCharCode(raw[0], raw[1], raw[2], raw[3], raw[4], raw[5]);
   if (sig !== 'GIF89a' && sig !== 'GIF87a') return null;
   const w = raw[6] | (raw[7] << 8), h = raw[8] | (raw[9] << 8);
-  return { sig, w, h, valid190: sig === 'GIF89a' && w === 190 && h === 190 && raw[raw.length - 1] === 0x3B };
+  const packed = raw[10];
+  const hasGct256 = ((packed & 0x80) !== 0) && ((packed & 0x07) === 7);
+  if (sig !== 'GIF89a' || w !== 190 || h !== 190 || raw[raw.length - 1] !== 0x3B || !hasGct256) {
+    return { sig, w, h, frames: 0, valid190: false };
+  }
+  // Walk blocks to ensure 0 Local Color Tables and non-interlaced frames (hardware requirement)
+  let pos = 13 + 256 * 3;
+  if (pos >= raw.length) return { sig, w, h, frames: 0, valid190: false };
+  let frames = 0;
+  let hasLctOrInterlace = false;
+  while (pos < raw.length) {
+    const b = raw[pos++];
+    if (b === 0x3B) break;
+    if (b === 0x21) { // Extension block
+      if (pos >= raw.length) { hasLctOrInterlace = true; break; }
+      pos++; // label
+      while (pos < raw.length) {
+        const sz = raw[pos++];
+        if (sz === 0) break;
+        pos += sz;
+      }
+    } else if (b === 0x2C) { // Image Descriptor
+      if (pos + 9 >= raw.length) { hasLctOrInterlace = true; break; }
+      const flags = raw[pos + 8];
+      if ((flags & 0x80) !== 0 || (flags & 0x40) !== 0) { hasLctOrInterlace = true; break; }
+      pos += 9;
+      pos++; // LZW min code size
+      while (pos < raw.length) {
+        const sz = raw[pos++];
+        if (sz === 0) break;
+        pos += sz;
+      }
+      frames++;
+    } else {
+      hasLctOrInterlace = true;
+      break;
+    }
+  }
+  return { sig, w, h, frames, valid190: frames >= 1 && !hasLctOrInterlace };
+}
+
+function applyBrightnessToRgba(rgba, pct) {
+  const delta = Math.round((Number(pct) || 0) * 2.55);
+  if (!delta) return rgba;
+  const out = new Uint8ClampedArray(rgba.length);
+  for (let i = 0; i < rgba.length; i += 4) {
+    out[i] = Math.max(0, Math.min(255, rgba[i] + delta));
+    out[i + 1] = Math.max(0, Math.min(255, rgba[i + 1] + delta));
+    out[i + 2] = Math.max(0, Math.min(255, rgba[i + 2] + delta));
+    out[i + 3] = rgba[i + 3];
+  }
+  return out;
 }
 
 /**
@@ -4723,11 +4841,15 @@ function setPreparedGif(bytes, label, previewUrl = null) {
 }
 
 let lastGifPreviewUrl = null;
+let lastGifPresetKind = 'aohi';
 function drawBuiltInStandby(kind, customText) {
   const cv = $('gifPreviewCanvas');
   if (!cv) return;
+  lastGifPresetKind = kind || 'aohi';
   const ctx = cv.getContext('2d');
   const txt = (customText || $('gifSignText')?.value || 'AOHI PRO').trim() || 'AOHI PRO';
+  const brightPct = Number($('gifBrightRange')?.value) || 0;
+  const delayCs = Number($('gifDelaySel')?.value) || 7;
   const FRAMES = 16;
   const rgbaFrames = [];
 
@@ -4758,12 +4880,56 @@ function drawBuiltInStandby(kind, customText) {
       ctx.fillText(activeProfile.maxWatts + 'W', 95, 96);
       ctx.fillStyle = '#E8B54C'; ctx.font = '600 12px monospace';
       ctx.fillText(txt.slice(0, 14), 95, 120);
+    } else if (kind === 'pulse') {
+      // Energy Pulse Wave
+      ctx.strokeStyle = 'rgba(232,181,76,0.22)'; ctx.lineWidth = 1;
+      for (let gy = 35; gy <= 155; gy += 30) { ctx.beginPath(); ctx.moveTo(10, gy); ctx.lineTo(180, gy); ctx.stroke(); }
+      ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      for (let x = 10; x <= 180; x += 3) {
+        const t = ((x - 10) / 170) * Math.PI * 4 - phase;
+        const env = Math.sin(((x - 10) / 170) * Math.PI);
+        const y = 95 + Math.sin(t) * 34 * env;
+        if (x === 10) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#60A5FA'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 10; x <= 180; x += 4) {
+        const t = ((x - 10) / 170) * Math.PI * 3 + phase;
+        const env = Math.sin(((x - 10) / 170) * Math.PI);
+        const y = 95 + Math.cos(t) * 20 * env;
+        if (x === 10) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '700 15px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(txt.slice(0, 14), 95, 34);
+      ctx.fillStyle = '#34D399'; ctx.font = '600 12px monospace';
+      ctx.fillText(activeProfile.maxWatts + 'W · PULSE', 95, 170);
+    } else if (kind === 'matrix') {
+      // Gold Digital Matrix Rain
+      ctx.font = '700 12px monospace'; ctx.textAlign = 'center';
+      const cols = 10;
+      for (let c = 0; c < cols; c++) {
+        const x = 14 + c * 18;
+        const head = ((f * 2 + c * 5) % 14);
+        for (let r = 0; r < 12; r++) {
+          const dist = (head - r + 14) % 14;
+          if (dist > 6) continue;
+          ctx.fillStyle = dist === 0 ? '#FFF7D6' : dist <= 2 ? '#E8B54C' : 'rgba(232,181,76,0.32)';
+          const ch = String((c * 7 + r * 3 + f) % 10);
+          ctx.fillText(ch, x, 20 + r * 14);
+        }
+      }
+      ctx.fillStyle = 'rgba(5,6,8,0.78)'; ctx.fillRect(16, 74, 158, 42);
+      ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 1.5; ctx.strokeRect(16, 74, 158, 42);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '700 17px monospace';
+      ctx.fillText(txt.slice(0, 12), 95, 101);
     } else {
       ctx.strokeStyle = `rgba(232,181,76,${(0.45 + pulse * 0.5).toFixed(2)})`; ctx.lineWidth = 2;
       ctx.strokeRect(14, 14, 162, 162);
       ctx.fillStyle = '#E8B54C'; ctx.font = '600 11px monospace'; ctx.textAlign = 'center';
       ctx.fillText('AOHI · ' + activeProfile.maxWatts + 'W', 95, 62);
-      // Smooth shimmer/marquee bar
       const barX = 24 + Math.round((f / FRAMES) * 116);
       ctx.fillStyle = '#E8B54C'; ctx.fillRect(barX, 122, 28, 3);
       ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px sans-serif';
@@ -4771,23 +4937,25 @@ function drawBuiltInStandby(kind, customText) {
       ctx.fillStyle = '#9FA7B8'; ctx.font = '500 11px monospace';
       ctx.fillText('STANDBY', 95, 150);
     }
-    rgbaFrames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data));
+    rgbaFrames.push(applyBrightnessToRgba(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data), brightPct));
   }
 
-  const gifBytes = encodeFramesToGif89a(rgbaFrames, 7); // 70ms per frame -> smooth ~14fps loop
+  const gifBytes = encodeFramesToGif89a(rgbaFrames, delayCs);
   let url = null;
   try {
     if (lastGifPreviewUrl) URL.revokeObjectURL(lastGifPreviewUrl);
     url = URL.createObjectURL(new Blob([gifBytes], { type: 'image/gif' }));
     lastGifPreviewUrl = url;
   } catch {}
-  setPreparedGif(gifBytes, `Động ${kind.toUpperCase()} (${FRAMES}f)`, url);
+  setPreparedGif(gifBytes, `Động ${kind.toUpperCase()} (${FRAMES}f · ${delayCs * 10}ms)`, url);
 }
 
 if ($('gifFileInput')) {
   $('gifFileInput').addEventListener('change', async e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    const brightPct = Number($('gifBrightRange')?.value) || 0;
+    const delayCs = Number($('gifDelaySel')?.value) || 7;
     try {
       const ab = await file.arrayBuffer();
       const raw = new Uint8Array(ab);
@@ -4810,9 +4978,9 @@ if ($('gifFileInput')) {
               const side = Math.min(vid.videoWidth || 190, vid.videoHeight || 190);
               const sx = ((vid.videoWidth || 190) - side) / 2, sy = ((vid.videoHeight || 190) - side) / 2;
               ctx.drawImage(vid, sx, sy, side, side, 0, 0, 190, 190);
-              frames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data));
+              frames.push(applyBrightnessToRgba(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data), brightPct));
             }
-            const gifBytes = encodeFramesToGif89a(frames, 8);
+            const gifBytes = encodeFramesToGif89a(frames, delayCs);
             if (lastGifPreviewUrl) URL.revokeObjectURL(lastGifPreviewUrl);
             lastGifPreviewUrl = URL.createObjectURL(new Blob([gifBytes], { type: 'image/gif' }));
             setPreparedGif(gifBytes, `${file.name} (${count}f động)`, lastGifPreviewUrl);
@@ -4824,12 +4992,12 @@ if ($('gifFileInput')) {
         e.target.value = '';
         return;
       }
-      if (info && info.valid190) {
+      if (info && info.valid190 && brightPct === 0) {
         const url = URL.createObjectURL(new Blob([raw], { type: 'image/gif' }));
-        setPreparedGif(raw, file.name, url);
-        showToast('Đã nạp GIF động 190×190 nguyên bản!');
+        setPreparedGif(raw, `${file.name} (${info.frames}f chuẩn 0xF7)`, url);
+        showToast(`Đã nạp GIF/.bin chuẩn 190×190 (${info.frames} khung · GCT 256 màu)!`);
       } else {
-        // Auto center-crop & encode any JPG/PNG/WebP/non-190 GIF to 190x190 GIF89a
+        // Auto center-crop, apply brightness & re-encode to strict 0xF7 190x190 GIF89a
         const imgUrl = URL.createObjectURL(file);
         const img = new Image();
         img.onload = () => {
@@ -4840,11 +5008,12 @@ if ($('gifFileInput')) {
           const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
           ctx.drawImage(img, sx, sy, side, side, 0, 0, 190, 190);
           URL.revokeObjectURL(imgUrl);
-          const gifBytes = encodeCanvasToGif89a(cv);
-          setPreparedGif(gifBytes, file.name + ' (đã nén 190×190)', null);
-          showToast(`Đã tự động cắt & nén ${file.name} thành GIF89a 190×190!`);
+          const rgba = applyBrightnessToRgba(ctx.getImageData(0, 0, 190, 190).data, brightPct);
+          const gifBytes = encodeFramesToGif89a([rgba], delayCs);
+          setPreparedGif(gifBytes, file.name + ' (chuẩn 0xF7)', null);
+          showToast(`Đã chuẩn hóa ${file.name} thành GIF89a 190×190 (GCT 256 màu)!`);
         };
-        img.onerror = () => { URL.revokeObjectURL(imgUrl); showToast('Không đọc được file ảnh này.'); };
+        img.onerror = () => { URL.revokeObjectURL(imgUrl); showToast('Không đọc được file ảnh / .bin này.'); };
         img.src = imgUrl;
       }
     } catch (err) {
@@ -5112,6 +5281,147 @@ document.querySelectorAll('[data-pbmode]').forEach(b => b.addEventListener('clic
   showToast(mode === 0 ? 'Đã chuyển chế độ Pin dự phòng (Tag 0x12=0)' : 'Đã chuyển chế độ Củ sạc (Tag 0x12=1)');
 }));
 
+// ==================== v7.4.0 CUSTOM MODE PRESETS, GIF EXPORT & CABLE VAULT ====================
+if ($('gifBrightRange')) {
+  $('gifBrightRange').addEventListener('input', e => {
+    const v = Number(e.target.value) || 0;
+    if ($('gifBrightVal')) $('gifBrightVal').textContent = `${v > 0 ? '+' : ''}${v}%`;
+  });
+  $('gifBrightRange').addEventListener('change', () => drawBuiltInStandby(lastGifPresetKind));
+}
+if ($('gifDelaySel')) $('gifDelaySel').addEventListener('change', () => drawBuiltInStandby(lastGifPresetKind));
+
+function downloadPreparedGif(ext) {
+  if (!preparedGifBytes) return showToast('Chưa có ảnh chờ 190×190 để tải về.');
+  const blob = new Blob([preparedGifBytes], { type: ext === 'gif' ? 'image/gif' : 'application/octet-stream' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `aohi-standby-190x190.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã tải xuống aohi-standby-190x190.${ext} (${(preparedGifBytes.length / 1024).toFixed(1)} KiB)!`);
+}
+if ($('btnExportGif')) $('btnExportGif').addEventListener('click', () => downloadPreparedGif('gif'));
+if ($('btnExportBin')) $('btnExportBin').addEventListener('click', () => downloadPreparedGif('bin'));
+
+// 1-Tap Multi-Port Custom Mode Presets (combined CMD 0x05 TLV)
+const CUSTOM_PRESETS = {
+  work:  { name: 'Làm việc',    caps: { C1: 100, C2: 45, C3: 45, A: 18 } },
+  maxc1: { name: 'Tối đa C1',   caps: { C1: 140, C2: 20, C3: 20, A: 10 } },
+  night: { name: 'Mát qua đêm', caps: { C1: 30,  C2: 20, C3: 20, A: 10 } }
+};
+let savedCustomPreset = null;
+try { savedCustomPreset = JSON.parse(localStorage.getItem('aohi_custom_preset') || 'null'); } catch {}
+function syncCustomPresetBtn() {
+  if ($('btnApplyMyPreset')) $('btnApplyMyPreset').style.display = savedCustomPreset ? '' : 'none';
+}
+syncCustomPresetBtn();
+
+function applyCustomWattPreset(capsMap, label) {
+  if (safetyLocked) return showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng để áp dụng hồ sơ.');
+  const payload = [0x01, 0x01, 0x03];
+  const summaryParts = [];
+  activeProfile.ports.forEach(p => {
+    const req = capsMap[p.id];
+    if (req == null) return;
+    const clamped = Math.max(5, Math.min(p.maxW || (p.usbA ? 30 : 140), Number(req)));
+    const val10 = Math.round(clamped * 10);
+    payload.push(p.capTag, 0x04, ...u32BeBytes(val10));
+    summaryParts.push(`${p.id}:${clamped}W`);
+    if (demoTimer) S[p.capTag] = val10;
+  });
+  if (demoTimer) {
+    S[1] = 3;
+    renderTelemetry(false);
+    showToast(`Demo Custom [${label}]: ${summaryParts.join(' · ')}`);
+    return;
+  }
+  if (!isOnline || !txChar) return showToast('Hãy kết nối củ sạc trước khi áp dụng hồ sơ.');
+  sendFrame(5, payload);
+  showToast(`Đã gửi hồ sơ [${label}]: ${summaryParts.join(' · ')}`);
+  addPdEvent('CUSTOM', `Hồ sơ ${label}: ${summaryParts.join(' · ')}`, 'info');
+}
+
+if ($('customPresetRow')) {
+  $('customPresetRow').querySelectorAll('[data-cpreset]').forEach(b => b.addEventListener('click', () => {
+    const p = CUSTOM_PRESETS[b.dataset.cpreset];
+    if (p) applyCustomWattPreset(p.caps, p.name);
+  }));
+}
+if ($('btnSaveMyPreset')) {
+  $('btnSaveMyPreset').addEventListener('click', () => {
+    const caps = {};
+    activeProfile.ports.forEach(p => {
+      const raw = S[p.capTag];
+      caps[p.id] = (raw != null && raw > 0) ? Math.round(raw / 10) : (p.id === selectedPort ? Number($('pdCapRange')?.value || p.maxW) : p.maxW);
+    });
+    savedCustomPreset = caps;
+    localStorage.setItem('aohi_custom_preset', JSON.stringify(caps));
+    syncCustomPresetBtn();
+    showToast(`Đã lưu hồ sơ "Của tôi": ${Object.entries(caps).map(([k, v]) => `${k}:${v}W`).join(' · ')}`);
+  });
+}
+if ($('btnApplyMyPreset')) {
+  $('btnApplyMyPreset').addEventListener('click', () => {
+    if (savedCustomPreset) applyCustomWattPreset(savedCustomPreset, 'Của tôi');
+  });
+}
+
+// Persistent Cable Vault (Sổ lưu & xếp hạng dây cáp)
+const escHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+let cableVault = [];
+try { cableVault = JSON.parse(localStorage.getItem('aohi_cable_vault') || '[]') || []; } catch { cableVault = []; }
+function saveCableVault() { localStorage.setItem('aohi_cable_vault', JSON.stringify(cableVault.slice(0, 20))); }
+function renderCableVault() {
+  const el = $('cableVaultList');
+  if (!el) return;
+  if (!cableVault.length) {
+    el.innerHTML = 'Chưa lưu dây cáp nào trong sổ đo.';
+    return;
+  }
+  const sorted = [...cableVault].sort((a, b) => (b.score || 0) - (a.score || 0));
+  el.innerHTML = sorted.map((c, idx) => `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line)">
+      <div style="min-width:0">
+        <div style="font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#${idx + 1} ${escHtml(c.name)} <span style="color:var(--gold);font-family:var(--mono)">${c.score}/100</span></div>
+        <div style="font-family:var(--mono);font-size:10.5px;color:var(--muted)">TB ${Number(c.avgW).toFixed(1)}W · Đỉnh ${Number(c.peakW).toFixed(1)}W · ΔV ${Number(c.rippleV).toFixed(2)}V · ${escHtml(c.grade)}</div>
+      </div>
+      <button class="mini-btn danger" data-delcable="${c.id}" style="height:24px;font-size:10px;padding:0 7px">Xóa</button>
+    </div>
+  `).join('');
+}
+function storeBenchSlotToVault(slot) {
+  const res = slot === 'A' ? BENCH.slotA : BENCH.slotB;
+  if (!res) return showToast(`Hãy đo Cáp ${slot} (10s) trước khi lưu.`);
+  const name = ($('cableVaultName')?.value || '').trim() || `Cáp ${slot} (${new Date().toLocaleDateString('vi-VN')})`;
+  cableVault.unshift({
+    id: String(Date.now()),
+    name: name.slice(0, 28),
+    avgW: res.avgW, peakW: res.peakW, peakV: res.peakV, peakA: res.peakA,
+    rippleV: res.rippleV, grade: res.grade, score: res.score,
+    at: new Date().toLocaleDateString('vi-VN')
+  });
+  if (cableVault.length > 20) cableVault.length = 20;
+  saveCableVault();
+  renderCableVault();
+  if ($('cableVaultName')) $('cableVaultName').value = '';
+  showToast(`Đã lưu "${name}" vào Sổ đo cáp (${res.score}/100)!`);
+}
+if ($('btnSaveCableA')) $('btnSaveCableA').addEventListener('click', () => storeBenchSlotToVault('A'));
+if ($('btnSaveCableB')) $('btnSaveCableB').addEventListener('click', () => storeBenchSlotToVault('B'));
+if ($('cableVaultList')) $('cableVaultList').addEventListener('click', e => {
+  const btn = e.target?.closest?.('[data-delcable]');
+  if (!btn) return;
+  const id = btn.dataset.delcable;
+  cableVault = cableVault.filter(c => c.id !== id);
+  saveCableVault();
+  renderCableVault();
+});
+renderCableVault();
+
 // ==================== v7.3.0 SIMPLE UI / PRO UI SWITCHER ====================
 let uiMode = localStorage.getItem('aohi_ui_mode') || 'pro';
 let svBuiltProfile = '';
@@ -5213,7 +5523,7 @@ if ($('svBtnGif')) $('svBtnGif').addEventListener('click', () => {
   applyUiMode('pro', true);
   const sBtn = document.querySelector('[data-nav="settings"]');
   if (sBtn) sBtn.click();
-  setTimeout(() => $('gifCanvas')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 80);
+  setTimeout(() => $('standbyCard')?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }), 80);
 });
 document.querySelectorAll('[data-svm]').forEach(b => b.addEventListener('click', () => {
   const m = b.dataset.svm;

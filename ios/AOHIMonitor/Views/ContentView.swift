@@ -8,6 +8,8 @@ struct ContentView: View {
     @State private var activeTab: Int = 0
     @State private var showPhotoPicker = false
     @State private var showGifDocPicker = false
+    @State private var showGifShareSheet = false
+    @State private var gifShareURL: URL? = nil
     @State private var standbySignText = "AOHI PRO"
     @State private var showSettings = false
     @State private var draftPortName = ""
@@ -126,6 +128,9 @@ struct ContentView: View {
         .sheet(isPresented: $showPhotoPicker) { PhotoLibraryPicker { img in ble.prepareStandbyFromImage(img) } }
         .sheet(isPresented: $showGifDocPicker) {
             GifDocumentPicker { data, name in ble.prepareStandbyFromFileData(data, filename: name) }
+        }
+        .sheet(isPresented: $showGifShareSheet) {
+            if let url = gifShareURL { ActivityShareSheet(items: [url]) }
         }
         .fullScreenCover(isPresented: $ble.isDeskModeActive) { DeskModeView().environmentObject(ble) }
     }
@@ -646,33 +651,74 @@ struct ContentView: View {
                                 .foregroundColor(UITheme.goldHi)
                         }.buttonStyle(.plain)
                         Button { showGifDocPicker = true } label: {
-                            Text("Tệp GIF").font(.system(size: 11, weight: .semibold))
+                            Text("GIF / .bin").font(.system(size: 11, weight: .semibold))
                                 .padding(.horizontal, 9).padding(.vertical, 6)
                                 .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
                                 .foregroundColor(UITheme.text)
                         }.buttonStyle(.plain)
                     }
-                    Text("Hỗ trợ GIF động 190×190 nguyên bản, 3 mẫu động 16 khung hình hoặc mọi ảnh.")
+                    Text("Chuẩn GIF89a 190×190 (256 màu GCT, .bin gốc), 5 mẫu động 16 khung hình hoặc mọi ảnh.")
                         .font(.system(size: 10.5)).foregroundColor(UITheme.muted)
                 }
             }
 
-            HStack(spacing: 6) {
-                Button { ble.preparePresetStandby(kind: "aohi", customText: standbySignText) } label: {
-                    Text("AOHI Động").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
-                        .foregroundColor(UITheme.text)
-                }.buttonStyle(.plain)
-                Button { ble.preparePresetStandby(kind: "cyber", customText: standbySignText) } label: {
-                    Text("Cyber Động").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
-                        .foregroundColor(UITheme.text)
-                }.buttonStyle(.plain)
-                Button { ble.preparePresetStandby(kind: "minimal", customText: standbySignText) } label: {
-                    Text("Chữ ký").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
-                        .foregroundColor(UITheme.text)
-                }.buttonStyle(.plain)
+            // 5 Animated Presets (16 frames)
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    standbyPresetBtn("AOHI Động", kind: "aohi")
+                    standbyPresetBtn("Cyber Động", kind: "cyber")
+                    standbyPresetBtn("Pulse Sóng", kind: "pulse")
+                }
+                HStack(spacing: 6) {
+                    standbyPresetBtn("Matrix Gold", kind: "matrix")
+                    standbyPresetBtn("Chữ ký", kind: "minimal")
+                }
+            }
+
+            // Studio options: Brightness, Frame Delay, OTA Pace
+            VStack(spacing: 6) {
+                HStack(spacing: 5) {
+                    Text("Sáng:").font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted).frame(width: 44, alignment: .leading)
+                    ForEach([-20, 0, 20], id: \.self) { b in
+                        let on = (ble.otaBrightnessPct == b)
+                        Button(b == 0 ? "0%" : (b > 0 ? "+\(b)%" : "\(b)%")) {
+                            ble.setOtaStudioOptions(brightnessPct: b)
+                        }
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(Capsule().fill(on ? UITheme.gold.opacity(0.2) : UITheme.surface2).overlay(Capsule().stroke(on ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(on ? UITheme.goldHi : UITheme.muted)
+                        .buttonStyle(.plain)
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text("Tốc độ:").font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted).frame(width: 44, alignment: .leading)
+                    ForEach([5, 7, 10], id: \.self) { cs in
+                        let on = (ble.otaDelayCs == cs)
+                        Button("\(cs * 10)ms") {
+                            ble.setOtaStudioOptions(delayCs: cs)
+                        }
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(Capsule().fill(on ? UITheme.gold.opacity(0.2) : UITheme.surface2).overlay(Capsule().stroke(on ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(on ? UITheme.goldHi : UITheme.muted)
+                        .buttonStyle(.plain)
+                    }
+                }
+                HStack(spacing: 5) {
+                    Text("Nạp:").font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted).frame(width: 44, alignment: .leading)
+                    ForEach([(22, "Nhanh 22ms"), (55, "Ổn định 55ms")], id: \.0) { ms, lbl in
+                        let on = (ble.otaPaceMs == ms)
+                        Button(lbl) {
+                            ble.setOtaStudioOptions(paceMs: ms)
+                        }
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .frame(maxWidth: .infinity).padding(.vertical, 5)
+                        .background(Capsule().fill(on ? UITheme.gold.opacity(0.2) : UITheme.surface2).overlay(Capsule().stroke(on ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(on ? UITheme.goldHi : UITheme.muted)
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             TextField("Chữ hiển thị trên củ sạc (vd: AOHI PRO)", text: $standbySignText)
@@ -686,7 +732,7 @@ struct ContentView: View {
                 .font(.system(size: 11, design: .monospaced)).foregroundColor(UITheme.muted)
 
             HStack(spacing: 8) {
-                Button { ble.flashStandbyGif(paceMs: 22) } label: {
+                Button { ble.flashStandbyGif() } label: {
                     Text(ble.otaBusy ? "Đang nạp ảnh chờ…" : "Nạp ảnh chờ lên củ sạc")
                         .font(.system(size: 12.5, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -705,8 +751,46 @@ struct ContentView: View {
                     }.buttonStyle(.plain)
                 }
             }
+
+            HStack(spacing: 8) {
+                Button {
+                    if let url = ble.exportPreparedGifFile(ext: "gif") {
+                        gifShareURL = url
+                        showGifShareSheet = true
+                    }
+                } label: {
+                    Text("Xuất .gif").font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(ble.otaSizeBytes > 0 ? UITheme.text : UITheme.dim)
+                }
+                .buttonStyle(.plain)
+                .disabled(ble.otaSizeBytes == 0)
+
+                Button {
+                    if let url = ble.exportPreparedGifFile(ext: "bin") {
+                        gifShareURL = url
+                        showGifShareSheet = true
+                    }
+                } label: {
+                    Text("Xuất .bin phần cứng").font(.system(size: 11, weight: .semibold))
+                        .frame(maxWidth: .infinity).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+                        .foregroundColor(ble.otaSizeBytes > 0 ? UITheme.text : UITheme.dim)
+                }
+                .buttonStyle(.plain)
+                .disabled(ble.otaSizeBytes == 0)
+            }
         }
         .instrumentCard()
+    }
+
+    private func standbyPresetBtn(_ title: String, kind: String) -> some View {
+        Button { ble.preparePresetStandby(kind: kind, customText: standbySignText) } label: {
+            Text(title).font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                .foregroundColor(UITheme.text)
+        }.buttonStyle(.plain)
     }
 
     private var builtInBatteryCard: some View {
@@ -1127,6 +1211,65 @@ struct ContentView: View {
                             .foregroundColor(UITheme.goldInk)
                             .buttonStyle(.plain)
                         }
+
+                        // 1-Tap Multi-Port Custom Mode Presets
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("Preset nhanh nhiều cổng (1 khung CMD 5)")
+                                .font(.system(size: 10.5, weight: .semibold)).foregroundColor(UITheme.muted)
+                            HStack(spacing: 5) {
+                                Button("Làm việc") {
+                                    ble.applyCustomWattPreset([.c1: 100, .c2: 45, .c3: 45, .a: 18], label: "Làm việc")
+                                    capDraftWatts = ble.portCapWatts[p] ?? capDraftWatts
+                                }
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                                .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                                .foregroundColor(UITheme.text)
+                                .buttonStyle(.plain)
+
+                                Button("Tối đa C1") {
+                                    ble.applyCustomWattPreset([.c1: 140, .c2: 20, .c3: 20, .a: 10], label: "Tối đa C1")
+                                    capDraftWatts = ble.portCapWatts[p] ?? capDraftWatts
+                                }
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                                .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                                .foregroundColor(UITheme.text)
+                                .buttonStyle(.plain)
+
+                                Button("Mát đêm") {
+                                    ble.applyCustomWattPreset([.c1: 30, .c2: 20, .c3: 20, .a: 10], label: "Mát đêm")
+                                    capDraftWatts = ble.portCapWatts[p] ?? capDraftWatts
+                                }
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                                .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(UITheme.line, lineWidth: 1)))
+                                .foregroundColor(UITheme.text)
+                                .buttonStyle(.plain)
+                            }
+                            HStack(spacing: 5) {
+                                Button(ble.hasSavedCustomPreset ? "Áp dụng 'Của tôi'" : "Của tôi (chưa lưu)") {
+                                    ble.applySavedCustomWattPreset()
+                                    capDraftWatts = ble.portCapWatts[p] ?? capDraftWatts
+                                }
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                                .background(Capsule().fill(ble.hasSavedCustomPreset ? UITheme.gold.opacity(0.16) : UITheme.surface2)
+                                    .overlay(Capsule().stroke(ble.hasSavedCustomPreset ? UITheme.gold.opacity(0.5) : UITheme.line, lineWidth: 1)))
+                                .foregroundColor(ble.hasSavedCustomPreset ? UITheme.goldHi : UITheme.muted)
+                                .buttonStyle(.plain)
+
+                                Button("+ Lưu hiện tại") {
+                                    ble.saveCurrentCustomWattPreset()
+                                }
+                                .font(.system(size: 10, weight: .bold))
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(Capsule().fill(UITheme.surface2).overlay(Capsule().stroke(UITheme.gold.opacity(0.45), lineWidth: 1)))
+                                .foregroundColor(UITheme.goldHi)
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.top, 4)
                     }
 
                     Divider().overlay(UITheme.line)

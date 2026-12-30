@@ -44,7 +44,40 @@ object GifStandbyEncoder {
         if (sig != "GIF89a") return false
         val w = (raw[6].toInt() and 0xFF) or ((raw[7].toInt() and 0xFF) shl 8)
         val h = (raw[8].toInt() and 0xFF) or ((raw[9].toInt() and 0xFF) shl 8)
-        return w == CANVAS_SIZE && h == CANVAS_SIZE && (raw.last().toInt() and 0xFF) == 0x3B
+        val packed = raw[10].toInt() and 0xFF
+        val hasGct256 = (packed and 0x80) != 0 && (packed and 0x07) == 7
+        if (w != CANVAS_SIZE || h != CANVAS_SIZE || (raw.last().toInt() and 0xFF) != 0x3B || !hasGct256) return false
+        var pos = 13 + 256 * 3
+        if (pos >= raw.size) return false
+        var frames = 0
+        while (pos < raw.size) {
+            val b = raw[pos++].toInt() and 0xFF
+            if (b == 0x3B) break
+            if (b == 0x21) {
+                if (pos >= raw.size) return false
+                pos++
+                while (pos < raw.size) {
+                    val sz = raw[pos++].toInt() and 0xFF
+                    if (sz == 0) break
+                    pos += sz
+                }
+            } else if (b == 0x2C) {
+                if (pos + 9 >= raw.size) return false
+                val flags = raw[pos + 8].toInt() and 0xFF
+                if ((flags and 0x80) != 0 || (flags and 0x40) != 0) return false
+                pos += 9
+                pos++
+                while (pos < raw.size) {
+                    val sz = raw[pos++].toInt() and 0xFF
+                    if (sz == 0) break
+                    pos += sz
+                }
+                frames++
+            } else {
+                return false
+            }
+        }
+        return frames >= 1
     }
 
     fun buildStartPayload(sendDataLen: Int): ByteArray {
@@ -118,6 +151,48 @@ object GifStandbyEncoder {
                 p.color = 0xFFE8B54C.toInt(); p.textSize = 13f
                 c.drawText(txt, 95f, 122f, p)
             }
+            "pulse" -> {
+                p.style = Paint.Style.STROKE; p.strokeWidth = 1f; p.color = 0x38E8B54C
+                for (gy in 35..155 step 30) c.drawLine(10f, gy.toFloat(), 180f, gy.toFloat(), p)
+                val wave1 = Path()
+                val wave2 = Path()
+                val ph = phase * 2.0 * Math.PI
+                for (xi in 10..180 step 3) {
+                    val x = xi.toFloat()
+                    val u = (x - 10f) / 170.0
+                    val env = kotlin.math.sin(u * Math.PI)
+                    val y1 = (95.0 + kotlin.math.sin(u * Math.PI * 4.0 - ph) * 34.0 * env).toFloat()
+                    val y2 = (95.0 + kotlin.math.cos(u * Math.PI * 3.0 + ph) * 20.0 * env).toFloat()
+                    if (xi == 10) { wave1.moveTo(x, y1); wave2.moveTo(x, y2) } else { wave1.lineTo(x, y1); wave2.lineTo(x, y2) }
+                }
+                p.strokeWidth = 3.5f; p.color = 0xFFE8B54C.toInt(); c.drawPath(wave1, p)
+                p.strokeWidth = 2f; p.color = 0xFF60A5FA.toInt(); c.drawPath(wave2, p)
+                p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.isFakeBoldText = true
+                p.color = 0xFFFFFFFF.toInt(); p.textSize = 15f; c.drawText(txt, 95f, 34f, p)
+                p.color = 0xFF34D399.toInt(); p.textSize = 12f; c.drawText("${maxWatts}W · PULSE", 95f, 170f, p)
+            }
+            "matrix" -> {
+                p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER; p.textSize = 12f; p.isFakeBoldText = true
+                val fIdx = (phase * 16f).roundToInt()
+                for (col in 0 until 10) {
+                    val x = 14f + col * 18f
+                    val head = (fIdx * 2 + col * 5) % 14
+                    for (row in 0 until 12) {
+                        val dist = (head - row + 14) % 14
+                        if (dist > 6) continue
+                        p.color = when {
+                            dist == 0 -> 0xFFFFF7D6.toInt()
+                            dist <= 2 -> 0xFFE8B54C.toInt()
+                            else -> 0x55E8B54C
+                        }
+                        c.drawText("${(col * 7 + row * 3 + fIdx) % 10}", x, 20f + row * 14f, p)
+                    }
+                }
+                p.color = 0xCC050608.toInt(); c.drawRect(16f, 74f, 174f, 116f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f; p.color = 0xFFE8B54C.toInt(); c.drawRect(16f, 74f, 174f, 116f, p)
+                p.style = Paint.Style.FILL; p.color = 0xFFFFFFFF.toInt(); p.textSize = 17f
+                c.drawText(txt.take(12), 95f, 101f, p)
+            }
             else -> {
                 val alpha = (110 + pulse * 145).toInt().coerceIn(80, 255)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f
@@ -145,12 +220,13 @@ object GifStandbyEncoder {
         }
     }
 
-    fun encodeBitmapToGif89a(src: Bitmap): ByteArray = encodeBitmapsToGif89a(listOf(src), delayCs = 10)
+    fun encodeBitmapToGif89a(src: Bitmap, brightnessPct: Int = 0): ByteArray = encodeBitmapsToGif89a(listOf(src), delayCs = 10, brightnessPct = brightnessPct)
 
-    fun encodeBitmapsToGif89a(frames: List<Bitmap>, delayCs: Int = 7): ByteArray {
+    fun encodeBitmapsToGif89a(frames: List<Bitmap>, delayCs: Int = 7, brightnessPct: Int = 0): ByteArray {
         require(frames.isNotEmpty()) { "frames must not be empty" }
         val w = CANVAS_SIZE
         val h = CANVAS_SIZE
+        val bDelta = brightnessPct * 2.55f
 
         // 256-color Global Color Table (6x7x6 perceptual cube + 4 extra grays)
         val pal = IntArray(256 * 3)
@@ -192,9 +268,9 @@ object GifStandbyEncoder {
             for (i in pixels.indices) {
                 val px = pixels[i]
                 val a = ((px ushr 24) and 0xFF) / 255f
-                buf[i * 3] = ((px ushr 16) and 0xFF) * a
-                buf[i * 3 + 1] = ((px ushr 8) and 0xFF) * a
-                buf[i * 3 + 2] = (px and 0xFF) * a
+                buf[i * 3] = (((px ushr 16) and 0xFF) * a + bDelta).coerceIn(0f, 255f)
+                buf[i * 3 + 1] = (((px ushr 8) and 0xFF) * a + bDelta).coerceIn(0f, 255f)
+                buf[i * 3 + 2] = ((px and 0xFF) * a + bDelta).coerceIn(0f, 255f)
             }
             for (y in 0 until h) {
                 for (x in 0 until w) {

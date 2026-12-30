@@ -931,6 +931,27 @@ fun PortControlScreen(state: AohiUiState, vm: AohiBleViewModel) {
                             vm.setPortWattCap(p, capDraft.toDouble())
                         }
                     }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Hồ sơ chia công suất 1 chạm (gộp mọi cổng)", fontSize = 10.5.sp, color = AohiColors.Muted)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PillButton("Làm việc", selected = false, modifier = Modifier.weight(1f)) {
+                            vm.applyCustomWattPreset(mapOf(PortId.C1 to 100.0, PortId.C2 to 45.0, PortId.C3 to 45.0, PortId.A to 18.0), "Làm việc")
+                        }
+                        PillButton("Tối đa C1", selected = false, modifier = Modifier.weight(1f)) {
+                            vm.applyCustomWattPreset(mapOf(PortId.C1 to 140.0, PortId.C2 to 20.0, PortId.C3 to 20.0, PortId.A to 10.0), "Tối đa C1")
+                        }
+                        PillButton("Mát đêm", selected = false, modifier = Modifier.weight(1f)) {
+                            vm.applyCustomWattPreset(mapOf(PortId.C1 to 30.0, PortId.C2 to 20.0, PortId.C3 to 20.0, PortId.A to 10.0), "Mát qua đêm")
+                        }
+                        if (state.hasSavedCustomPreset) {
+                            PillButton("Của tôi", selected = true, modifier = Modifier.weight(0.9f)) {
+                                vm.applySavedCustomWattPreset()
+                            }
+                        }
+                        PillButton("+Lưu", selected = false, modifier = Modifier.weight(0.75f)) {
+                            vm.saveCurrentCustomWattPreset()
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = AohiColors.Line)

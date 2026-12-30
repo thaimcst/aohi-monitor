@@ -137,7 +137,7 @@ struct PowerChartView: View {
 
                             drawSeries(\.c1W, color: PortID.c1.color, width: 1.5, fill: false)
                             drawSeries(\.c2W, color: PortID.c2.color, width: 1.5, fill: false)
-                            if profile == .c025 {
+                            if profile.ports.contains(.c3) {
                                 drawSeries(\.c3W, color: PortID.c3.color, width: 1.5, fill: false)
                             }
                             drawSeries(\.aW,  color: PortID.a.color,  width: 1.5, fill: false)
@@ -195,7 +195,7 @@ struct PowerChartView: View {
                 legendDot("Tổng", color: UITheme.text)
                 legendDot("C1", color: PortID.c1.color)
                 legendDot("C2", color: PortID.c2.color)
-                if profile == .c025 { legendDot("C3", color: PortID.c3.color) }
+                if profile.ports.contains(.c3) { legendDot("C3", color: PortID.c3.color) }
                 legendDot("A", color: PortID.a.color)
                 Spacer()
                 Text(String(format: "Đỉnh: %.1f W", windowPeak))

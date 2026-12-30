@@ -335,6 +335,50 @@ fun AnalyticsScreen(
                         .padding(vertical = 8.dp, horizontal = 10.dp)
                 )
             }
+            HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 10.dp))
+            var cableNameDraft by remember { mutableStateOf("") }
+            Text("Sổ đo & xếp hạng dây cáp (${state.savedCables.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = cableNameDraft,
+                    onValueChange = { cableNameDraft = it.take(28) },
+                    placeholder = { Text("Tên dây cáp (vd: AOHI 240W)", fontSize = 11.sp) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                PillButton("Lưu A", selected = state.benchSlotA != null) {
+                    vm.saveBenchCableToVault("A", cableNameDraft)
+                    cableNameDraft = ""
+                }
+                PillButton("Lưu B", selected = state.benchSlotB != null) {
+                    vm.saveBenchCableToVault("B", cableNameDraft)
+                    cableNameDraft = ""
+                }
+            }
+            if (state.savedCables.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    state.savedCables.sortedByDescending { it.score }.forEachIndexed { idx, c ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AohiColors.Surface2)
+                                .border(1.dp, AohiColors.Line, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("#${idx + 1} ${c.name} · ${c.score}/100", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("TB %.1fW · Đỉnh %.1fW · ΔV %.2fV · %s".format(c.avgW, c.peakW, c.rippleV, c.grade), fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted)
+                            }
+                            Text("Xóa", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = AohiColors.Bad, modifier = Modifier.clickable { vm.deleteSavedCable(c.id) }.padding(4.dp))
+                        }
+                    }
+                }
+            }
         }
 
         // Saved Sessions + Tools
@@ -1075,16 +1119,33 @@ fun SettingsScreen(
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
             Text(
-                "Hỗ trợ GIF động 190×190 nguyên bản, 3 mẫu động 16 khung hình tích hợp hoặc mọi ảnh JPG/PNG từ thư viện.",
+                "Hỗ trợ GIF động 190×190 (hoặc file .bin gốc AOHi), 5 mẫu động 16 khung hình hoặc ảnh JPG/PNG — tự kiểm tra chuẩn GCT 256 màu 0xF7.",
                 fontSize = 11.sp,
                 color = AohiColors.Muted
             )
             Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PillButton("Chọn ảnh / GIF", selected = true, modifier = Modifier.weight(1.2f)) { onPickStandbyImage() }
-                PillButton("AOHI Động", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("aohi", signText) }
-                PillButton("Cyber Động", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("cyber", signText) }
-                PillButton("Chữ ký", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("minimal", signText) }
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                PillButton("Chọn Ảnh/GIF/.bin", selected = true, modifier = Modifier.weight(1.3f)) { onPickStandbyImage() }
+                PillButton("Sáng ${if (state.otaBrightnessPct > 0) "+" else ""}${state.otaBrightnessPct}%", selected = state.otaBrightnessPct != 0, modifier = Modifier.weight(0.9f)) {
+                    val next = when (state.otaBrightnessPct) { 0 -> 20; 20 -> -20; else -> 0 }
+                    vm.setOtaStudioOptions(brightnessPct = next)
+                }
+                PillButton("${state.otaDelayCs * 10}ms/f", selected = false, modifier = Modifier.weight(0.75f)) {
+                    val next = when (state.otaDelayCs) { 5 -> 7; 7 -> 10; else -> 5 }
+                    vm.setOtaStudioOptions(delayCs = next)
+                }
+                PillButton("Gửi ${state.otaPaceMs}ms", selected = state.otaPaceMs >= 50L, modifier = Modifier.weight(0.8f)) {
+                    vm.setOtaStudioOptions(paceMs = if (state.otaPaceMs < 40L) 55L else 22L)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                PillButton("AOHI", selected = false, modifier = Modifier.weight(1f)) { vm.preparePresetStandby("aohi", signText) }
+                PillButton("Cyber", selected = false, modifier = Modifier.weight(1f)) { vm.preparePresetStandby("cyber", signText) }
+                PillButton("Pulse", selected = false, modifier = Modifier.weight(1f)) { vm.preparePresetStandby("pulse", signText) }
+                PillButton("Matrix", selected = false, modifier = Modifier.weight(1f)) { vm.preparePresetStandby("matrix", signText) }
+                PillButton("Chữ ký", selected = false, modifier = Modifier.weight(1f)) { vm.preparePresetStandby("minimal", signText) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -1104,12 +1165,14 @@ fun SettingsScreen(
             Spacer(Modifier.height(5.dp))
             Text(state.otaStatusText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = AohiColors.Muted)
             Spacer(Modifier.height(8.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PillButton(
-                    if (state.otaBusy) "Đang nạp…" else "Nạp ảnh chờ lên củ sạc",
+                    if (state.otaBusy) "Đang nạp…" else "Nạp lên củ sạc",
                     selected = state.otaSizeBytes > 0 && !state.otaBusy,
-                    modifier = Modifier.weight(1f)
-                ) { if (!state.otaBusy) vm.flashStandbyGif(22L) }
+                    modifier = Modifier.weight(1.4f)
+                ) { if (!state.otaBusy) vm.flashStandbyGif(state.otaPaceMs) }
+                PillButton("Xuất .gif", selected = false, modifier = Modifier.weight(0.75f)) { vm.sharePreparedGif(ctx, "gif") }
+                PillButton("Xuất .bin", selected = false, modifier = Modifier.weight(0.75f)) { vm.sharePreparedGif(ctx, "bin") }
                 if (state.otaBusy) {
                     PillButton("Hủy", selected = false, accent = AohiColors.Bad) { vm.cancelStandbyFlash() }
                 }

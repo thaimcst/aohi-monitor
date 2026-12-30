@@ -228,7 +228,7 @@ fun MultiPortPowerChartCanvas(
         drawSeries(samples.map { it.totalW }, Color.White, 2.2f, 0.10f)
         drawSeries(samples.map { it.c1W }, com.thaimcst.aohimonitor.protocol.PortId.C1.color, 1.8f)
         drawSeries(samples.map { it.c2W }, com.thaimcst.aohimonitor.protocol.PortId.C2.color, 1.8f)
-        if (profile == ChargerProfile.C025) {
+        if (profile.ports.contains(com.thaimcst.aohimonitor.protocol.PortId.C3)) {
             drawSeries(samples.map { it.c3W }, com.thaimcst.aohimonitor.protocol.PortId.C3.color, 1.8f)
         }
         drawSeries(samples.map { it.aW }, com.thaimcst.aohimonitor.protocol.PortId.A.color, 1.8f)

@@ -103,6 +103,7 @@ struct SessionHistoryCardView: View {
 struct CableBenchmarkCardView: View {
     @EnvironmentObject var ble: AOHIBLEManager
     @State private var expanded = false
+    @State private var cableNameInput = ""
 
     private var badgeText: String {
         if let slot = ble.benchRunningSlot {
@@ -110,7 +111,7 @@ struct CableBenchmarkCardView: View {
         }
         if ble.benchSlotA != nil && ble.benchSlotB != nil { return "Đã so sánh" }
         if ble.benchSlotA != nil || ble.benchSlotB != nil { return "Đã đo 1/2" }
-        return "Chưa đo"
+        return ble.savedCables.isEmpty ? "Chưa đo" : "\(ble.savedCables.count) cáp đã lưu"
     }
 
     private var winnerSummary: String? {
@@ -131,7 +132,7 @@ struct CableBenchmarkCardView: View {
                 withAnimation(.easeInOut(duration: 0.2)) { expanded.toggle() }
             } label: {
                 HStack {
-                    Text("So sánh 2 dây cáp (A vs B)")
+                    Text("So sánh & Sổ xếp hạng dây cáp")
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(UITheme.text)
                     Spacer()
@@ -196,6 +197,83 @@ struct CableBenchmarkCardView: View {
                                 .fill(ble.accentColor.opacity(0.14))
                                 .overlay(RoundedRectangle(cornerRadius: 11).stroke(ble.accentColor.opacity(0.4), lineWidth: 1))
                         )
+                }
+
+                Divider().overlay(UITheme.line)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Sổ đo & xếp hạng dây cáp (\(ble.savedCables.count))")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(UITheme.text)
+                    HStack(spacing: 6) {
+                        TextField("Tên dây cáp (vd: AOHI 240W 2m)", text: $cableNameInput)
+                            .font(.system(size: 11.5))
+                            .foregroundColor(UITheme.text)
+                            .padding(.horizontal, 9).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
+                        Button("Lưu A") {
+                            ble.saveBenchCableToVault(slot: "A", customName: cableNameInput)
+                            cableNameInput = ""
+                        }
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 8).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(ble.benchSlotA != nil ? UITheme.gold.opacity(0.2) : UITheme.surface2)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(ble.benchSlotA != nil ? UITheme.gold.opacity(0.55) : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(ble.benchSlotA != nil ? UITheme.goldHi : UITheme.dim)
+                        .disabled(ble.benchSlotA == nil)
+                        .buttonStyle(.plain)
+
+                        Button("Lưu B") {
+                            ble.saveBenchCableToVault(slot: "B", customName: cableNameInput)
+                            cableNameInput = ""
+                        }
+                        .font(.system(size: 10.5, weight: .bold))
+                        .padding(.horizontal, 8).padding(.vertical, 7)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(ble.benchSlotB != nil ? UITheme.gold.opacity(0.2) : UITheme.surface2)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(ble.benchSlotB != nil ? UITheme.gold.opacity(0.55) : UITheme.line, lineWidth: 1)))
+                        .foregroundColor(ble.benchSlotB != nil ? UITheme.goldHi : UITheme.dim)
+                        .disabled(ble.benchSlotB == nil)
+                        .buttonStyle(.plain)
+                    }
+
+                    if ble.savedCables.isEmpty {
+                        Text("Đo Cáp A hoặc B rồi bấm Lưu để xếp hạng chất lượng các dây cáp của bạn.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(UITheme.dim)
+                    } else {
+                        ForEach(Array(ble.savedCables.enumerated()), id: \.element.id) { idx, item in
+                            HStack(spacing: 8) {
+                                Text("#\(idx + 1)")
+                                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                    .foregroundColor(idx == 0 ? UITheme.goldHi : UITheme.muted)
+                                    .frame(width: 24, alignment: .leading)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.name)
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                        .foregroundColor(UITheme.text)
+                                        .lineLimit(1)
+                                    Text(String(format: "%@ · TB %.1fW · Đỉnh %.1fW · Δ%.2fV", item.grade, item.avgW, item.peakW, item.rippleV))
+                                        .font(.system(size: 10, design: .monospaced))
+                                        .foregroundColor(UITheme.muted)
+                                        .lineLimit(1)
+                                }
+                                Spacer()
+                                Text("\(item.score)")
+                                    .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                    .foregroundColor(UITheme.ok)
+                                Button {
+                                    ble.deleteSavedCable(id: item.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(UITheme.bad.opacity(0.8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 9).padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 9).stroke(UITheme.line, lineWidth: 1)))
+                        }
+                    }
                 }
             }
         }

@@ -15,7 +15,9 @@ object AohiConstants {
 enum class ChargerProfile(val code: String, val title: String, val maxWatts: Double, val ports: List<PortId>) {
     C024("C024", "170W Smart Charger", 170.0, listOf(PortId.C1, PortId.C2, PortId.A)),
     C025("C025", "240W Smart Charger", 240.0, listOf(PortId.C1, PortId.C2, PortId.C3, PortId.A)),
-    P017("P017", "170W 2-in-1 Charger", 170.0, listOf(PortId.C1, PortId.C2, PortId.A))
+    P017("P017", "170W 2-in-1 Charger", 170.0, listOf(PortId.C1, PortId.C2, PortId.A)),
+    P100("P100", "100W 2-in-1 Charger", 100.0, listOf(PortId.C1, PortId.C2, PortId.A)),
+    P310("P310", "310W Smart Powerbank", 310.0, listOf(PortId.C1, PortId.C2, PortId.C3, PortId.A))
 }
 
 enum class ChargerMode(val rawValue: Int, val title: String, val subtitle: String) {
@@ -50,12 +52,12 @@ enum class PortId(val code: String, val label: String, val isUsbA: Boolean, val 
     C3("C3", "USB-C3", false, Color(0xFFF09362)),
     A("A", "USB-A", true, Color(0xFF34D399));
 
-    fun vTag(profile: ChargerProfile): Int = when {
-        this == C1 -> 0x03
-        this == C2 -> 0x08
-        profile == ChargerProfile.C025 && this == C3 -> 0x0D
-        profile == ChargerProfile.C025 && this == A -> 0x15
-        else -> 0x0D
+    // Verified hardware TLV mapping: C1=0x03..0x07, C2=0x08..0x0C, A1=0x0D..0x11, C3=0x15..0x19
+    fun vTag(profile: ChargerProfile): Int = when (this) {
+        C1 -> 0x03
+        C2 -> 0x08
+        A -> 0x0D
+        C3 -> 0x15
     }
 
     fun iTag(profile: ChargerProfile): Int = vTag(profile) + 1
@@ -64,20 +66,30 @@ enum class PortId(val code: String, val label: String, val isUsbA: Boolean, val 
     fun stTag(profile: ChargerProfile): Int = vTag(profile) + 4
 
     fun maxWatts(profile: ChargerProfile): Int = when (this) {
-        C1 -> 140
-        C2 -> if (profile == ChargerProfile.C025) 140 else 100
-        C3 -> 65
-        A -> if (profile == ChargerProfile.C025) 33 else 22
+        C1 -> if (profile == ChargerProfile.P100) 100 else 140
+        C2 -> if (profile == ChargerProfile.C025 || profile == ChargerProfile.P310) 140 else 100
+        C3 -> 100
+        A -> if (profile == ChargerProfile.C025 || profile == ChargerProfile.P310) 30 else 22
     }
 
-    fun fwTag(profile: ChargerProfile): Int = when {
-        this == C1 -> 1
-        this == C2 -> 2
-        profile == ChargerProfile.C025 && this == C3 -> 3
-        profile == ChargerProfile.C025 && this == A -> 4
-        else -> 3
+    // CMD 0x03 PD versions: 1=C1, 2=C2, 3=A1, 4=C3
+    fun fwTag(profile: ChargerProfile): Int = when (this) {
+        C1 -> 1
+        C2 -> 2
+        A -> 3
+        C3 -> 4
     }
 }
+
+data class SavedCableRecord(
+    val id: String,
+    val name: String,
+    val avgW: Double,
+    val peakW: Double,
+    val rippleV: Double,
+    val grade: String,
+    val score: Int
+)
 
 enum class PortStatus(val label: String) {
     EMPTY("Trống"),
