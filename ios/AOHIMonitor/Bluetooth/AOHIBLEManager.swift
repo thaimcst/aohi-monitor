@@ -2014,7 +2014,7 @@ extension AOHIBLEManager {
         let v: UInt8 = enabled ? 1 : 0
         if connectionState == .demo {
             chargerScreenAwake = enabled
-            registers[0x1A] = UInt32(v)
+            registers[0x1A] = UInt64(v)
             showToast("Demo: Màn hình củ sạc \(enabled ? "luôn sáng" : "tự tắt chờ")")
             return
         }
