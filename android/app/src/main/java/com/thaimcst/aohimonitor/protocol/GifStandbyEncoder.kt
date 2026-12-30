@@ -74,21 +74,28 @@ object GifStandbyEncoder {
         return out
     }
 
-    fun generatePresetBitmap(kind: String, customText: String, maxWatts: Int): Bitmap {
+    fun generatePresetBitmap(kind: String, customText: String, maxWatts: Int, phase: Float = 0f): Bitmap {
         val bmp = Bitmap.createBitmap(CANVAS_SIZE, CANVAS_SIZE, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val txt = customText.trim().ifEmpty { "AOHI PRO" }.take(14)
+        val pulse = 0.5f + 0.5f * kotlin.math.sin(phase * 2.0 * Math.PI).toFloat()
 
         c.drawColor(0xFF050608.toInt())
         when (kind) {
             "aohi" -> {
-                p.shader = RadialGradient(95f, 95f, 92f, 0xFF282010.toInt(), 0xFF050608.toInt(), Shader.TileMode.CLAMP)
+                val glowRad = 72f + pulse * 26f
+                val glowCol = android.graphics.Color.rgb((32 + pulse * 36).toInt(), (24 + pulse * 28).toInt(), (10 + pulse * 12).toInt())
+                p.shader = RadialGradient(95f, 95f, glowRad, glowCol, 0xFF050608.toInt(), Shader.TileMode.CLAMP)
                 c.drawRect(0f, 0f, 190f, 190f, p)
                 p.shader = null
-                p.style = Paint.Style.STROKE; p.strokeWidth = 4f; p.color = 0xFFE8B54C.toInt()
+                p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f; p.color = 0x55E8B54C
                 c.drawCircle(95f, 95f, 76f, p)
+                p.strokeWidth = 4.5f; p.color = 0xFFE8B54C.toInt()
+                val sweepStart = phase * 360f - 90f
+                c.drawArc(RectF(19f, 19f, 171f, 171f), sweepStart, 140f, false, p)
                 p.style = Paint.Style.FILL
+                p.color = android.graphics.Color.rgb(232 + (pulse * 23).toInt(), 181 + (pulse * 48).toInt(), 76 + (pulse * 60).toInt())
                 val bolt = Path().apply {
                     moveTo(104f, 42f); lineTo(74f, 100f); lineTo(96f, 100f)
                     lineTo(86f, 148f); lineTo(116f, 90f); lineTo(94f, 90f); close()
@@ -98,10 +105,13 @@ object GifStandbyEncoder {
                 c.drawText(txt, 95f, 174f, p)
             }
             "cyber" -> {
+                val rot = phase * 360f
                 p.style = Paint.Style.STROKE; p.strokeWidth = 3f; p.color = 0xFF60A5FA.toInt()
-                c.drawArc(RectF(15f, 15f, 175f, 175f), 45f, 270f, false, p)
+                c.drawArc(RectF(15f, 15f, 175f, 175f), 45f + rot, 240f, false, p)
                 p.strokeWidth = 6f; p.color = 0xFFE8B54C.toInt()
-                c.drawArc(RectF(29f, 29f, 161f, 161f), 135f, 235f, false, p)
+                c.drawArc(RectF(29f, 29f, 161f, 161f), 135f - rot, 210f, false, p)
+                p.strokeWidth = 2f; p.color = 0xFF34D399.toInt()
+                c.drawArc(RectF(42f, 42f, 148f, 148f), rot * 2f, 90f, false, p)
                 p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
                 p.color = 0xFFFFFFFF.toInt(); p.textSize = 24f; p.isFakeBoldText = true
                 c.drawText("${maxWatts}W", 95f, 96f, p)
@@ -109,22 +119,36 @@ object GifStandbyEncoder {
                 c.drawText(txt, 95f, 122f, p)
             }
             else -> {
-                p.style = Paint.Style.STROKE; p.strokeWidth = 2f; p.color = 0xBFE8B54C.toInt()
+                val alpha = (110 + pulse * 145).toInt().coerceIn(80, 255)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 2.5f
+                p.color = android.graphics.Color.argb(alpha, 232, 181, 76)
                 c.drawRect(14f, 14f, 176f, 176f, p)
-                p.style = Paint.Style.FILL; p.textAlign = Paint.Align.CENTER
+                p.style = Paint.Style.FILL; p.color = 0xFFE8B54C.toInt()
+                val barW = 24f + pulse * 92f
+                c.drawRect(95f - barW / 2f, 124f, 95f + barW / 2f, 127f, p)
+                p.textAlign = Paint.Align.CENTER
                 p.color = 0xFFE8B54C.toInt(); p.textSize = 12f; p.isFakeBoldText = true
                 c.drawText("AOHI · ${maxWatts}W", 95f, 66f, p)
                 p.color = 0xFFFFFFFF.toInt(); p.textSize = 22f
-                c.drawText(txt.take(12), 95f, 108f, p)
+                c.drawText(txt.take(12), 95f, 106f, p)
                 p.color = 0xFF9FA7B8.toInt(); p.textSize = 11f; p.isFakeBoldText = false
-                c.drawText("STANDBY", 95f, 142f, p)
+                c.drawText("STANDBY", 95f, 150f, p)
             }
         }
         return bmp
     }
 
-    fun encodeBitmapToGif89a(src: Bitmap): ByteArray {
-        val bmp = if (src.width == CANVAS_SIZE && src.height == CANVAS_SIZE) src else cropSquare190(src)
+    fun generateAnimatedPresetFrames(kind: String, customText: String, maxWatts: Int, frameCount: Int = 16): List<Bitmap> {
+        val count = frameCount.coerceIn(7, 48)
+        return (0 until count).map { i ->
+            generatePresetBitmap(kind, customText, maxWatts, i.toFloat() / count.toFloat())
+        }
+    }
+
+    fun encodeBitmapToGif89a(src: Bitmap): ByteArray = encodeBitmapsToGif89a(listOf(src), delayCs = 10)
+
+    fun encodeBitmapsToGif89a(frames: List<Bitmap>, delayCs: Int = 7): ByteArray {
+        require(frames.isNotEmpty()) { "frames must not be empty" }
         val w = CANVAS_SIZE
         val h = CANVAS_SIZE
 
@@ -145,120 +169,126 @@ object GifStandbyEncoder {
             pal[pi * 3] = gv; pal[pi * 3 + 1] = gv; pal[pi * 3 + 2] = gv; pi++
         }
 
-        val pixels = IntArray(w * h)
-        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
-        val buf = FloatArray(w * h * 3)
-        for (i in pixels.indices) {
-            val px = pixels[i]
-            val a = ((px ushr 24) and 0xFF) / 255f
-            buf[i * 3] = ((px ushr 16) and 0xFF) * a
-            buf[i * 3 + 1] = ((px ushr 8) and 0xFF) * a
-            buf[i * 3 + 2] = (px and 0xFF) * a
-        }
-
-        val indices = IntArray(w * h)
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                val idx = y * w + x
-                val off = idx * 3
-                val r = buf[off].coerceIn(0f, 255f)
-                val g = buf[off + 1].coerceIn(0f, 255f)
-                val b = buf[off + 2].coerceIn(0f, 255f)
-                val ri = (r * 5f / 255f).roundToInt()
-                val gi = (g * 6f / 255f).roundToInt()
-                val bi = (b * 5f / 255f).roundToInt()
-                val ci = (ri * 7 + gi) * 6 + bi
-                indices[idx] = ci
-                val er = r - pal[ci * 3]
-                val eg = g - pal[ci * 3 + 1]
-                val eb = b - pal[ci * 3 + 2]
-                fun spread(nx: Int, ny: Int, f: Float) {
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) return
-                    val o = (ny * w + nx) * 3
-                    buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f
-                }
-                spread(x + 1, y, 7f / 16f)
-                spread(x - 1, y + 1, 3f / 16f)
-                spread(x, y + 1, 5f / 16f)
-                spread(x + 1, y + 1, 1f / 16f)
-            }
-        }
-
-        val out = ByteArrayOutputStream(24_000)
+        val out = ByteArrayOutputStream(24_000 * frames.size)
         out.write("GIF89a".toByteArray(Charsets.US_ASCII))
         out.write(w and 0xFF); out.write((w ushr 8) and 0xFF)
         out.write(h and 0xFF); out.write((h ushr 8) and 0xFF)
         out.write(0xF7); out.write(0x00); out.write(0x00)
         for (v in pal) out.write(v)
-        // NETSCAPE2.0 loop extension
+        // NETSCAPE2.0 infinite loop extension
         out.write(byteArrayOf(0x21, 0xFF.toByte(), 0x0B))
         out.write("NETSCAPE2.0".toByteArray(Charsets.US_ASCII))
         out.write(byteArrayOf(0x03, 0x01, 0x00, 0x00, 0x00))
-        // Graphic Control Extension
-        out.write(byteArrayOf(0x21, 0xF9.toByte(), 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00))
-        // Image Descriptor
-        out.write(byteArrayOf(
-            0x2C, 0x00, 0x00, 0x00, 0x00,
-            (w and 0xFF).toByte(), ((w ushr 8) and 0xFF).toByte(),
-            (h and 0xFF).toByte(), ((h ushr 8) and 0xFF).toByte(),
-            0x00
-        ))
-        out.write(0x08) // LZW min code size
 
-        val clear = 256
-        val eoi = 257
-        var codeSize = 9
-        var nextCode = 258
-        val dict = HashMap<Int, Int>(4096)
-        var bitBuf = 0
-        var bitCnt = 0
-        val lzw = ByteArrayOutputStream(16_384)
+        val pixels = IntArray(w * h)
+        val buf = FloatArray(w * h * 3)
+        val indices = IntArray(w * h)
+        val delayLo = (delayCs.coerceIn(3, 100) and 0xFF).toByte()
+        val delayHi = ((delayCs.coerceIn(3, 100) ushr 8) and 0xFF).toByte()
 
-        fun emit(code: Int) {
-            bitBuf = bitBuf or (code shl bitCnt)
-            bitCnt += codeSize
-            while (bitCnt >= 8) {
-                lzw.write(bitBuf and 0xFF)
-                bitBuf = bitBuf ushr 8
-                bitCnt -= 8
+        for (src in frames) {
+            val bmp = if (src.width == CANVAS_SIZE && src.height == CANVAS_SIZE) src else cropSquare190(src)
+            bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+            for (i in pixels.indices) {
+                val px = pixels[i]
+                val a = ((px ushr 24) and 0xFF) / 255f
+                buf[i * 3] = ((px ushr 16) and 0xFF) * a
+                buf[i * 3 + 1] = ((px ushr 8) and 0xFF) * a
+                buf[i * 3 + 2] = (px and 0xFF) * a
             }
-        }
-
-        emit(clear)
-        var prefix = indices[0]
-        for (i in 1 until indices.size) {
-            val k = indices[i]
-            val key = (prefix shl 8) or k
-            val found = dict[key]
-            if (found != null) {
-                prefix = found
-            } else {
-                emit(prefix)
-                if (nextCode < 4096) {
-                    dict[key] = nextCode++
-                    if (nextCode > (1 shl codeSize) && codeSize < 12) codeSize++
-                } else {
-                    emit(clear)
-                    dict.clear()
-                    codeSize = 9
-                    nextCode = 258
+            for (y in 0 until h) {
+                for (x in 0 until w) {
+                    val idx = y * w + x
+                    val off = idx * 3
+                    val r = buf[off].coerceIn(0f, 255f)
+                    val g = buf[off + 1].coerceIn(0f, 255f)
+                    val b = buf[off + 2].coerceIn(0f, 255f)
+                    val ri = (r * 5f / 255f).roundToInt()
+                    val gi = (g * 6f / 255f).roundToInt()
+                    val bi = (b * 5f / 255f).roundToInt()
+                    val ci = (ri * 7 + gi) * 6 + bi
+                    indices[idx] = ci
+                    val er = r - pal[ci * 3]
+                    val eg = g - pal[ci * 3 + 1]
+                    val eb = b - pal[ci * 3 + 2]
+                    fun spread(nx: Int, ny: Int, f: Float) {
+                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) return
+                        val o = (ny * w + nx) * 3
+                        buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f
+                    }
+                    spread(x + 1, y, 7f / 16f)
+                    spread(x - 1, y + 1, 3f / 16f)
+                    spread(x, y + 1, 5f / 16f)
+                    spread(x + 1, y + 1, 1f / 16f)
                 }
-                prefix = k
             }
-        }
-        emit(prefix)
-        emit(eoi)
-        if (bitCnt > 0) lzw.write(bitBuf and 0xFF)
 
-        val lzwArr = lzw.toByteArray()
-        var pos = 0
-        while (pos < lzwArr.size) {
-            val len = min(255, lzwArr.size - pos)
-            out.write(len)
-            out.write(lzwArr, pos, len)
-            pos += len
+            // Graphic Control Extension (disposal=1, delayCs)
+            out.write(byteArrayOf(0x21, 0xF9.toByte(), 0x04, 0x04, delayLo, delayHi, 0x00, 0x00))
+            // Image Descriptor
+            out.write(byteArrayOf(
+                0x2C, 0x00, 0x00, 0x00, 0x00,
+                (w and 0xFF).toByte(), ((w ushr 8) and 0xFF).toByte(),
+                (h and 0xFF).toByte(), ((h ushr 8) and 0xFF).toByte(),
+                0x00
+            ))
+            out.write(0x08) // LZW min code size
+
+            val clear = 256
+            val eoi = 257
+            var codeSize = 9
+            var nextCode = 258
+            val dict = HashMap<Int, Int>(4096)
+            var bitBuf = 0
+            var bitCnt = 0
+            val lzw = ByteArrayOutputStream(16_384)
+
+            fun emit(code: Int) {
+                bitBuf = bitBuf or (code shl bitCnt)
+                bitCnt += codeSize
+                while (bitCnt >= 8) {
+                    lzw.write(bitBuf and 0xFF)
+                    bitBuf = bitBuf ushr 8
+                    bitCnt -= 8
+                }
+            }
+
+            emit(clear)
+            var prefix = indices[0]
+            for (i in 1 until indices.size) {
+                val k = indices[i]
+                val key = (prefix shl 8) or k
+                val found = dict[key]
+                if (found != null) {
+                    prefix = found
+                } else {
+                    emit(prefix)
+                    if (nextCode < 4096) {
+                        dict[key] = nextCode++
+                        if (nextCode > (1 shl codeSize) && codeSize < 12) codeSize++
+                    } else {
+                        emit(clear)
+                        dict.clear()
+                        codeSize = 9
+                        nextCode = 258
+                    }
+                    prefix = k
+                }
+            }
+            emit(prefix)
+            emit(eoi)
+            if (bitCnt > 0) lzw.write(bitBuf and 0xFF)
+
+            val lzwArr = lzw.toByteArray()
+            var pos = 0
+            while (pos < lzwArr.size) {
+                val len = min(255, lzwArr.size - pos)
+                out.write(len)
+                out.write(lzwArr, pos, len)
+                pos += len
+            }
+            out.write(0x00)
         }
-        out.write(0x00)
         out.write(0x3B)
         return out.toByteArray()
     }

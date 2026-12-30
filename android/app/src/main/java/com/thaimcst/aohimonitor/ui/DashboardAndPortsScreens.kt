@@ -138,6 +138,54 @@ fun DashboardScreen(
         // Animated OLED Charger Hero
         HeroChargerStage(state)
 
+        // Built-in Battery Card (only for 2-in-1 / powerbank models reporting Tag 0x13 & 0x14)
+        val batPct = state.builtInBatteryPct
+        if (batPct != null) {
+            AohiCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text("Pin tích hợp (2-in-1)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(
+                            "Dung lượng: ${state.builtInBatteryCurrent} / ${state.builtInBatteryTotal}",
+                            fontSize = 10.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = AohiColors.Muted
+                        )
+                    }
+                    Text(
+                        "$batPct%",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (batPct <= 20) AohiColors.Bad else AohiColors.Ok
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (batPct / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape),
+                    color = if (batPct <= 20) AohiColors.Bad else AohiColors.Ok,
+                    trackColor = AohiColors.Surface2
+                )
+                val pbMode = state.builtInBatteryMode
+                if (pbMode != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton("Pin dự phòng (0)", selected = pbMode == 0, modifier = Modifier.weight(1f)) {
+                            vm.setPowerBankMode(0)
+                        }
+                        PillButton("Củ sạc (1)", selected = pbMode == 1, modifier = Modifier.weight(1f)) {
+                            vm.setPowerBankMode(1)
+                        }
+                    }
+                }
+            }
+        }
+
         // 3 Mode Tiles
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             ChargerMode.entries.forEach { m ->
@@ -572,6 +620,48 @@ fun PortControlScreen(state: AohiUiState, vm: AohiBleViewModel) {
                         onCheckedChange = { vm.setPortPower(p, it) },
                         colors = SwitchDefaults.colors(checkedTrackColor = p.color, checkedThumbColor = AohiColors.GoldInk)
                     )
+                }
+
+                HorizontalDivider(color = AohiColors.Line)
+
+                // Hardware Per-Port Wattage Cap (Real Custom Mode: Tag 0x06 / 0x0B / 0x10 / 0x18)
+                val maxPortW = p.maxWatts(state.profile)
+                val capTagHex = "0x%02X".format(p.capTag(state.profile))
+                val hwCapW = state.portCapWatts[p]
+                var capDraft by remember(p, hwCapW) { mutableFloatStateOf((hwCapW?.toFloat() ?: maxPortW.toFloat()).coerceIn(5f, maxPortW.toFloat())) }
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Giới hạn công suất phần cứng (Custom)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Ghi trực tiếp $capTagHex (tự chuyển Custom Mode)", fontSize = 10.sp, color = AohiColors.Muted)
+                        }
+                        Text(
+                            "${capDraft.toInt()}W / ${maxPortW}W",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            color = AohiColors.Gold
+                        )
+                    }
+                    Slider(
+                        value = capDraft,
+                        onValueChange = { capDraft = (it / 5f).toInt() * 5f },
+                        valueRange = 5f..maxPortW.toFloat(),
+                        colors = SliderDefaults.colors(thumbColor = AohiColors.Gold, activeTrackColor = AohiColors.Gold, inactiveTrackColor = AohiColors.Surface2)
+                    )
+                    val quickCaps = listOf(20, 45, 65, 100, maxPortW).filter { it <= maxPortW }.distinct()
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        quickCaps.forEach { w ->
+                            val lbl = if (w == maxPortW) "Max" else "${w}W"
+                            PillButton(lbl, selected = capDraft.toInt() == w, modifier = Modifier.weight(1f)) {
+                                capDraft = w.toFloat()
+                                vm.setPortWattCap(p, w.toDouble())
+                            }
+                        }
+                        PillButton("Áp dụng", selected = true, modifier = Modifier.weight(1.2f)) {
+                            vm.setPortWattCap(p, capDraft.toDouble())
+                        }
+                    }
                 }
 
                 HorizontalDivider(color = AohiColors.Line)

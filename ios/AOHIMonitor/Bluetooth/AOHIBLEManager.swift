@@ -197,6 +197,11 @@ final class AOHIBLEManager: NSObject, ObservableObject {
     @Published var chartMarkers: [(Date, String)] = []
     @Published var autoRules: [AutoRuleItem] = []
     @Published var chargerScreenAwake: Bool = false
+    @Published var portCapWatts: [PortID: Double] = [:]
+    @Published var builtInBatteryPct: Int? = nil
+    @Published var builtInBatteryTotal: UInt64 = 0
+    @Published var builtInBatteryCurrent: UInt64 = 0
+    @Published var builtInBatteryMode: Int? = nil
     @Published var otaBusy: Bool = false
     @Published var otaProgress: Double = 0.0
     @Published var otaStatusText: String = "Chưa chọn ảnh chờ"
@@ -1408,6 +1413,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             deviceInfo.serial = AOHIProtocol.toAscii(t[4])
             deviceInfo.mac = AOHIProtocol.toMac(t[5])
             if deviceInfo.model.contains("C025") { profile = .c025 }
+            else if deviceInfo.model.contains("P017") { profile = .p017 }
             else if deviceInfo.model.contains("C024") { profile = .c024 }
             appendLog(isTX: false, cmd: cmd, payload: payload, note: "\(deviceInfo.model) FW \(deviceInfo.firmware)")
 
@@ -1435,7 +1441,19 @@ final class AOHIBLEManager: NSObject, ObservableObject {
 
         case 5:
             pendingPortSwitch = nil
-            appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK CMD 5")
+            if status == 0 {
+                appendLog(isTX: false, cmd: cmd, payload: payload, note: "ACK CMD 5 OK")
+            } else if status == 0x05 {
+                appendLog(isTX: false, cmd: cmd, payload: payload, note: "ERR 0x05 Quá nhiệt")
+                showToast("Củ sạc báo quá nhiệt phần cứng (status=0x05)!")
+                addPdEvent(tag: "NHIỆT", message: "Phần cứng từ chối lệnh do quá nhiệt (0x05)", severity: "bad")
+            } else if status == 0x02 {
+                appendLog(isTX: false, cmd: cmd, payload: payload, note: "ERR 0x02 Không hỗ trợ")
+                showToast("Lệnh này không được hỗ trợ trên mẫu củ sạc hiện tại (0x02).")
+            } else {
+                appendLog(isTX: false, cmd: cmd, payload: payload, note: String(format: "ERR st=0x%02X", status))
+                showToast(String(format: "Củ sạc phản hồi lỗi phần cứng (0x%02X)", status))
+            }
             if connectionState.isConnected { requestTelemetry(force: true) }
 
         case 6:
@@ -1451,6 +1469,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                 otaWaitPayload = payload
                 otaWaitCmd = 0
                 otaWaitSem?.signal()
+            }
+        case 10:
+            appendLog(isTX: false, cmd: cmd, payload: payload, note: "Factory Reset st=\(status)")
+            if status == 0 {
+                showToast("Củ sạc đã khôi phục cài đặt gốc (CMD 0x0A)!")
+                addPdEvent(tag: "RESET", message: "Đã khôi phục cài đặt gốc phần cứng (CMD 0x0A)", severity: "warn")
+                if connectionState.isConnected {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.requestTelemetry(force: true) }
+                }
+            } else {
+                showToast(String(format: "Khôi phục gốc thất bại (status=0x%02X)", status))
             }
 
         default:
@@ -1471,6 +1500,9 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             let pRaw = registers[p.pTag(for: profile)]
             let stFlag = registers[p.stTag(for: profile)]
             if stFlag == 1 { portEnabled[p] = true }
+            if let rawCap = registers[p.capTag(for: profile)], rawCap > 0 {
+                portCapWatts[p] = Double(rawCap) / 10.0
+            }
 
             let w = Double(pRaw ?? 0) / 10.0
             let v = Double(mV) / 1000.0
@@ -1579,7 +1611,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
         totalWatts = sumW; totalAmps = sumA; activePortCount = activeCount
 
         if let rawTemp = registers[2] {
-            let t = Int(rawTemp)
+            let t = Int(Int8(bitPattern: UInt8(rawTemp & 0xFF)))
             temperatureC = t
             tempSparkline.append(Double(t))
             if tempSparkline.count > 40 { tempSparkline.removeFirst() }
@@ -1597,6 +1629,17 @@ final class AOHIBLEManager: NSObject, ObservableObject {
                 }
             }
         }
+
+        // Built-in 2-in-1 / PowerBank battery (Tag 0x13 total, 0x14 current, 0x12 mode) & Tag 0x1A screen awake
+        if let capTot = registers[0x13], capTot > 0, let capCur = registers[0x14] {
+            builtInBatteryTotal = capTot
+            builtInBatteryCurrent = capCur
+            builtInBatteryPct = max(0, min(100, Int((Double(capCur) / Double(capTot) * 100.0).rounded())))
+        } else {
+            builtInBatteryPct = nil
+        }
+        builtInBatteryMode = registers[0x12].map { Int($0) }
+        if let scr = registers[0x1A] { chargerScreenAwake = (scr == 1) }
 
         // Power Cap / Wattage Budget Guard
         if powerCapWatts > 0 && sumW > Double(powerCapWatts) {
@@ -1703,7 +1746,7 @@ final class AOHIBLEManager: NSObject, ObservableObject {
             }
             let payload: [String: Any] = [
                 "app": "AOHI Monitor",
-                "version": "7.1.0",
+                "version": "7.2.0",
                 "event": eventTag,
                 "title": title,
                 "body": body,
@@ -1782,7 +1825,8 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let advName = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
         let services = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
-        guard advName.hasPrefix("AOC-") || services.contains(AOHIConstants.serviceUUID) else { return }
+        let upper = advName.uppercased()
+        guard upper.hasPrefix("AOC-") || upper.hasPrefix("AOHI") || services.contains(AOHIConstants.serviceUUID) else { return }
         let displayName = advName.isEmpty ? "AOHI Charger" : advName
         if let idx = discovered.firstIndex(where: { $0.id == peripheral.identifier }) {
             discovered[idx].name = displayName; discovered[idx].rssi = RSSI.intValue
@@ -1792,9 +1836,11 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        statusMessage = "Đã nối GATT, đang tìm dịch vụ 0xFFFF…"
+        statusMessage = "Đã nối GATT, đang quét dịch vụ BLE…"
+        rxCharacteristic = nil
+        txCharacteristic = nil
         peripheral.delegate = self
-        peripheral.discoverServices([AOHIConstants.serviceUUID])
+        peripheral.discoverServices(nil)
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
@@ -1817,21 +1863,24 @@ extension AOHIBLEManager: CBCentralManagerDelegate {
 extension AOHIBLEManager: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         if let error = error { statusMessage = "Lỗi dịch vụ: \(error.localizedDescription)"; return }
-        guard let svc = peripheral.services?.first(where: { $0.uuid == AOHIConstants.serviceUUID }) else {
-            statusMessage = "Không tìm thấy dịch vụ 0xFFFF."; disconnect(); return
+        guard let services = peripheral.services, !services.isEmpty else {
+            statusMessage = "Không tìm thấy dịch vụ BLE nào."; disconnect(); return
         }
-        peripheral.discoverCharacteristics([AOHIConstants.rxCharUUID, AOHIConstants.txCharUUID], for: svc)
+        // Prioritize standard 0xFFFF service first, then scan all services for RX/TX characteristics
+        let ordered = services.sorted { ($0.uuid == AOHIConstants.serviceUUID ? 0 : 1) < ($1.uuid == AOHIConstants.serviceUUID ? 0 : 1) }
+        for svc in ordered {
+            peripheral.discoverCharacteristics([AOHIConstants.rxCharUUID, AOHIConstants.txCharUUID], for: svc)
+        }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         if let error = error { statusMessage = "Lỗi characteristic: \(error.localizedDescription)"; return }
+        let wasReady = (rxCharacteristic != nil && txCharacteristic != nil)
         for c in (service.characteristics ?? []) {
             if c.uuid == AOHIConstants.rxCharUUID { rxCharacteristic = c }
             if c.uuid == AOHIConstants.txCharUUID { txCharacteristic = c }
         }
-        guard let rx = rxCharacteristic, txCharacteristic != nil else {
-            statusMessage = "Thiếu kênh RX/TX của AOHI."; disconnect(); return
-        }
+        guard !wasReady, let rx = rxCharacteristic, txCharacteristic != nil else { return }
         parser.reset(); seq = 0; pollInFlight = false; lastTelemetryTick = nil; lastCmd6RxDate = .distantPast
         peripheral.setNotifyValue(true, for: rx)
     }
@@ -2030,19 +2079,101 @@ extension AOHIBLEManager {
     func preparePresetStandby(kind: String, customText: String) {
         let maxW = Int(profile.maxWatts)
         DispatchQueue.global(qos: .userInitiated).async {
-            let img = GifStandbyEncoder.generatePresetImage(kind: kind, customText: customText, maxWatts: maxW)
-            let gif = GifStandbyEncoder.encodeImageToGif89a(img)
+            let frames = GifStandbyEncoder.generateAnimatedPresetImages(kind: kind, customText: customText, maxWatts: maxW, frameCount: 16)
+            let gif = GifStandbyEncoder.encodeImagesToGif89a(frames, delayCs: 7)
+            let preview = UIImage.animatedImage(with: frames, duration: 1.12) ?? frames.first
             let chunks = (gif.count + 4 + 127) / 128
             DispatchQueue.main.async {
                 self.preparedGifData = gif
-                self.otaPreviewImage = img
-                self.otaLabel = "Mẫu \(kind.uppercased())"
+                self.otaPreviewImage = preview
+                self.otaLabel = "Mẫu động \(kind.uppercased()) (16f)"
                 self.otaSizeBytes = gif.count
                 self.otaProgress = 0
-                self.otaStatusText = String(format: "Sẵn sàng · %.1f KiB · %d gói (190×190 GIF89a)", Double(gif.count) / 1024.0, chunks)
-                self.showToast(String(format: "Đã tạo ảnh chờ mẫu %@ (%.1f KiB)", kind.uppercased(), Double(gif.count) / 1024.0))
+                self.otaStatusText = String(format: "Sẵn sàng · %.1f KiB · %d gói (16 khung 190×190)", Double(gif.count) / 1024.0, chunks)
+                self.showToast(String(format: "Đã tạo ảnh chờ động %@ (16 khung · %.1f KiB)", kind.uppercased(), Double(gif.count) / 1024.0))
             }
         }
+    }
+
+    // MARK: - v7.2.0 Hardware Port Wattage Cap (Custom Mode), 2-in-1 Mode & Factory Reset (CMD 0x0A)
+    func setPortWattCap(_ port: PortID, watts: Double) {
+        lastManualControlDate = Date()
+        if safetyLocked {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để chỉnh công suất cổng.")
+            return
+        }
+        let maxW = Double(port.maxWatts(for: profile))
+        let clampedW = min(maxW, max(5.0, watts))
+        let val10 = UInt32((clampedW * 10.0).rounded())
+        let capTag = port.capTag(for: profile)
+        let tagHex = String(format: "0x%02X", capTag)
+
+        if connectionState == .demo {
+            currentMode = .custom
+            portCapWatts[port] = clampedW
+            registers[1] = 3
+            registers[capTag] = UInt64(val10)
+            showToast("Demo: Đã giới hạn \(port.label) tối đa \(Int(clampedW))W (\(tagHex))")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước khi đặt giới hạn công suất.")
+            return
+        }
+        let payload: [UInt8] = [
+            0x01, 0x01, 0x03,
+            capTag, 0x04,
+            UInt8((val10 >> 24) & 0xFF),
+            UInt8((val10 >> 16) & 0xFF),
+            UInt8((val10 >> 8) & 0xFF),
+            UInt8(val10 & 0xFF)
+        ]
+        sendFrame(cmd: 5, data: payload)
+        pendingMode = .custom
+        portCapWatts[port] = clampedW
+        addPdEvent(tag: "CUSTOM", message: "Đặt giới hạn \(port.label) = \(Int(clampedW))W (\(tagHex))", severity: "info")
+        showToast("Đã gửi giới hạn \(port.label) = \(Int(clampedW))W (Custom Mode · \(tagHex))")
+    }
+
+    func setPowerBankMode(_ mode: Int) {
+        lastManualControlDate = Date()
+        if safetyLocked {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa để đổi chế độ Pin/Sạc.")
+            return
+        }
+        let m: UInt8 = (mode == 0) ? 0 : 1
+        if connectionState == .demo {
+            builtInBatteryMode = Int(m)
+            registers[0x12] = UInt64(m)
+            showToast(m == 0 ? "Demo: Chế độ Pin dự phòng (0x12=0)" : "Demo: Chế độ Củ sạc (0x12=1)")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước.")
+            return
+        }
+        sendFrame(cmd: 5, data: [0x12, 0x01, m])
+        showToast(m == 0 ? "Đã gửi chuyển chế độ Pin dự phòng (Tag 0x12=0)" : "Đã gửi chuyển chế độ Củ sạc (Tag 0x12=1)")
+    }
+
+    func factoryResetCharger() {
+        lastManualControlDate = Date()
+        if safetyLocked {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa để khôi phục gốc.")
+            return
+        }
+        if connectionState == .demo {
+            currentMode = .smart
+            registers[1] = 2
+            showToast("Demo: Đã gửi lệnh khôi phục gốc củ sạc (CMD 0x0A)!")
+            return
+        }
+        guard connectionState.isConnected, txCharacteristic != nil else {
+            showToast("Hãy kết nối với củ sạc trước khi khôi phục gốc.")
+            return
+        }
+        sendFrame(cmd: 10, data: [])
+        showToast("Đã gửi lệnh khôi phục cài đặt gốc phần cứng (CMD 0x0A)…")
     }
 
     func prepareStandbyFromImage(_ img: UIImage, label: String = "Ảnh thư viện") {

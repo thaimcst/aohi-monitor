@@ -1075,16 +1075,16 @@ fun SettingsScreen(
             }
             HorizontalDivider(color = AohiColors.Line, modifier = Modifier.padding(vertical = 8.dp))
             Text(
-                "Hỗ trợ GIF động 190×190 nguyên bản hoặc mọi ảnh JPG/PNG từ thư viện (tự cắt & nén GIF89a).",
+                "Hỗ trợ GIF động 190×190 nguyên bản, 3 mẫu động 16 khung hình tích hợp hoặc mọi ảnh JPG/PNG từ thư viện.",
                 fontSize = 11.sp,
                 color = AohiColors.Muted
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PillButton("Chọn ảnh / GIF", selected = true, modifier = Modifier.weight(1.2f)) { onPickStandbyImage() }
-                PillButton("AOHI", selected = false, modifier = Modifier.weight(0.7f)) { vm.preparePresetStandby("aohi", signText) }
-                PillButton("Cyber", selected = false, modifier = Modifier.weight(0.7f)) { vm.preparePresetStandby("cyber", signText) }
-                PillButton("Chữ ký", selected = false, modifier = Modifier.weight(0.8f)) { vm.preparePresetStandby("minimal", signText) }
+                PillButton("AOHI Động", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("aohi", signText) }
+                PillButton("Cyber Động", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("cyber", signText) }
+                PillButton("Chữ ký", selected = false, modifier = Modifier.weight(0.75f)) { vm.preparePresetStandby("minimal", signText) }
             }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -1114,6 +1114,54 @@ fun SettingsScreen(
                     PillButton("Hủy", selected = false, accent = AohiColors.Bad) { vm.cancelStandbyFlash() }
                 }
             }
+        }
+
+        // v7.2.0 Hardware Factory Reset (CMD 0x0A) with 2-step confirmation
+        var showFactoryResetConfirm by remember { mutableStateOf(false) }
+        AohiCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Khôi phục gốc củ sạc (CMD 0x0A)", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Đưa chế độ Custom Mode & cài đặt phần cứng trên củ sạc về mặc định (tự khóa khi bật Khóa an toàn).", fontSize = 10.5.sp, color = AohiColors.Muted)
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(AohiColors.Bad.copy(alpha = 0.16f))
+                        .border(1.dp, AohiColors.Bad.copy(alpha = 0.45f), CircleShape)
+                        .clickable {
+                            if (state.safetyLocked) vm.showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để khôi phục gốc.")
+                            else showFactoryResetConfirm = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text("Khôi phục", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFCA5A5))
+                }
+            }
+        }
+        if (showFactoryResetConfirm) {
+            AlertDialog(
+                onDismissRequest = { showFactoryResetConfirm = false },
+                containerColor = AohiColors.Surface,
+                title = { Text("Khôi phục gốc củ sạc (CMD 0x0A)?", color = Color.White, fontWeight = FontWeight.Bold) },
+                text = { Text("Mọi cài đặt Custom Mode và tùy chỉnh phần cứng trên củ sạc AOHI sẽ trở về mặc định xuất xưởng.", color = AohiColors.Muted) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showFactoryResetConfirm = false
+                        vm.factoryResetCharger()
+                    }) { Text("Xác nhận khôi phục", color = AohiColors.Bad, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showFactoryResetConfirm = false }) {
+                        Text("Hủy", color = AohiColors.Text)
+                    }
+                }
+            )
         }
 
         // v7.0 IF-THEN Automation Rules

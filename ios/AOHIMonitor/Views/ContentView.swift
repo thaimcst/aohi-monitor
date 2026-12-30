@@ -11,6 +11,8 @@ struct ContentView: View {
     @State private var standbySignText = "AOHI PRO"
     @State private var showSettings = false
     @State private var draftPortName = ""
+    @State private var showFactoryResetAlert = false
+    @State private var capDraftWatts: Double = 65
 
     private var activePorts: [PortID] { ble.profile.ports }
 
@@ -41,6 +43,7 @@ struct ContentView: View {
 
                         if activeTab == 0 {
                             heroChargerStage
+                            if ble.builtInBatteryPct != nil { builtInBatteryCard }
                             modeTileGrid
                             presetsRow
                             compactPortStrip
@@ -103,9 +106,13 @@ struct ContentView: View {
         .animation(.easeInOut(duration: 0.24), value: ble.toastMessage)
         .onAppear {
             draftPortName = ble.portLabels[selectedPort] ?? ""
+            capDraftWatts = ble.portCapWatts[selectedPort] ?? Double(selectedPort.maxWatts(for: ble.profile))
             ble.markUserActivity()
         }
-        .onChange(of: selectedPort) { newPort in draftPortName = ble.portLabels[newPort] ?? "" }
+        .onChange(of: selectedPort) { newPort in
+            draftPortName = ble.portLabels[newPort] ?? ""
+            capDraftWatts = ble.portCapWatts[newPort] ?? Double(newPort.maxWatts(for: ble.profile))
+        }
         .onChange(of: ble.profile) { newProf in
             if !newProf.ports.contains(selectedPort) { selectedPort = .c1 }
         }
@@ -450,19 +457,19 @@ struct ContentView: View {
                                 .foregroundColor(UITheme.text)
                         }.buttonStyle(.plain)
                     }
-                    Text("Hỗ trợ GIF động 190×190 nguyên bản hoặc mọi ảnh (tự nén GIF89a).")
+                    Text("Hỗ trợ GIF động 190×190 nguyên bản, 3 mẫu động 16 khung hình hoặc mọi ảnh.")
                         .font(.system(size: 10.5)).foregroundColor(UITheme.muted)
                 }
             }
 
             HStack(spacing: 6) {
                 Button { ble.preparePresetStandby(kind: "aohi", customText: standbySignText) } label: {
-                    Text("Mẫu AOHI").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("AOHI Động").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }.buttonStyle(.plain)
                 Button { ble.preparePresetStandby(kind: "cyber", customText: standbySignText) } label: {
-                    Text("Cyber Ring").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
+                    Text("Cyber Động").font(.system(size: 11, weight: .medium)).frame(maxWidth: .infinity).padding(.vertical, 6)
                         .background(RoundedRectangle(cornerRadius: 8).fill(UITheme.surface2).overlay(RoundedRectangle(cornerRadius: 8).stroke(UITheme.line, lineWidth: 1)))
                         .foregroundColor(UITheme.text)
                 }.buttonStyle(.plain)
@@ -507,9 +514,48 @@ struct ContentView: View {
         .instrumentCard()
     }
 
+    private var builtInBatteryCard: some View {
+        let pct = ble.builtInBatteryPct ?? 0
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Pin tích hợp (2-in-1)")
+                        .font(.system(size: 13, weight: .bold)).foregroundColor(UITheme.text)
+                    Text("Dung lượng: \(ble.builtInBatteryCurrent) / \(ble.builtInBatteryTotal)")
+                        .font(.system(size: 10.5, design: .monospaced)).foregroundColor(UITheme.muted)
+                }
+                Spacer()
+                Text("\(pct)%")
+                    .font(.system(size: 20, weight: .black, design: .monospaced))
+                    .foregroundColor(pct <= 20 ? UITheme.bad : UITheme.ok)
+            }
+            ProgressView(value: Double(pct) / 100.0)
+                .tint(pct <= 20 ? UITheme.bad : UITheme.ok)
+            if let pbMode = ble.builtInBatteryMode {
+                HStack(spacing: 8) {
+                    Button { ble.setPowerBankMode(0) } label: {
+                        Text("Pin dự phòng (0)").font(.system(size: 11.5, weight: .semibold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(pbMode == 0 ? UITheme.gold.opacity(0.18) : UITheme.surface2)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(pbMode == 0 ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                            .foregroundColor(pbMode == 0 ? UITheme.goldHi : UITheme.muted)
+                    }.buttonStyle(.plain)
+                    Button { ble.setPowerBankMode(1) } label: {
+                        Text("Củ sạc (1)").font(.system(size: 11.5, weight: .semibold))
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(RoundedRectangle(cornerRadius: 9).fill(pbMode == 1 ? UITheme.gold.opacity(0.18) : UITheme.surface2)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(pbMode == 1 ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                            .foregroundColor(pbMode == 1 ? UITheme.goldHi : UITheme.muted)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .instrumentCard()
+    }
+
     private var v7ProSettingsCard: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text("Tính năng thông minh v7.0")
+            Text("Tính năng thông minh v7.2")
                 .font(.system(size: 13.5, weight: .bold)).foregroundColor(UITheme.text)
 
             Toggle(isOn: $ble.voiceAlertsEnabled) {
@@ -572,6 +618,37 @@ struct ContentView: View {
                         Text("Xóa").font(.system(size: 11, weight: .bold)).foregroundColor(UITheme.bad)
                     }.buttonStyle(.plain)
                 }
+            }
+
+            Divider().background(UITheme.line)
+
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Khôi phục gốc củ sạc (CMD 0x0A)")
+                        .font(.system(size: 12.5, weight: .semibold)).foregroundColor(UITheme.text)
+                    Text("Đưa cài đặt Custom Mode & phần cứng về mặc định")
+                        .font(.system(size: 10.5)).foregroundColor(UITheme.muted)
+                }
+                Spacer()
+                Button {
+                    if ble.safetyLocked {
+                        ble.showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để khôi phục gốc.")
+                    } else {
+                        showFactoryResetAlert = true
+                    }
+                } label: {
+                    Text("Khôi phục")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Capsule().fill(UITheme.bad.opacity(0.16)).overlay(Capsule().stroke(UITheme.bad.opacity(0.45), lineWidth: 1)))
+                        .foregroundColor(Color(red: 0.99, green: 0.65, blue: 0.65))
+                }.buttonStyle(.plain)
+            }
+            .alert("Khôi phục gốc củ sạc (CMD 0x0A)?", isPresented: $showFactoryResetAlert) {
+                Button("Hủy", role: .cancel) {}
+                Button("Xác nhận khôi phục", role: .destructive) { ble.factoryResetCharger() }
+            } message: {
+                Text("Mọi cài đặt Custom Mode và tùy chỉnh phần cứng trên củ sạc AOHI sẽ trở về mặc định xuất xưởng.")
             }
         }
         .instrumentCard()
@@ -804,6 +881,58 @@ struct ContentView: View {
                         }
                     }
                     .tint(p.color)
+
+                    Divider().overlay(UITheme.line)
+
+                    // Hardware Per-Port Wattage Cap (Real Custom Mode: Tag 0x06 / 0x0B / 0x10 / 0x18)
+                    let maxPortW = p.maxWatts(for: ble.profile)
+                    let capTagHex = String(format: "0x%02X", p.capTag(for: ble.profile))
+                    let quickCaps = Array(Set([20, 45, 65, 100, maxPortW].filter { $0 <= maxPortW })).sorted()
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Giới hạn công suất phần cứng (Custom)").font(.system(size: 12, weight: .semibold)).foregroundColor(.white)
+                                Text("Ghi trực tiếp \(capTagHex) (tự chuyển Custom Mode)").font(.system(size: 10)).foregroundColor(UITheme.muted)
+                            }
+                            Spacer()
+                            Text("\(Int(min(Double(maxPortW), max(5.0, capDraftWatts))))W / \(maxPortW)W")
+                                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                .foregroundColor(UITheme.goldHi)
+                        }
+                        Slider(
+                            value: Binding(
+                                get: { min(Double(maxPortW), max(5.0, capDraftWatts)) },
+                                set: { capDraftWatts = ($0 / 5.0).rounded() * 5.0 }
+                            ),
+                            in: 5.0...Double(maxPortW),
+                            step: 5.0
+                        )
+                        .tint(UITheme.gold)
+                        HStack(spacing: 5) {
+                            ForEach(quickCaps, id: \.self) { w in
+                                let lbl = (w == maxPortW) ? "Max" : "\(w)W"
+                                let active = Int(capDraftWatts) == w
+                                Button(lbl) {
+                                    capDraftWatts = Double(w)
+                                    ble.setPortWattCap(p, watts: Double(w))
+                                }
+                                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                                .frame(maxWidth: .infinity).padding(.vertical, 5)
+                                .background(Capsule().fill(active ? UITheme.gold.opacity(0.2) : UITheme.surface2)
+                                    .overlay(Capsule().stroke(active ? UITheme.gold : UITheme.line, lineWidth: 1)))
+                                .foregroundColor(active ? UITheme.goldHi : UITheme.muted)
+                                .buttonStyle(.plain)
+                            }
+                            Button("Áp dụng") {
+                                ble.setPortWattCap(p, watts: min(Double(maxPortW), max(5.0, capDraftWatts)))
+                            }
+                            .font(.system(size: 10.5, weight: .bold))
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(Capsule().fill(UITheme.gold))
+                            .foregroundColor(UITheme.goldInk)
+                            .buttonStyle(.plain)
+                        }
+                    }
 
                     Divider().overlay(UITheme.line)
 

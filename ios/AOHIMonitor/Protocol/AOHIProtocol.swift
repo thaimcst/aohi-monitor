@@ -11,6 +11,7 @@ enum AOHIConstants {
 enum ChargerModelProfile: String, CaseIterable, Identifiable {
     case c024 = "C024"
     case c025 = "C025"
+    case p017 = "P017"
 
     var id: String { rawValue }
 
@@ -18,19 +19,20 @@ enum ChargerModelProfile: String, CaseIterable, Identifiable {
         switch self {
         case .c024: return "170W Smart Charger"
         case .c025: return "240W Smart Charger"
+        case .p017: return "170W 2-in-1 Charger"
         }
     }
 
     var maxWatts: Double {
         switch self {
-        case .c024: return 170.0
+        case .c024, .p017: return 170.0
         case .c025: return 240.0
         }
     }
 
     var ports: [PortID] {
         switch self {
-        case .c024: return [.c1, .c2, .a]
+        case .c024, .p017: return [.c1, .c2, .a]
         case .c025: return [.c1, .c2, .c3, .a]
         }
     }
@@ -98,13 +100,12 @@ enum PortID: String, CaseIterable, Identifiable {
         }
     }
 
-    // Verified tag mappings for both AOC-C024 (3-port) and AOC-C025 (4-port)
+    // Verified tag mappings for AOC-C024 (3-port), AOC-P017 (3-port), and AOC-C025 (4-port)
     func vTag(for profile: ChargerModelProfile) -> UInt8 {
         switch (profile, self) {
         case (_, .c1):     return 0x03
         case (_, .c2):     return 0x08
         case (.c025, .c3): return 0x0D
-        case (.c024, .a):  return 0x0D
         case (.c025, .a):  return 0x15
         default:           return 0x0D
         }
@@ -112,14 +113,23 @@ enum PortID: String, CaseIterable, Identifiable {
 
     func iTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 1 }
     func pTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 2 }
+    func capTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 3 }
     func stTag(for profile: ChargerModelProfile) -> UInt8 { vTag(for: profile) &+ 4 }
+
+    func maxWatts(for profile: ChargerModelProfile) -> Int {
+        switch self {
+        case .c1: return 140
+        case .c2: return profile == .c025 ? 140 : 100
+        case .c3: return 65
+        case .a:  return profile == .c025 ? 33 : 22
+        }
+    }
 
     func fwTag(for profile: ChargerModelProfile) -> UInt8 {
         switch (profile, self) {
         case (_, .c1):     return 1
         case (_, .c2):     return 2
         case (.c025, .c3): return 3
-        case (.c024, .a):  return 3
         case (.c025, .a):  return 4
         default:           return 3
         }

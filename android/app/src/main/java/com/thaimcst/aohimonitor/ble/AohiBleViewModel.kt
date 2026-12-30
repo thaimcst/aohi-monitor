@@ -190,6 +190,11 @@ data class AohiUiState(
     val autoRules: List<AutoRule> = emptyList(),
     val standbySavedWh: Double = 0.0,
     val chargerScreenAwake: Boolean = false,
+    val portCapWatts: Map<PortId, Double> = emptyMap(),
+    val builtInBatteryPct: Int? = null,
+    val builtInBatteryTotal: Long = 0L,
+    val builtInBatteryCurrent: Long = 0L,
+    val builtInBatteryMode: Int? = null,
     val otaBusy: Boolean = false,
     val otaProgress: Float = 0f,
     val otaStatusText: String = "Chưa chọn ảnh chờ",
@@ -624,6 +629,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             val rawName = rec?.deviceName ?: dev.name ?: ""
             val uuids = rec?.serviceUuids ?: emptyList()
             val isAohi = rawName.startsWith("AOC-", ignoreCase = true) ||
+                rawName.startsWith("AOHI", ignoreCase = true) ||
                 uuids.contains(ParcelUuid(AohiConstants.SERVICE_UUID))
             if (!isAohi) return
 
@@ -894,13 +900,23 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 }
                 return
             }
-            val svc = gatt.getService(AohiConstants.SERVICE_UUID)
-            val rx = svc?.getCharacteristic(AohiConstants.RX_CHAR_UUID)
-            val tx = svc?.getCharacteristic(AohiConstants.TX_CHAR_UUID)
-            if (svc == null || rx == null || tx == null) {
+            var rx: BluetoothGattCharacteristic? = null
+            var tx: BluetoothGattCharacteristic? = null
+            val primarySvc = gatt.getService(AohiConstants.SERVICE_UUID)
+            if (primarySvc != null) {
+                rx = primarySvc.getCharacteristic(AohiConstants.RX_CHAR_UUID)
+                tx = primarySvc.getCharacteristic(AohiConstants.TX_CHAR_UUID)
+            }
+            if (rx == null || tx == null) {
+                for (s in gatt.services) {
+                    if (rx == null) rx = s.getCharacteristic(AohiConstants.RX_CHAR_UUID)
+                    if (tx == null) tx = s.getCharacteristic(AohiConstants.TX_CHAR_UUID)
+                }
+            }
+            if (rx == null || tx == null) {
                 mainHandler.post {
                     closeGatt()
-                    showToast("Không tìm thấy dịch vụ 0xFFFF của AOHI.")
+                    showToast("Không tìm thấy đặc tính BLE RX/TX của AOHI.")
                 }
                 return
             }
@@ -996,6 +1012,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { st ->
                     val newProf = when {
                         model.contains("C025", true) -> ChargerProfile.C025
+                        model.contains("P017", true) -> ChargerProfile.P017
                         model.contains("C024", true) -> ChargerProfile.C024
                         else -> st.profile
                     }
@@ -1050,7 +1067,22 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             }
             5 -> {
                 _uiState.update { it.copy(pendingPortSwitch = null) }
-                appendLog(false, cmd, payload, "ACK CMD 5")
+                when (status) {
+                    0 -> appendLog(false, cmd, payload, "ACK CMD 5 OK")
+                    0x05 -> {
+                        appendLog(false, cmd, payload, "ERR 0x05 Quá nhiệt")
+                        showToast("Củ sạc báo quá nhiệt phần cứng (status=0x05)!")
+                        addPdEvent("NHIỆT", "Phần cứng từ chối lệnh do quá nhiệt (0x05)", "bad")
+                    }
+                    0x02 -> {
+                        appendLog(false, cmd, payload, "ERR 0x02 Không hỗ trợ")
+                        showToast("Lệnh này không được hỗ trợ trên mẫu củ sạc hiện tại (0x02).")
+                    }
+                    else -> {
+                        appendLog(false, cmd, payload, "ERR status=0x%02X".format(status))
+                        showToast("Củ sạc phản hồi lỗi phần cứng (0x%02X)".format(status))
+                    }
+                }
                 if (_uiState.value.connState == ConnState.CONNECTED) requestTelemetry(force = true)
             }
             6 -> {
@@ -1067,6 +1099,18 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                     otaWaitPayload = payload
                     otaWaitCmd = -1
                     otaWaitLatch?.countDown()
+                }
+            }
+            10 -> {
+                appendLog(false, cmd, payload, "Factory Reset st=$status")
+                if (status == 0) {
+                    showToast("Củ sạc đã khôi phục cài đặt gốc (CMD 0x0A)!")
+                    addPdEvent("RESET", "Đã khôi phục cài đặt gốc phần cứng (CMD 0x0A)", "warn")
+                    if (_uiState.value.connState == ConnState.CONNECTED) {
+                        mainHandler.postDelayed({ requestTelemetry(force = true) }, 400L)
+                    }
+                } else {
+                    showToast("Khôi phục gốc thất bại (status=0x%02X)".format(status))
                 }
             }
             else -> appendLog(false, cmd, payload, "khung khác")
@@ -1247,7 +1291,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             }
         }
 
-        val rawTemp = regs[2]?.toInt()
+        val rawTemp = regs[2]?.let { (it.toInt() and 0xFF).toByte().toInt() }
         val newTmpSpark = if (rawTemp != null) (st.tempSparkline + rawTemp.toDouble()).takeLast(40) else st.tempSparkline
         if (rawTemp != null && rawTemp >= st.hotThresholdC) {
             if (now - lastHeatAlertMs > 120_000L) {
@@ -1297,6 +1341,24 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
             actionsToTrigger.add { addPdEvent("MODE", "Chuyển sang ${parsedMode.title}", "info") }
         }
 
+        // Sync hardware per-port target wattage caps (Tags 0x06 / 0x0B / 0x10 / 0x18, u32 BE 0.1W)
+        val newPortCaps = st.portCapWatts.toMutableMap()
+        for (p in prof.ports) {
+            val rawCap = regs[p.capTag(prof)]
+            if (rawCap != null && rawCap > 0L) {
+                newPortCaps[p] = rawCap / 10.0
+            }
+        }
+
+        // Sync 2-in-1 / PowerBank built-in battery (Tag 0x13 total, 0x14 current, 0x12 mode)
+        val batTot = regs[0x13] ?: 0L
+        val batCur = regs[0x14]
+        val newBatPct = if (batTot > 0L && batCur != null) {
+            ((batCur.toDouble() / batTot.toDouble()) * 100.0).roundToInt().coerceIn(0, 100)
+        } else null
+        val newBatMode = regs[0x12]?.toInt()
+        val newScreenAwake = regs[0x1A]?.let { it == 1L } ?: st.chargerScreenAwake
+
         val newHistory = if (hasAny && (st.history.isEmpty() || now - st.history.last().timestampMs >= 450L)) {
             val sample = TelemetrySample(
                 timestampMs = now,
@@ -1320,6 +1382,12 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                 ports = newPorts,
                 portEnabled = newEnabled,
                 portTargetPct = newTargetPct,
+                portCapWatts = newPortCaps,
+                builtInBatteryPct = newBatPct,
+                builtInBatteryTotal = batTot,
+                builtInBatteryCurrent = batCur ?: 0L,
+                builtInBatteryMode = newBatMode,
+                chargerScreenAwake = newScreenAwake,
                 totalWatts = sumW,
                 totalAmps = sumA,
                 activePortCount = activeCount,
@@ -1639,7 +1707,7 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
                         }
                         val payload = JSONObject().apply {
                             put("app", "AOHI Monitor")
-                            put("version", "7.1.0")
+                            put("version", "7.2.0")
                             put("event", eventTag)
                             put("title", title)
                             put("body", body)
@@ -2681,23 +2749,113 @@ class AohiBleViewModel(application: Application) : AndroidViewModel(application)
         Thread {
             try {
                 val maxW = _uiState.value.profile.maxWatts.toInt()
-                val bmp = GifStandbyEncoder.generatePresetBitmap(kind, customText, maxW)
-                val gif = GifStandbyEncoder.encodeBitmapToGif89a(bmp)
+                val frames = GifStandbyEncoder.generateAnimatedPresetFrames(kind, customText, maxW, frameCount = 16)
+                val gif = GifStandbyEncoder.encodeBitmapsToGif89a(frames, delayCs = 7)
                 preparedGifBytes = gif
                 val chunks = (gif.size + 4 + 127) / 128
                 _uiState.update {
                     it.copy(
-                        otaLabel = "Mẫu ${kind.uppercase()}",
+                        otaLabel = "Mẫu động ${kind.uppercase()} (16f)",
                         otaSizeBytes = gif.size,
                         otaProgress = 0f,
-                        otaStatusText = "Sẵn sàng · %.1f KiB · %d gói (190×190 GIF89a)".format(gif.size / 1024.0, chunks)
+                        otaStatusText = "Sẵn sàng · %.1f KiB · %d gói (16 khung 190×190)".format(gif.size / 1024.0, chunks)
                     )
                 }
-                showToast("Đã tạo ảnh chờ mẫu ${kind.uppercase()} (%.1f KiB)".format(gif.size / 1024.0))
+                showToast("Đã tạo ảnh chờ động ${kind.uppercase()} (16 khung · %.1f KiB)".format(gif.size / 1024.0))
             } catch (e: Exception) {
                 showToast("Lỗi tạo ảnh chờ: ${e.message}")
             }
         }.start()
+    }
+
+    // MARK: - v7.2.0 Hardware Port Wattage Cap (Custom Mode), 2-in-1 Mode & Factory Reset (CMD 0x0A)
+    fun setPortWattCap(port: PortId, watts: Double) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        if (st.safetyLocked) {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa trên cùng để chỉnh công suất cổng.")
+            return
+        }
+        val maxW = port.maxWatts(st.profile).toDouble()
+        val clampedW = watts.coerceIn(5.0, maxW)
+        val val10 = (clampedW * 10.0).roundToInt()
+        val capTag = port.capTag(st.profile)
+        val tagHex = "0x%02X".format(capTag)
+
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update {
+                it.copy(
+                    currentMode = ChargerMode.CUSTOM,
+                    portCapWatts = it.portCapWatts + (port to clampedW),
+                    registers = it.registers + (1 to 3L) + (capTag to val10.toLong())
+                )
+            }
+            showToast("Demo: Đã giới hạn ${port.label} tối đa ${clampedW.toInt()}W ($tagHex)")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi đặt giới hạn công suất.")
+            return
+        }
+        // TLV: Mode = Custom (0x01,0x01,0x03) + Port Cap (capTag, 0x04, u32 BE in 0.1W)
+        val payload = byteArrayOf(
+            0x01, 0x01, 0x03,
+            capTag.toByte(), 0x04,
+            ((val10 ushr 24) and 0xFF).toByte(),
+            ((val10 ushr 16) and 0xFF).toByte(),
+            ((val10 ushr 8) and 0xFF).toByte(),
+            (val10 and 0xFF).toByte()
+        )
+        sendFrame(5, payload)
+        _uiState.update {
+            it.copy(
+                pendingMode = ChargerMode.CUSTOM,
+                portCapWatts = it.portCapWatts + (port to clampedW)
+            )
+        }
+        addPdEvent("CUSTOM", "Đặt giới hạn ${port.label} = ${clampedW.toInt()}W ($tagHex)", "info")
+        showToast("Đã gửi giới hạn ${port.label} = ${clampedW.toInt()}W (Custom Mode · $tagHex)")
+    }
+
+    fun setPowerBankMode(mode: Int) {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        if (st.safetyLocked) {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa để đổi chế độ Pin/Sạc.")
+            return
+        }
+        val m = if (mode == 0) 0 else 1
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update { it.copy(builtInBatteryMode = m, registers = it.registers + (0x12 to m.toLong())) }
+            showToast(if (m == 0) "Demo: Chế độ Pin dự phòng (0x12=0)" else "Demo: Chế độ Củ sạc (0x12=1)")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước.")
+            return
+        }
+        sendFrame(5, byteArrayOf(0x12, 0x01, m.toByte()))
+        showToast(if (m == 0) "Đã gửi chuyển chế độ Pin dự phòng (Tag 0x12=0)" else "Đã gửi chuyển chế độ Củ sạc (Tag 0x12=1)")
+    }
+
+    fun factoryResetCharger() {
+        lastManualControlMs = System.currentTimeMillis()
+        val st = _uiState.value
+        if (st.safetyLocked) {
+            showToast("Đang bật Khóa an toàn — mở ổ khóa để khôi phục gốc.")
+            return
+        }
+        if (st.connState == ConnState.DEMO) {
+            _uiState.update { it.copy(currentMode = ChargerMode.SMART, registers = it.registers + (1 to 2L)) }
+            showToast("Demo: Đã gửi lệnh khôi phục gốc củ sạc (CMD 0x0A)!")
+            return
+        }
+        if (st.connState != ConnState.CONNECTED || txChar == null) {
+            showToast("Hãy kết nối với củ sạc trước khi khôi phục gốc.")
+            return
+        }
+        sendFrame(10, ByteArray(0))
+        showToast("Đã gửi lệnh khôi phục cài đặt gốc phần cứng (CMD 0x0A)…")
     }
 
     fun prepareStandbyImageFromUri(context: android.content.Context, uri: Uri) {

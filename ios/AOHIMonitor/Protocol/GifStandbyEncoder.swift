@@ -61,7 +61,7 @@ enum GifStandbyEncoder {
         }
     }
 
-    static func generatePresetImage(kind: String, customText: String, maxWatts: Int) -> UIImage {
+    static func generatePresetImage(kind: String, customText: String, maxWatts: Int, phase: CGFloat = 0) -> UIImage {
         let sz = CGSize(width: canvasSize, height: canvasSize)
         let fmt = UIGraphicsImageRendererFormat()
         fmt.scale = 1.0
@@ -69,11 +69,13 @@ enum GifStandbyEncoder {
         let txt = customText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "AOHI PRO"
             : String(customText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(14))
+        let pulse = 0.5 + 0.5 * sin(phase * 2.0 * .pi)
 
         return UIGraphicsImageRenderer(size: sz, format: fmt).image { ctx in
             let cg = ctx.cgContext
             let gold = UIColor(red: 0.910, green: 0.710, blue: 0.298, alpha: 1)
             let blue = UIColor(red: 0.376, green: 0.647, blue: 0.980, alpha: 1)
+            let mint = UIColor(red: 0.204, green: 0.827, blue: 0.600, alpha: 1)
             let muted = UIColor(red: 0.624, green: 0.655, blue: 0.722, alpha: 1)
 
             UIColor(red: 0.02, green: 0.024, blue: 0.031, alpha: 1).setFill()
@@ -83,51 +85,78 @@ enum GifStandbyEncoder {
             pStyle.alignment = .center
 
             if kind == "aohi" {
+                gold.withAlphaComponent(0.28).setStroke()
+                let bgRing = UIBezierPath(ovalIn: CGRect(x: 19, y: 19, width: 152, height: 152))
+                bgRing.lineWidth = 2.5; bgRing.stroke()
+
                 gold.setStroke()
-                let ring = UIBezierPath(ovalIn: CGRect(x: 19, y: 19, width: 152, height: 152))
-                ring.lineWidth = 4; ring.stroke()
+                let sweepStart = phase * 2.0 * .pi - .pi * 0.5
+                let arc = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 76, startAngle: sweepStart, endAngle: sweepStart + .pi * 0.8, clockwise: true)
+                arc.lineWidth = 4.5; arc.stroke()
+
+                let boltCol = UIColor(
+                    red: min(1.0, 0.91 + pulse * 0.09),
+                    green: min(1.0, 0.71 + pulse * 0.19),
+                    blue: min(1.0, 0.30 + pulse * 0.22),
+                    alpha: 1
+                )
                 let bolt = UIBezierPath()
                 bolt.move(to: CGPoint(x: 104, y: 42)); bolt.addLine(to: CGPoint(x: 74, y: 100))
                 bolt.addLine(to: CGPoint(x: 96, y: 100)); bolt.addLine(to: CGPoint(x: 86, y: 148))
                 bolt.addLine(to: CGPoint(x: 116, y: 90)); bolt.addLine(to: CGPoint(x: 94, y: 90))
-                bolt.close(); gold.setFill(); bolt.fill()
+                bolt.close(); boltCol.setFill(); bolt.fill()
+
                 (txt as NSString).draw(in: CGRect(x: 8, y: 158, width: 174, height: 24),
                     withAttributes: [.font: UIFont.boldSystemFont(ofSize: 15), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
             } else if kind == "cyber" {
+                let rot = phase * 2.0 * .pi
                 blue.setStroke()
-                let outer = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 80, startAngle: .pi * 0.25, endAngle: .pi * 1.75, clockwise: true)
+                let outer = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 80, startAngle: .pi * 0.25 + rot, endAngle: .pi * 1.55 + rot, clockwise: true)
                 outer.lineWidth = 3; outer.stroke()
                 gold.setStroke()
-                let inner = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 66, startAngle: .pi * 0.75, endAngle: .pi * 2.05, clockwise: true)
+                let inner = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 66, startAngle: .pi * 0.75 - rot, endAngle: .pi * 1.90 - rot, clockwise: true)
                 inner.lineWidth = 6; inner.stroke()
+                mint.setStroke()
+                let core = UIBezierPath(arcCenter: CGPoint(x: 95, y: 95), radius: 53, startAngle: rot * 2.0, endAngle: rot * 2.0 + .pi * 0.5, clockwise: true)
+                core.lineWidth = 2; core.stroke()
+
                 ("\(maxWatts)W" as NSString).draw(in: CGRect(x: 10, y: 74, width: 170, height: 30),
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 24, weight: .bold), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
                 (txt as NSString).draw(in: CGRect(x: 10, y: 108, width: 170, height: 22),
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: gold, .paragraphStyle: pStyle])
             } else {
-                gold.withAlphaComponent(0.75).setStroke()
+                gold.withAlphaComponent(0.45 + pulse * 0.55).setStroke()
                 let frame = UIBezierPath(rect: CGRect(x: 14, y: 14, width: 162, height: 162))
-                frame.lineWidth = 1.5; frame.stroke()
-                ("AOHI · \(maxWatts)W" as NSString).draw(in: CGRect(x: 16, y: 52, width: 158, height: 18),
+                frame.lineWidth = 2.0; frame.stroke()
+
+                let barW = 24.0 + pulse * 92.0
+                gold.setFill()
+                cg.fill(CGRect(x: 95.0 - barW / 2.0, y: 118, width: barW, height: 3))
+
+                ("AOHI · \(maxWatts)W" as NSString).draw(in: CGRect(x: 16, y: 50, width: 158, height: 18),
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: gold, .paragraphStyle: pStyle])
-                (String(txt.prefix(12)) as NSString).draw(in: CGRect(x: 16, y: 84, width: 158, height: 30),
+                (String(txt.prefix(12)) as NSString).draw(in: CGRect(x: 16, y: 82, width: 158, height: 30),
                     withAttributes: [.font: UIFont.boldSystemFont(ofSize: 21), .foregroundColor: UIColor.white, .paragraphStyle: pStyle])
-                ("STANDBY" as NSString).draw(in: CGRect(x: 16, y: 130, width: 158, height: 18),
+                ("STANDBY" as NSString).draw(in: CGRect(x: 16, y: 134, width: 158, height: 18),
                     withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 11, weight: .medium), .foregroundColor: muted, .paragraphStyle: pStyle])
             }
         }
     }
 
-    static func encodeImageToGif89a(_ src: UIImage) -> Data {
-        let img = (Int(src.size.width) == canvasSize && Int(src.size.height) == canvasSize) ? src : cropSquare190(src)
-        let w = canvasSize, h = canvasSize
-        var rgba = [UInt8](repeating: 0, count: w * h * 4)
-        let cs = CGColorSpaceCreateDeviceRGB()
-        if let cgImg = img.cgImage,
-           let ctx = CGContext(data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
-                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) {
-            ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: w, height: h))
+    static func generateAnimatedPresetImages(kind: String, customText: String, maxWatts: Int, frameCount: Int = 16) -> [UIImage] {
+        let count = max(7, min(48, frameCount))
+        return (0..<count).map { i in
+            generatePresetImage(kind: kind, customText: customText, maxWatts: maxWatts, phase: CGFloat(i) / CGFloat(count))
         }
+    }
+
+    static func encodeImageToGif89a(_ src: UIImage) -> Data {
+        encodeImagesToGif89a([src], delayCs: 10)
+    }
+
+    static func encodeImagesToGif89a(_ frames: [UIImage], delayCs: Int = 7) -> Data {
+        guard !frames.isEmpty else { return Data() }
+        let w = canvasSize, h = canvasSize
 
         // 256-color Global Color Table (6x7x6 cube + 4 extra grays)
         var pal = [UInt8](repeating: 0, count: 256 * 3)
@@ -146,105 +175,123 @@ enum GifStandbyEncoder {
             pal[pi * 3] = gv; pal[pi * 3 + 1] = gv; pal[pi * 3 + 2] = gv; pi += 1
         }
 
-        var buf = [Float](repeating: 0, count: w * h * 3)
-        for i in 0..<(w * h) {
-            buf[i * 3] = Float(rgba[i * 4])
-            buf[i * 3 + 1] = Float(rgba[i * 4 + 1])
-            buf[i * 3 + 2] = Float(rgba[i * 4 + 2])
-        }
-
-        var indices = [Int](repeating: 0, count: w * h)
-        for y in 0..<h {
-            for x in 0..<w {
-                let idx = y * w + x
-                let off = idx * 3
-                let r = min(255, max(0, buf[off]))
-                let g = min(255, max(0, buf[off + 1]))
-                let b = min(255, max(0, buf[off + 2]))
-                let ri = Int((r * 5.0 / 255.0).rounded())
-                let gi = Int((g * 6.0 / 255.0).rounded())
-                let bi = Int((b * 5.0 / 255.0).rounded())
-                let ci = (ri * 7 + gi) * 6 + bi
-                indices[idx] = ci
-                let er = r - Float(pal[ci * 3])
-                let eg = g - Float(pal[ci * 3 + 1])
-                let eb = b - Float(pal[ci * 3 + 2])
-                func spread(_ nx: Int, _ ny: Int, _ f: Float) {
-                    guard nx >= 0, nx < w, ny >= 0, ny < h else { return }
-                    let o = (ny * w + nx) * 3
-                    buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f
-                }
-                spread(x + 1, y, 7.0 / 16.0)
-                spread(x - 1, y + 1, 3.0 / 16.0)
-                spread(x, y + 1, 5.0 / 16.0)
-                spread(x + 1, y + 1, 1.0 / 16.0)
-            }
-        }
-
-        var out = Data(capacity: 24_000)
+        var out = Data(capacity: 24_000 * frames.count)
         out.append(contentsOf: "GIF89a".utf8)
         out.append(contentsOf: [UInt8(w & 0xFF), UInt8((w >> 8) & 0xFF), UInt8(h & 0xFF), UInt8((h >> 8) & 0xFF), 0xF7, 0x00, 0x00])
         out.append(contentsOf: pal)
-        // NETSCAPE2.0 loop extension
+        // NETSCAPE2.0 infinite loop extension
         out.append(contentsOf: [0x21, 0xFF, 0x0B])
         out.append(contentsOf: "NETSCAPE2.0".utf8)
         out.append(contentsOf: [0x03, 0x01, 0x00, 0x00, 0x00])
-        // Graphic Control Extension
-        out.append(contentsOf: [0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00])
-        // Image Descriptor
-        out.append(contentsOf: [0x2C, 0, 0, 0, 0, UInt8(w & 0xFF), UInt8((w >> 8) & 0xFF), UInt8(h & 0xFF), UInt8((h >> 8) & 0xFF), 0x00, 0x08])
 
-        let clear = 256, eoi = 257
-        var codeSize = 9, nextCode = 258
-        var dict = [Int: Int](minimumCapacity: 4096)
-        var bitBuf = 0, bitCnt = 0
-        var lzw = [UInt8]()
-        lzw.reserveCapacity(16_384)
+        let cs = CGColorSpaceCreateDeviceRGB()
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        var buf = [Float](repeating: 0, count: w * h * 3)
+        var indices = [Int](repeating: 0, count: w * h)
+        let d = max(3, min(100, delayCs))
+        let delayLo = UInt8(d & 0xFF)
+        let delayHi = UInt8((d >> 8) & 0xFF)
 
-        func emit(_ code: Int) {
-            bitBuf |= (code << bitCnt)
-            bitCnt += codeSize
-            while bitCnt >= 8 {
-                lzw.append(UInt8(bitBuf & 0xFF))
-                bitBuf >>= 8
-                bitCnt -= 8
+        for src in frames {
+            let img = (Int(src.size.width) == canvasSize && Int(src.size.height) == canvasSize) ? src : cropSquare190(src)
+            for i in 0..<rgba.count { rgba[i] = 0 }
+            if let cgImg = img.cgImage,
+               let ctx = CGContext(data: &rgba, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: cs,
+                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) {
+                ctx.draw(cgImg, in: CGRect(x: 0, y: 0, width: w, height: h))
             }
-        }
 
-        emit(clear)
-        var prefix = indices[0]
-        for i in 1..<indices.count {
-            let k = indices[i]
-            let key = (prefix << 8) | k
-            if let found = dict[key] {
-                prefix = found
-            } else {
-                emit(prefix)
-                if nextCode < 4096 {
-                    dict[key] = nextCode
-                    nextCode += 1
-                    if nextCode > (1 << codeSize) && codeSize < 12 { codeSize += 1 }
-                } else {
-                    emit(clear)
-                    dict.removeAll(keepingCapacity: true)
-                    codeSize = 9
-                    nextCode = 258
+            for i in 0..<(w * h) {
+                buf[i * 3] = Float(rgba[i * 4])
+                buf[i * 3 + 1] = Float(rgba[i * 4 + 1])
+                buf[i * 3 + 2] = Float(rgba[i * 4 + 2])
+            }
+
+            for y in 0..<h {
+                for x in 0..<w {
+                    let idx = y * w + x
+                    let off = idx * 3
+                    let r = min(255, max(0, buf[off]))
+                    let g = min(255, max(0, buf[off + 1]))
+                    let b = min(255, max(0, buf[off + 2]))
+                    let ri = Int((r * 5.0 / 255.0).rounded())
+                    let gi = Int((g * 6.0 / 255.0).rounded())
+                    let bi = Int((b * 5.0 / 255.0).rounded())
+                    let ci = (ri * 7 + gi) * 6 + bi
+                    indices[idx] = ci
+                    let er = r - Float(pal[ci * 3])
+                    let eg = g - Float(pal[ci * 3 + 1])
+                    let eb = b - Float(pal[ci * 3 + 2])
+                    func spread(_ nx: Int, _ ny: Int, _ f: Float) {
+                        guard nx >= 0, nx < w, ny >= 0, ny < h else { return }
+                        let o = (ny * w + nx) * 3
+                        buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f
+                    }
+                    spread(x + 1, y, 7.0 / 16.0)
+                    spread(x - 1, y + 1, 3.0 / 16.0)
+                    spread(x, y + 1, 5.0 / 16.0)
+                    spread(x + 1, y + 1, 1.0 / 16.0)
                 }
-                prefix = k
             }
-        }
-        emit(prefix)
-        emit(eoi)
-        if bitCnt > 0 { lzw.append(UInt8(bitBuf & 0xFF)) }
 
-        var pos = 0
-        while pos < lzw.count {
-            let len = min(255, lzw.count - pos)
-            out.append(UInt8(len))
-            out.append(contentsOf: lzw[pos..<(pos + len)])
-            pos += len
+            // Graphic Control Extension (disposal=1)
+            out.append(contentsOf: [0x21, 0xF9, 0x04, 0x04, delayLo, delayHi, 0x00, 0x00])
+            // Image Descriptor
+            out.append(contentsOf: [0x2C, 0, 0, 0, 0, UInt8(w & 0xFF), UInt8((w >> 8) & 0xFF), UInt8(h & 0xFF), UInt8((h >> 8) & 0xFF), 0x00, 0x08])
+
+            let clear = 256, eoi = 257
+            var codeSize = 9, nextCode = 258
+            var dict = [Int: Int](minimumCapacity: 4096)
+            var bitBuf = 0, bitCnt = 0
+            var lzw = [UInt8]()
+            lzw.reserveCapacity(16_384)
+
+            func emit(_ code: Int) {
+                bitBuf |= (code << bitCnt)
+                bitCnt += codeSize
+                while bitCnt >= 8 {
+                    lzw.append(UInt8(bitBuf & 0xFF))
+                    bitBuf >>= 8
+                    bitCnt -= 8
+                }
+            }
+
+            emit(clear)
+            var prefix = indices[0]
+            for i in 1..<indices.count {
+                let k = indices[i]
+                let key = (prefix << 8) | k
+                if let found = dict[key] {
+                    prefix = found
+                } else {
+                    emit(prefix)
+                    if nextCode < 4096 {
+                        dict[key] = nextCode
+                        nextCode += 1
+                        if nextCode > (1 << codeSize) && codeSize < 12 { codeSize += 1 }
+                    } else {
+                        emit(clear)
+                        dict.removeAll(keepingCapacity: true)
+                        codeSize = 9
+                        nextCode = 258
+                    }
+                    prefix = k
+                }
+            }
+            emit(prefix)
+            emit(eoi)
+            if bitCnt > 0 { lzw.append(UInt8(bitBuf & 0xFF)) }
+
+            var pos = 0
+            while pos < lzw.count {
+                let len = min(255, lzw.count - pos)
+                out.append(UInt8(len))
+                out.append(contentsOf: lzw[pos..<(pos + len)])
+                pos += len
+            }
+            out.append(0x00)
         }
-        out.append(contentsOf: [0x00, 0x3B])
+        out.append(0x3B)
         return out
     }
 }

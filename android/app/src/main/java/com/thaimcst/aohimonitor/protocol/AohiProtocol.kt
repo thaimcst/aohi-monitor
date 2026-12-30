@@ -14,7 +14,8 @@ object AohiConstants {
 
 enum class ChargerProfile(val code: String, val title: String, val maxWatts: Double, val ports: List<PortId>) {
     C024("C024", "170W Smart Charger", 170.0, listOf(PortId.C1, PortId.C2, PortId.A)),
-    C025("C025", "240W Smart Charger", 240.0, listOf(PortId.C1, PortId.C2, PortId.C3, PortId.A))
+    C025("C025", "240W Smart Charger", 240.0, listOf(PortId.C1, PortId.C2, PortId.C3, PortId.A)),
+    P017("P017", "170W 2-in-1 Charger", 170.0, listOf(PortId.C1, PortId.C2, PortId.A))
 }
 
 enum class ChargerMode(val rawValue: Int, val title: String, val subtitle: String) {
@@ -53,20 +54,26 @@ enum class PortId(val code: String, val label: String, val isUsbA: Boolean, val 
         this == C1 -> 0x03
         this == C2 -> 0x08
         profile == ChargerProfile.C025 && this == C3 -> 0x0D
-        profile == ChargerProfile.C024 && this == A -> 0x0D
         profile == ChargerProfile.C025 && this == A -> 0x15
         else -> 0x0D
     }
 
     fun iTag(profile: ChargerProfile): Int = vTag(profile) + 1
     fun pTag(profile: ChargerProfile): Int = vTag(profile) + 2
+    fun capTag(profile: ChargerProfile): Int = vTag(profile) + 3
     fun stTag(profile: ChargerProfile): Int = vTag(profile) + 4
+
+    fun maxWatts(profile: ChargerProfile): Int = when (this) {
+        C1 -> 140
+        C2 -> if (profile == ChargerProfile.C025) 140 else 100
+        C3 -> 65
+        A -> if (profile == ChargerProfile.C025) 33 else 22
+    }
 
     fun fwTag(profile: ChargerProfile): Int = when {
         this == C1 -> 1
         this == C2 -> 2
         profile == ChargerProfile.C025 && this == C3 -> 3
-        profile == ChargerProfile.C024 && this == A -> 3
         profile == ChargerProfile.C025 && this == A -> 4
         else -> 3
     }

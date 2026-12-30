@@ -765,6 +765,19 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
   background:var(--surface-2);border:1px solid var(--line);color:var(--text);font-size:12px;
 }
 .gif-sign-row input:focus{border-color:var(--gold-line);outline:none}
+
+/* v7.2 Hardware Port Cap Slider (Custom Mode) & Built-in PowerBank Battery */
+.cap-slider-box{display:flex;flex-direction:column;gap:8px}
+.cap-slider-row{display:flex;align-items:center;gap:10px}
+.cap-slider-row input[type=range]{flex:1;accent-color:var(--gold);cursor:pointer;height:5px}
+.cap-pills{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.pb-card{
+  display:none;padding:12px 14px;border-radius:16px;
+  background:var(--surface);border:1px solid var(--line);margin-bottom:12px;
+}
+.pb-card.show{display:block}
+.pb-bar{height:7px;border-radius:99px;background:var(--surface-2);overflow:hidden;margin:8px 0}
+.pb-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--ok));border-radius:99px;transition:width .35s ease}
 </style>
 </head>
 <body>
@@ -881,7 +894,21 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
       <!-- Right: Modes + Presets + Live Ports -->
       <div style="display:flex;flex-direction:column;gap:14px">
         <div>
-          <div class="sec-head"><span class="sec-label">Chế độ phân bổ</span></div>
+                  <div class="pb-card" id="pbBatteryCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span style="font-size:12.5px;font-weight:600;color:var(--text)">Pin tích hợp trên sạc (2-in-1 / PowerBank)</span>
+            <span id="pbPctBadge" style="font:700 13px var(--mono);color:var(--ok)">--%</span>
+          </div>
+          <div class="pb-bar"><i id="pbBarFill"></i></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <small id="pbCapDetail" style="font:400 11px var(--mono);color:var(--muted)">Tag 0x14 / 0x13</small>
+            <div id="pbModeWrap" style="display:none;align-items:center;gap:6px">
+              <button class="mini-btn" id="btnPbMode0" data-pbmode="0" style="height:26px;font-size:11px">Pin dự phòng</button>
+              <button class="mini-btn" id="btnPbMode1" data-pbmode="1" style="height:26px;font-size:11px">Chế độ Củ sạc</button>
+            </div>
+          </div>
+        </div>
+        <div class="sec-head"><span class="sec-label">Chế độ phân bổ</span></div>
           <section class="mode-grid" role="group" aria-label="Chế độ sạc">
             <button class="mode-tile" data-m="1">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -1010,6 +1037,24 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
               <button class="tbtn" data-tpct="40">+40%</button>
               <button class="tbtn" data-tpct="60">+60%</button>
               <button class="tbtn" data-tpct="80">+80%</button>
+            </div>
+          </div>
+          <div class="ctrl-divider"></div>
+          <div class="cap-slider-box">
+            <div class="ctrl-subhead" style="margin-bottom:0">
+              <span>Giới hạn công suất cổng (Custom Mode)</span>
+              <span id="pdCapVal" style="font-family:var(--mono);color:var(--gold)">–</span>
+            </div>
+            <div class="cap-slider-row">
+              <input type="range" id="pdCapRange" min="5" max="140" step="5" value="65">
+              <button class="mini-btn gold" id="btnApplyPortCap" style="height:28px">Đặt W</button>
+            </div>
+            <div class="cap-pills" id="pdCapPills">
+              <button class="tbtn" data-capw="20">20W</button>
+              <button class="tbtn" data-capw="45">45W</button>
+              <button class="tbtn" data-capw="65">65W</button>
+              <button class="tbtn" data-capw="100">100W</button>
+              <button class="tbtn" data-capw="140">Max</button>
             </div>
           </div>
         </div>
@@ -1306,8 +1351,8 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
         <div class="gif-meta">
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <label class="mini-btn gold" style="cursor:pointer">
-              <span>Chọn ảnh / GIF</span>
-              <input type="file" id="gifFileInput" accept="image/gif,image/png,image/jpeg,image/webp,.gif,.bin" style="display:none">
+              <span>Chọn Ảnh / GIF / Video</span>
+              <input type="file" id="gifFileInput" accept="image/gif,image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,.gif,.bin" style="display:none">
             </label>
             <select id="gifPaceSel" class="sel-clean" style="min-width:0;padding:4px 8px;font-size:11px">
               <option value="20" selected>Nhanh (20ms)</option>
@@ -1315,7 +1360,7 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
               <option value="55">Chậm/Linux (55ms)</option>
             </select>
           </div>
-          <small id="gifInfoText">Hỗ trợ GIF động 190×190 (giữ nguyên chuyển động) hoặc mọi ảnh JPG/PNG (tự nén GIF89a 190×190).</small>
+          <small id="gifInfoText">Hỗ trợ GIF động 190×190 nguyên bản, ảnh JPG/PNG hoặc Video ngắn MP4/MOV (tự cắt thành GIF động 16 khung hình 190×190).</small>
         </div>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -1506,8 +1551,11 @@ body.hud-standalone .hud-ctrls:hover{opacity:1}
       </div>
       <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--line)">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-          <span style="font-size:12px;font-weight:600;color:var(--text)">Danh sách củ sạc đã nhớ (Multi-Charger)</span>
-          <button class="mini-btn" id="btnRenameCharger" style="height:26px;font-size:11px">Đặt tên củ này</button>
+          <span style="font-size:12px;font-weight:600;color:var(--text)">Củ sạc đã nhớ (Multi-Charger)</span>
+          <div style="display:flex;gap:5px">
+            <button class="mini-btn" id="btnRenameCharger" style="height:26px;font-size:11px">Đặt tên</button>
+            <button class="mini-btn danger" id="btnFactoryReset" style="height:26px;font-size:11px" title="Khôi phục cài đặt gốc củ sạc (CMD 0x0A)">Reset gốc</button>
+          </div>
         </div>
         <div class="sess-list" id="chargerList" style="margin-top:0"><div style="font-size:11.5px;color:var(--dim)">Kết nối hoặc bật Demo để lưu theo MAC củ sạc.</div></div>
       </div>
@@ -1656,18 +1704,26 @@ const PROFILES = {
   C024: {
     code: 'C024', title: 'AOHI 170W', maxWatts: 170,
     ports: [
-      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
-      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
-      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: true }
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 30,  usbA: true }
     ]
   },
   C025: {
     code: 'C025', title: 'AOHI 240W', maxWatts: 240,
     ports: [
-      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, stTag: 0x07, fwTag: 1, usbA: false },
-      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, stTag: 0x0C, fwTag: 2, usbA: false },
-      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, stTag: 0x11, fwTag: 3, usbA: false },
-      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x15, iTag: 0x16, pTag: 0x17, stTag: 0x19, fwTag: 4, usbA: true }
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
+      { id: 'C3', label: 'USB-C3', hex: '#F09362', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 100, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x15, iTag: 0x16, pTag: 0x17, capTag: 0x18, stTag: 0x19, fwTag: 4, maxW: 30,  usbA: true }
+    ]
+  },
+  P017: {
+    code: 'P017', title: 'AOHI 2-in-1 170W', maxWatts: 170,
+    ports: [
+      { id: 'C1', label: 'USB-C1', hex: '#E8B54C', vTag: 0x03, iTag: 0x04, pTag: 0x05, capTag: 0x06, stTag: 0x07, fwTag: 1, maxW: 140, usbA: false },
+      { id: 'C2', label: 'USB-C2', hex: '#60A5FA', vTag: 0x08, iTag: 0x09, pTag: 0x0A, capTag: 0x0B, stTag: 0x0C, fwTag: 2, maxW: 140, usbA: false },
+      { id: 'A',  label: 'USB-A',  hex: '#34D399', vTag: 0x0D, iTag: 0x0E, pTag: 0x0F, capTag: 0x10, stTag: 0x11, fwTag: 3, maxW: 30,  usbA: true }
     ]
   }
 };
@@ -2086,7 +2142,7 @@ function renderPdTimeline() {
 $('btnClearPdEvents').addEventListener('click', () => { PD_EVENTS.length = 0; renderPdTimeline(); showToast('Đã xóa nhật ký sự kiện PD.'); });
 
 $('btnExportJson').addEventListener('click', () => {
-  const dump = { app: 'AOHI Monitor', version: '7.1.0', exportedAt: Date.now(), storage: {} };
+  const dump = { app: 'AOHI Monitor', version: '7.2.0', exportedAt: Date.now(), storage: {} };
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -2208,7 +2264,7 @@ if ($('optWebhookEn')) {
     const curW = activeProfile.ports.reduce((s, p) => s + ((S[p.pTag] || 0) / 10), 0);
     const tStr = S[2] != null ? `${S[2]}°C` : '–';
     dispatchWebExternalAlert(
-      tr('AOHI Monitor v7.1.0 · Tin thử nghiệm', 'AOHI Monitor v7.1.0 · Test Alert'),
+      tr('AOHI Monitor v7.2.0 · Tin thử nghiệm', 'AOHI Monitor v7.2.0 · Test Alert'),
       tr(`Kết nối Webhook/Telegram OK · Tổng ${curW.toFixed(1)}W · Nhiệt ${tStr}`, `Webhook/Telegram connected · Total ${curW.toFixed(1)}W · Temp ${tStr}`),
       'test',
       true
@@ -2252,7 +2308,7 @@ async function dispatchWebExternalAlert(title, body, eventTag = 'alert', force =
   if (hasWh) {
     const payload = JSON.stringify({
       source: 'AOHI Monitor',
-      version: '7.1.0',
+      version: '7.2.0',
       model: activeProfile.code,
       event: eventTag,
       title,
@@ -3043,6 +3099,7 @@ function renderSelectedPortPanel() {
 
   drawPortSpark(SPARK[p.id], p.hex);
   if (typeof renderPortV7Insights === 'function') renderPortV7Insights(p, mV / 1000, mA / 1000, w, live);
+  if (typeof syncPortCapUI === 'function') syncPortCapUI(p);
   updateTimersUI();
 }
 
@@ -3198,7 +3255,7 @@ function renderTelemetry(record = true) {
   $('totSub').textContent = `${totA.toFixed(1)}A · ${active} cổng · ${fmtVnd(totalWh)}`;
   $('peakPill').textContent = `Đỉnh ${peakW.toFixed(0)}W`;
 
-  const temp = S[2], hotLim = Number($('hotThreshold').value);
+  const rawT = S[2], temp = rawT == null ? null : (rawT > 127 ? rawT - 256 : rawT), hotLim = Number($('hotThreshold').value);
   $('tempSub').textContent = `Bảo vệ nhiệt: ${hotLim}°C`;
   if (temp == null) {
     $('tempW').textContent = '--'; $('tempPill').textContent = '–'; $('tempPill').className = 't-pill'; if ($('heroTempVal')) $('heroTempVal').textContent = '--°C';
@@ -3320,6 +3377,7 @@ function renderTelemetry(record = true) {
   drawPortLabScope();
   if ($('optChargerAwake') && S[0x1A] != null) $('optChargerAwake').checked = S[0x1A] === 1;
   if (typeof onTelemetryV7 === 'function') onTelemetryV7(totW, temp, active, hasAny);
+  if (typeof renderPowerBankBatteryUI === 'function') renderPowerBankBatteryUI();
   if ($('diagDetails').open) renderLogs();
 }
 
@@ -3335,6 +3393,7 @@ const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
     DEV.chip = toAscii(t[1]); DEV.model = toAscii(t[2]); DEV.fw = toAscii(t[3]);
     DEV.serial = toAscii(t[4]); DEV.mac = toMac(t[5]);
     if (DEV.model.includes('C025') && activeProfile.code !== 'C025') applyProfile('C025');
+    else if (DEV.model.includes('P017') && activeProfile.code !== 'P017') applyProfile('P017');
     else if (DEV.model.includes('C024') && activeProfile.code !== 'C024') applyProfile('C024');
     renderDeviceInfo(); addLog('RX', cmd, payload, `${DEV.model} ${DEV.fw}`);
   } else if (cmd === 2) {
@@ -3357,9 +3416,17 @@ const parser = new FrameParser((cmd, payload, rxSeq, rxStatus) => {
     addLog('RX', cmd, payload, ks.length ? `${ks.length} trường` : 'không đổi');
   } else if (cmd === 5) {
     pendingPortSwitch = null; clearTimeout(pendingPortTimer);
-    addLog('RX', cmd, payload, 'ACK lệnh CMD 5');
+    const stCode = rxStatus ?? 0;
+    addLog('RX', cmd, payload, stCode === 0 ? 'ACK CMD 5 OK' : `CMD 5 lỗi st=0x0${stCode}`);
+    if (stCode === 0x05) showToast('Củ sạc từ chối lệnh: Đang quá nhiệt phần cứng (0x05)!');
+    else if (stCode === 0x02) showToast('Model củ sạc này không hỗ trợ lệnh vừa gửi (0x02).');
+    else if (stCode !== 0) showToast(`Củ sạc báo mã lỗi 0x0${stCode} cho lệnh CMD 5.`);
     renderSelectedPortPanel();
     if (isOnline) requestTelemetry(true);
+  } else if (cmd === 10) {
+    addLog('RX', cmd, payload, `ACK Factory Reset st=${rxStatus ?? 0}`);
+    showToast((rxStatus ?? 0) === 0 ? 'Đã khôi phục cài đặt gốc củ sạc thành công!' : `Factory Reset báo lỗi (st=${rxStatus})`);
+    if (isOnline) setTimeout(() => { sendFrame(1); sendFrame(4); }, 500);
   } else if (cmd === 6) {
     lastCmd6RxMs = now;
     if (isOnline && !otaBusy) {
@@ -3444,9 +3511,19 @@ async function establishLink(g) {
   detachRx(); parser.reset();
   const srv = await bleDevice.gatt.connect();
   if (g !== connGen) throw new Error('Đã hủy');
-  const svc = await srv.getPrimaryService(SVC_UUID);
-  const rx = await svc.getCharacteristic(RX_UUID);
-  const tx = await svc.getCharacteristic(TX_UUID);
+  let rx = null, tx = null;
+  try {
+    const svc = await srv.getPrimaryService(SVC_UUID);
+    rx = await svc.getCharacteristic(RX_UUID);
+    tx = await svc.getCharacteristic(TX_UUID);
+  } catch {
+    const svcs = await srv.getPrimaryServices();
+    for (const sc of svcs) {
+      try { if (!rx) rx = await sc.getCharacteristic(RX_UUID); } catch {}
+      try { if (!tx) tx = await sc.getCharacteristic(TX_UUID); } catch {}
+    }
+  }
+  if (!rx || !tx) throw new Error('Không tìm thấy đặc tính BLE RX/TX của AOHI');
   rx.addEventListener('characteristicvaluechanged', onRx);
   await rx.startNotifications();
   if (g !== connGen) { rx.removeEventListener('characteristicvaluechanged', onRx); throw new Error('Đã hủy'); }
@@ -3543,7 +3620,7 @@ $('btnConnect').addEventListener('click', async () => {
   try {
     setStatus('busy', 'Đang tìm củ sạc AOHI (AOC-*)…', 'Đang quét');
     const dev = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'AOC-' }, { services: [SVC_UUID] }],
+      filters: [{ namePrefix: 'AOC-' }, { namePrefix: 'AOHI' }, { services: [SVC_UUID] }],
       optionalServices: [SVC_UUID]
     });
     if (bleDevice && bleDevice !== dev) { try { bleDevice.removeEventListener('gattserverdisconnected', onLost); } catch {} }
@@ -3766,7 +3843,7 @@ $('btnReset').addEventListener('click', () => {
 });
 $('btnClearLog').addEventListener('click', () => { LOGS.length = 0; renderLogs(); });
 
-/* ==================== 4-TAB APP NAVIGATION (v7.1.0) ==================== */
+/* ==================== 4-TAB APP NAVIGATION (v7.2.0) ==================== */
 let activeTab = 'overview';
 function switchTab(name) {
   activeTab = name;
@@ -3831,7 +3908,7 @@ $('cutDelayMin').value = String(store.get('aohi_cutmin', '5'));
 $('kwhPrice').value = String(store.get('aohi_kwh', '3000'));
 loadSession();
 
-/* ==================== v7.1.0 PRO FEATURES ENGINE ==================== */
+/* ==================== v7.2.0 PRO FEATURES ENGINE ==================== */
 // 1. Safety Lock
 let safetyLocked = store.get('aohi_safety_lock', '0') === '1';
 function syncSafetyLockUI() {
@@ -4122,7 +4199,7 @@ function downloadReportPng() {
 
   // Footer
   ctx.fillStyle = '#61697A'; ctx.font = '500 16px monospace';
-  ctx.fillText('thaimcst.github.io/aohi-monitor · v7.1.0', 88, 1126);
+  ctx.fillText('thaimcst.github.io/aohi-monitor · v7.2.0', 88, 1126);
 
   const a = document.createElement('a');
   a.href = c.toDataURL('image/png');
@@ -4345,7 +4422,7 @@ if ($('btnInstallPwa')) {
 
 
 
-/* ==================== v7.1.0 STANDBY IMAGE / GIF89a BLE OTA (CMD 0x07 / 0x08 / 0x09) ==================== */
+/* ==================== v7.2.0 STANDBY IMAGE / GIF89a BLE OTA (CMD 0x07 / 0x08 / 0x09) ==================== */
 let otaBusy = false;
 let otaCancelReq = false;
 let otaWaiter = null; // { cmd, resolve, reject, timer }
@@ -4378,12 +4455,14 @@ function inspectGif89a(raw) {
  * - Floyd-Steinberg error diffusion dithering for smooth photo quality on OLED
  * - Standard LZW (minCodeSize = 8, clear=256, eoi=257, max 12-bit) + NETSCAPE2.0 + 0x3B trailer
  */
-function encodeCanvasToGif89a(canvas) {
+/**
+ * Pure client-side spec-compliant 190x190 MULTI-FRAME ANIMATED GIF89a encoder:
+ * - Supports 1 or many frames (up to 48 frames, 30-100ms delay, disposal=1, NETSCAPE2.0 loop)
+ * - 256-entry Global Color Table (packed = 0xF7), 6x7x6 perceptual cube + 4 extra grays
+ * - Floyd-Steinberg dithering + standard LZW (minCodeSize = 8) + 0x3B trailer
+ */
+function encodeFramesToGif89a(rgbaFrames, delayCs = 7) {
   const W = 190, H = 190;
-  const ctx = canvas.getContext('2d');
-  const rgba = ctx.getImageData(0, 0, W, H).data;
-
-  // Build 256-color Global Color Table (6x7x6 = 252 + 4 grays)
   const pal = new Uint8Array(256 * 3);
   let pi = 0;
   for (let r = 0; r < 6; r++) {
@@ -4398,91 +4477,97 @@ function encodeCanvasToGif89a(canvas) {
   }
   [36, 92, 164, 224].forEach(v => { pal[pi * 3] = v; pal[pi * 3 + 1] = v; pal[pi * 3 + 2] = v; pi++; });
 
-  // Quantize + Floyd-Steinberg dithering
-  const buf = new Float32Array(W * H * 3);
-  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
-    const a = rgba[i + 3] / 255;
-    buf[j] = rgba[i] * a; buf[j + 1] = rgba[i + 1] * a; buf[j + 2] = rgba[i + 2] * a;
-  }
-  const indices = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const idx = y * W + x, off = idx * 3;
-      const r = Math.max(0, Math.min(255, buf[off]));
-      const g = Math.max(0, Math.min(255, buf[off + 1]));
-      const b = Math.max(0, Math.min(255, buf[off + 2]));
-      const ri = Math.round(r * 5 / 255), gi = Math.round(g * 6 / 255), bi = Math.round(b * 5 / 255);
-      const ci = (ri * 7 + gi) * 6 + bi;
-      indices[idx] = ci;
-      const er = r - pal[ci * 3], eg = g - pal[ci * 3 + 1], eb = b - pal[ci * 3 + 2];
-      const spread = (nx, ny, f) => {
-        if (nx < 0 || nx >= W || ny < 0 || ny >= H) return;
-        const o = (ny * W + nx) * 3;
-        buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f;
-      };
-      spread(x + 1, y, 7 / 16); spread(x - 1, y + 1, 3 / 16);
-      spread(x, y + 1, 5 / 16); spread(x + 1, y + 1, 1 / 16);
-    }
-  }
-
-  // LZW compression (minCodeSize = 8)
   const out = [];
   const pushStr = str => { for (let i = 0; i < str.length; i++) out.push(str.charCodeAt(i)); };
   pushStr('GIF89a');
   out.push(W & 0xFF, (W >> 8) & 0xFF, H & 0xFF, (H >> 8) & 0xFF);
-  out.push(0xF7, 0x00, 0x00); // 256-entry GCT, bg=0, aspect=0
+  out.push(0xF7, 0x00, 0x00); // 256-entry Global Color Table
   for (let i = 0; i < pal.length; i++) out.push(pal[i]);
-  // NETSCAPE2.0 loop extension
+  // NETSCAPE2.0 infinite loop
   out.push(0x21, 0xFF, 0x0B); pushStr('NETSCAPE2.0'); out.push(0x03, 0x01, 0x00, 0x00, 0x00);
-  // Graphic Control Extension (disposal=1, delay=100ms)
-  out.push(0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00);
-  // Image Descriptor (0,0,190,190, no LCT, non-interlaced)
-  out.push(0x2C, 0x00, 0x00, 0x00, 0x00, W & 0xFF, (W >> 8) & 0xFF, H & 0xFF, (H >> 8) & 0xFF, 0x00);
-  out.push(0x08); // LZW minimum code size = 8
 
-  const CLEAR = 256, EOI = 257;
-  let codeSize = 9, nextCode = 258;
-  let dict = new Map();
-  let bitBuf = 0, bitCnt = 0;
-  const lzwBytes = [];
-  const emit = code => {
-    bitBuf |= (code << bitCnt);
-    bitCnt += codeSize;
-    while (bitCnt >= 8) { lzwBytes.push(bitBuf & 0xFF); bitBuf >>>= 8; bitCnt -= 8; }
-  };
-  emit(CLEAR);
-  let prefix = indices[0];
-  for (let i = 1; i < indices.length; i++) {
-    const k = indices[i];
-    const key = (prefix << 8) | k;
-    const found = dict.get(key);
-    if (found !== undefined) {
-      prefix = found;
-    } else {
-      emit(prefix);
-      if (nextCode < 4096) {
-        dict.set(key, nextCode++);
-        if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
-      } else {
-        emit(CLEAR);
-        dict.clear();
-        codeSize = 9;
-        nextCode = 258;
-      }
-      prefix = k;
+  const dLo = delayCs & 0xFF, dHi = (delayCs >> 8) & 0xFF;
+  const buf = new Float32Array(W * H * 3);
+  const indices = new Uint8Array(W * H);
+
+  for (let fIdx = 0; fIdx < rgbaFrames.length; fIdx++) {
+    const rgba = rgbaFrames[fIdx];
+    for (let i = 0, j = 0; i < rgba.length; i += 4, j += 3) {
+      const a = rgba[i + 3] / 255;
+      buf[j] = rgba[i] * a; buf[j + 1] = rgba[i + 1] * a; buf[j + 2] = rgba[i + 2] * a;
     }
-  }
-  emit(prefix);
-  emit(EOI);
-  if (bitCnt > 0) lzwBytes.push(bitBuf & 0xFF);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const idx = y * W + x, off = idx * 3;
+        const r = Math.max(0, Math.min(255, buf[off]));
+        const g = Math.max(0, Math.min(255, buf[off + 1]));
+        const b = Math.max(0, Math.min(255, buf[off + 2]));
+        const ri = Math.round(r * 5 / 255), gi = Math.round(g * 6 / 255), bi = Math.round(b * 5 / 255);
+        const ci = (ri * 7 + gi) * 6 + bi;
+        indices[idx] = ci;
+        const er = r - pal[ci * 3], eg = g - pal[ci * 3 + 1], eb = b - pal[ci * 3 + 2];
+        const spread = (nx, ny, f) => {
+          if (nx < 0 || nx >= W || ny < 0 || ny >= H) return;
+          const o = (ny * W + nx) * 3;
+          buf[o] += er * f; buf[o + 1] += eg * f; buf[o + 2] += eb * f;
+        };
+        spread(x + 1, y, 7 / 16); spread(x - 1, y + 1, 3 / 16);
+        spread(x, y + 1, 5 / 16); spread(x + 1, y + 1, 1 / 16);
+      }
+    }
+    // Graphic Control Extension (disposal=1, delay=delayCs * 10ms)
+    out.push(0x21, 0xF9, 0x04, 0x04, dLo, dHi, 0x00, 0x00);
+    // Image Descriptor (0,0,190,190, no LCT, non-interlaced)
+    out.push(0x2C, 0x00, 0x00, 0x00, 0x00, W & 0xFF, (W >> 8) & 0xFF, H & 0xFF, (H >> 8) & 0xFF, 0x00, 0x08);
 
-  for (let i = 0; i < lzwBytes.length; i += 255) {
-    const len = Math.min(255, lzwBytes.length - i);
-    out.push(len);
-    for (let j = 0; j < len; j++) out.push(lzwBytes[i + j]);
+    const CLEAR = 256, EOI = 257;
+    let codeSize = 9, nextCode = 258;
+    const dict = new Map();
+    let bitBuf = 0, bitCnt = 0;
+    const lzwBytes = [];
+    const emit = code => {
+      bitBuf |= (code << bitCnt);
+      bitCnt += codeSize;
+      while (bitCnt >= 8) { lzwBytes.push(bitBuf & 0xFF); bitBuf >>>= 8; bitCnt -= 8; }
+    };
+    emit(CLEAR);
+    let prefix = indices[0];
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i];
+      const key = (prefix << 8) | k;
+      const found = dict.get(key);
+      if (found !== undefined) {
+        prefix = found;
+      } else {
+        emit(prefix);
+        if (nextCode < 4096) {
+          dict.set(key, nextCode++);
+          if (nextCode > (1 << codeSize) && codeSize < 12) codeSize++;
+        } else {
+          emit(CLEAR);
+          dict.clear();
+          codeSize = 9;
+          nextCode = 258;
+        }
+        prefix = k;
+      }
+    }
+    emit(prefix);
+    emit(EOI);
+    if (bitCnt > 0) lzwBytes.push(bitBuf & 0xFF);
+    for (let i = 0; i < lzwBytes.length; i += 255) {
+      const len = Math.min(255, lzwBytes.length - i);
+      out.push(len);
+      for (let j = 0; j < len; j++) out.push(lzwBytes[i + j]);
+    }
+    out.push(0x00); // image data block terminator
   }
-  out.push(0x00, 0x3B); // block terminator + GIF trailer
+  out.push(0x3B); // GIF trailer
   return new Uint8Array(out);
+}
+
+function encodeCanvasToGif89a(canvas) {
+  return encodeFramesToGif89a([canvas.getContext('2d').getImageData(0, 0, 190, 190).data], 10);
 }
 
 function setPreparedGif(bytes, label, previewUrl = null) {
@@ -4514,43 +4599,66 @@ function setPreparedGif(bytes, label, previewUrl = null) {
   }
 }
 
+let lastGifPreviewUrl = null;
 function drawBuiltInStandby(kind, customText) {
   const cv = $('gifPreviewCanvas');
   if (!cv) return;
   const ctx = cv.getContext('2d');
   const txt = (customText || $('gifSignText')?.value || 'AOHI PRO').trim() || 'AOHI PRO';
-  ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, 190, 190);
-  if (kind === 'aohi') {
-    const g = ctx.createRadialGradient(95, 95, 10, 95, 95, 92);
-    g.addColorStop(0, '#282010'); g.addColorStop(1, '#050608');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 190, 190);
-    ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(95, 95, 76, 0, Math.PI * 2); ctx.stroke();
-    ctx.fillStyle = '#E8B54C';
-    ctx.beginPath(); ctx.moveTo(104, 42); ctx.lineTo(74, 100); ctx.lineTo(96, 100); ctx.lineTo(86, 148); ctx.lineTo(116, 90); ctx.lineTo(94, 90); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#F3F5F8'; ctx.font = '700 15px sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(txt.slice(0, 14), 95, 174);
-  } else if (kind === 'cyber') {
-    ctx.strokeStyle = '#60A5FA'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(95, 95, 80, 0.25 * Math.PI, 1.75 * Math.PI); ctx.stroke();
-    ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.arc(95, 95, 66, 0.75 * Math.PI, 2.05 * Math.PI); ctx.stroke();
-    ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px monospace'; ctx.textAlign = 'center';
-    ctx.fillText(activeProfile.maxWatts + 'W', 95, 96);
-    ctx.fillStyle = '#E8B54C'; ctx.font = '600 12px monospace';
-    ctx.fillText(txt.slice(0, 14), 95, 120);
-  } else {
-    ctx.strokeStyle = 'rgba(232,181,76,0.75)'; ctx.lineWidth = 1.5;
-    ctx.strokeRect(14, 14, 162, 162);
-    ctx.fillStyle = '#E8B54C'; ctx.font = '600 11px monospace'; ctx.textAlign = 'center';
-    ctx.fillText('AOHI · ' + activeProfile.maxWatts + 'W', 95, 66);
-    ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px sans-serif';
-    ctx.fillText(txt.slice(0, 12), 95, 108);
-    ctx.fillStyle = '#9FA7B8'; ctx.font = '500 11px monospace';
-    ctx.fillText('STANDBY', 95, 142);
+  const FRAMES = 16;
+  const rgbaFrames = [];
+
+  for (let f = 0; f < FRAMES; f++) {
+    const phase = (f / FRAMES) * Math.PI * 2;
+    const pulse = 0.5 + 0.5 * Math.sin(phase);
+    ctx.fillStyle = '#050608'; ctx.fillRect(0, 0, 190, 190);
+    if (kind === 'aohi') {
+      const rGlow = 72 + Math.round(pulse * 18);
+      const g = ctx.createRadialGradient(95, 95, 8, 95, 95, rGlow);
+      g.addColorStop(0, `rgba(232,181,76,${(0.28 + pulse * 0.25).toFixed(2)})`);
+      g.addColorStop(1, '#050608');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 190, 190);
+      ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 3 + pulse * 2;
+      ctx.beginPath(); ctx.arc(95, 95, 74, phase, phase + Math.PI * 1.65); ctx.stroke();
+      ctx.fillStyle = pulse > 0.5 ? '#F6D585' : '#E8B54C';
+      ctx.beginPath(); ctx.moveTo(104, 42); ctx.lineTo(74, 100); ctx.lineTo(96, 100); ctx.lineTo(86, 148); ctx.lineTo(116, 90); ctx.lineTo(94, 90); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#F3F5F8'; ctx.font = '700 15px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(txt.slice(0, 14), 95, 175);
+    } else if (kind === 'cyber') {
+      ctx.strokeStyle = '#60A5FA'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(95, 95, 80, phase, phase + Math.PI * 1.35); ctx.stroke();
+      ctx.strokeStyle = '#E8B54C'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(95, 95, 66, -phase, -phase + Math.PI * 1.25); ctx.stroke();
+      ctx.strokeStyle = '#34D399'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(95, 95, 54, phase * 2, phase * 2 + Math.PI * 0.8); ctx.stroke();
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(activeProfile.maxWatts + 'W', 95, 96);
+      ctx.fillStyle = '#E8B54C'; ctx.font = '600 12px monospace';
+      ctx.fillText(txt.slice(0, 14), 95, 120);
+    } else {
+      ctx.strokeStyle = `rgba(232,181,76,${(0.45 + pulse * 0.5).toFixed(2)})`; ctx.lineWidth = 2;
+      ctx.strokeRect(14, 14, 162, 162);
+      ctx.fillStyle = '#E8B54C'; ctx.font = '600 11px monospace'; ctx.textAlign = 'center';
+      ctx.fillText('AOHI · ' + activeProfile.maxWatts + 'W', 95, 62);
+      // Smooth shimmer/marquee bar
+      const barX = 24 + Math.round((f / FRAMES) * 116);
+      ctx.fillStyle = '#E8B54C'; ctx.fillRect(barX, 122, 28, 3);
+      ctx.fillStyle = '#FFFFFF'; ctx.font = '700 22px sans-serif';
+      ctx.fillText(txt.slice(0, 12), 95, 104);
+      ctx.fillStyle = '#9FA7B8'; ctx.font = '500 11px monospace';
+      ctx.fillText('STANDBY', 95, 150);
+    }
+    rgbaFrames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data));
   }
-  const gifBytes = encodeCanvasToGif89a(cv);
-  setPreparedGif(gifBytes, `Mẫu ${kind.toUpperCase()}`, null);
+
+  const gifBytes = encodeFramesToGif89a(rgbaFrames, 7); // 70ms per frame -> smooth ~14fps loop
+  let url = null;
+  try {
+    if (lastGifPreviewUrl) URL.revokeObjectURL(lastGifPreviewUrl);
+    url = URL.createObjectURL(new Blob([gifBytes], { type: 'image/gif' }));
+    lastGifPreviewUrl = url;
+  } catch {}
+  setPreparedGif(gifBytes, `Động ${kind.toUpperCase()} (${FRAMES}f)`, url);
 }
 
 if ($('gifFileInput')) {
@@ -4561,6 +4669,38 @@ if ($('gifFileInput')) {
       const ab = await file.arrayBuffer();
       const raw = new Uint8Array(ab);
       const info = inspectGif89a(raw);
+      if (file.type && file.type.startsWith('video/')) {
+        showToast('Đang trích 16 khung hình từ video sang GIF89a 190×190…');
+        const vUrl = URL.createObjectURL(file);
+        const vid = document.createElement('video');
+        vid.muted = true; vid.playsInline = true; vid.src = vUrl;
+        vid.onloadedmetadata = async () => {
+          try {
+            const dur = Math.min(4.0, Math.max(0.5, vid.duration || 2.0));
+            const count = 16;
+            const cv = $('gifPreviewCanvas'), ctx = cv.getContext('2d');
+            const frames = [];
+            for (let i = 0; i < count; i++) {
+              vid.currentTime = (dur * i) / count;
+              await new Promise(res => { vid.onseeked = res; setTimeout(res, 400); });
+              ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 190, 190);
+              const side = Math.min(vid.videoWidth || 190, vid.videoHeight || 190);
+              const sx = ((vid.videoWidth || 190) - side) / 2, sy = ((vid.videoHeight || 190) - side) / 2;
+              ctx.drawImage(vid, sx, sy, side, side, 0, 0, 190, 190);
+              frames.push(new Uint8ClampedArray(ctx.getImageData(0, 0, 190, 190).data));
+            }
+            const gifBytes = encodeFramesToGif89a(frames, 8);
+            if (lastGifPreviewUrl) URL.revokeObjectURL(lastGifPreviewUrl);
+            lastGifPreviewUrl = URL.createObjectURL(new Blob([gifBytes], { type: 'image/gif' }));
+            setPreparedGif(gifBytes, `${file.name} (${count}f động)`, lastGifPreviewUrl);
+            showToast(`Đã tạo GIF động ${count} khung từ video!`);
+          } catch (ve) { showToast('Lỗi tách khung video: ' + ve.message); }
+          finally { URL.revokeObjectURL(vUrl); }
+        };
+        vid.onerror = () => { URL.revokeObjectURL(vUrl); showToast('Trình duyệt không giải mã được định dạng video này.'); };
+        e.target.value = '';
+        return;
+      }
       if (info && info.valid190) {
         const url = URL.createObjectURL(new Blob([raw], { type: 'image/gif' }));
         setPreparedGif(raw, file.name, url);
@@ -4736,6 +4876,118 @@ if ($('btnFlashGif')) $('btnFlashGif').addEventListener('click', flashStandbyGif
 if ($('btnCancelGif')) $('btnCancelGif').addEventListener('click', () => { otaCancelReq = true; });
 // Render initial AOHI Gold preview cleanly on startup
 setTimeout(() => { if ($('gifPreviewCanvas') && !preparedGifBytes) drawBuiltInStandby('aohi', 'AOHI PRO'); }, 120);
+
+
+/* ==================== v7.2.0 HARDWARE PORT CAP (CUSTOM MODE), FACTORY RESET & POWERBANK ==================== */
+function u32BeBytes(n) {
+  return [(n >>> 24) & 0xFF, (n >>> 16) & 0xFF, (n >>> 8) & 0xFF, n & 0xFF];
+}
+
+function syncPortCapUI(p) {
+  const rng = $('pdCapRange'), lbl = $('pdCapVal');
+  if (!rng || !lbl || !p) return;
+  const maxW = p.maxW || (p.usbA ? 30 : 140);
+  rng.max = String(maxW);
+  const rawCap = S[p.capTag];
+  if (rawCap != null && rawCap > 0) {
+    const wCap = Math.min(maxW, Math.round(rawCap / 10));
+    lbl.textContent = `${(rawCap / 10).toFixed(1)} W (phần cứng)`;
+    if (document.activeElement !== rng) rng.value = String(wCap);
+  } else {
+    lbl.textContent = `${rng.value} W (chờ đặt)`;
+  }
+  const pills = $('pdCapPills');
+  if (pills) {
+    const maxBtn = pills.querySelector('[data-capw="140"]');
+    if (maxBtn) maxBtn.textContent = `${maxW}W`;
+  }
+}
+
+function sendPortWattCap(watts) {
+  if (safetyLocked) return showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng để chỉnh giới hạn công suất.');
+  const p = activeProfile.ports.find(x => x.id === selectedPort) || activeProfile.ports[0];
+  const maxW = p.maxW || (p.usbA ? 30 : 140);
+  const clamped = Math.max(5, Math.min(maxW, Number(watts) || maxW));
+  const val10 = Math.round(clamped * 10);
+  if ($('pdCapRange')) $('pdCapRange').value = String(clamped);
+  if ($('pdCapVal')) $('pdCapVal').textContent = `${clamped.toFixed(1)} W`;
+  if (demoTimer) {
+    S[1] = 3; // Custom Mode
+    S[p.capTag] = val10;
+    renderTelemetry(false);
+    showToast(`Demo Custom Mode: Giới hạn ${p.label} tối đa ${clamped}W (Tag 0x${p.capTag.toString(16).toUpperCase()})`);
+    return;
+  }
+  if (!isOnline || !txChar) return showToast('Hãy kết nối củ sạc trước khi đặt giới hạn công suất cổng.');
+  // Switch to Custom Mode (0x01=3) + write port cap (u32 BE, 0.1W)
+  const payload = [0x01, 0x01, 0x03, p.capTag, 0x04, ...u32BeBytes(val10)];
+  sendFrame(5, payload);
+  showToast(`Đã gửi giới hạn ${p.label} = ${clamped}W (Custom Mode · Tag 0x${p.capTag.toString(16).toUpperCase()})`);
+  addPdEvent('CAP', `Giới hạn phần cứng ${p.id} = ${clamped}W`, 'info');
+}
+
+if ($('pdCapRange')) {
+  $('pdCapRange').addEventListener('input', e => {
+    if ($('pdCapVal')) $('pdCapVal').textContent = `${Number(e.target.value).toFixed(1)} W`;
+  });
+}
+if ($('btnApplyPortCap')) {
+  $('btnApplyPortCap').addEventListener('click', () => sendPortWattCap($('pdCapRange').value));
+}
+if ($('pdCapPills')) {
+  $('pdCapPills').querySelectorAll('[data-capw]').forEach(b => b.addEventListener('click', () => {
+    const p = activeProfile.ports.find(x => x.id === selectedPort) || activeProfile.ports[0];
+    const req = Number(b.dataset.capw);
+    const val = req >= 140 ? (p.maxW || 140) : Math.min(req, p.maxW || 140);
+    sendPortWattCap(val);
+  }));
+}
+
+// Hardware Factory Reset (CMD 0x0A) with 2-step confirmation
+if ($('btnFactoryReset')) {
+  $('btnFactoryReset').addEventListener('click', () => {
+    if (safetyLocked) return showToast('Đang bật Khóa an toàn — mở ổ khóa trên cùng trước khi Reset gốc.');
+    if (!demoTimer && (!isOnline || !txChar)) return showToast('Hãy kết nối củ sạc trước khi khôi phục gốc.');
+    if (!confirm('Khôi phục cài đặt gốc phần cứng củ sạc (CMD 0x0A)?\nMọi cài đặt Custom Mode & tùy chỉnh trên củ sạc sẽ trở về mặc định.')) return;
+    if (demoTimer) {
+      S[1] = 2;
+      showToast('Demo: Đã gửi lệnh khôi phục cài đặt gốc (CMD 0x0A)!');
+      return;
+    }
+    sendFrame(10, []);
+    showToast('Đã gửi lệnh khôi phục cài đặt gốc (CMD 0x0A)…');
+  });
+}
+
+// Built-in PowerBank Battery (Tags 0x13 total, 0x14 current, 0x12 mode 0/1)
+function renderPowerBankBatteryUI() {
+  const card = $('pbBatteryCard');
+  if (!card) return;
+  const capTot = S[0x13], capCur = S[0x14], pbMode = S[0x12];
+  if (capTot != null && capTot > 0 && capCur != null) {
+    const pct = Math.max(0, Math.min(100, Math.round((capCur / capTot) * 100)));
+    card.classList.add('show');
+    if ($('pbPctBadge')) $('pbPctBadge').textContent = `${pct}%`;
+    if ($('pbBarFill')) $('pbBarFill').style.width = `${pct}%`;
+    if ($('pbCapDetail')) $('pbCapDetail').textContent = `Dung lượng: ${capCur} / ${capTot}`;
+    const mw = $('pbModeWrap');
+    if (mw) {
+      mw.style.display = pbMode != null ? 'flex' : 'none';
+      if ($('btnPbMode0')) $('btnPbMode0').classList.toggle('gold', pbMode === 0);
+      if ($('btnPbMode1')) $('btnPbMode1').classList.toggle('gold', pbMode === 1);
+    }
+  } else {
+    card.classList.remove('show');
+  }
+}
+document.querySelectorAll('[data-pbmode]').forEach(b => b.addEventListener('click', () => {
+  if (safetyLocked) return showToast('Đang bật Khóa an toàn.');
+  const mode = Number(b.dataset.pbmode);
+  if (demoTimer) { S[0x12] = mode; renderPowerBankBatteryUI(); return; }
+  if (!isOnline || !txChar) return showToast('Hãy kết nối củ sạc trước.');
+  sendFrame(5, [0x12, 0x01, mode]);
+  showToast(mode === 0 ? 'Đã chuyển chế độ Pin dự phòng (Tag 0x12=0)' : 'Đã chuyển chế độ Củ sạc (Tag 0x12=1)');
+}));
 
 applyProfile('C024');
 applyWebLanguage(appLang);
